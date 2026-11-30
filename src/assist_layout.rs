@@ -91,6 +91,9 @@ pub fn overlay_rects_sized(work: ScreenRect, dpi: u32, dashboard: bool, call: bo
 pub struct CallControlsRects {
     /// Status, scope, provider, target dropdown, context label, context input.
     pub information: [ScreenRect; 6],
+    /// Source and language share the existing dropdown row.
+    pub target: ScreenRect,
+    pub language: ScreenRect,
     pub resize: ScreenRect,
     pub import: ScreenRect,
     pub export: ScreenRect,
@@ -162,7 +165,11 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
     let mode_y = buttons_y - gap - px(28);
     let resize=rect(margin,y+px(8),px(96),px(28))?;
     if i64::from(resize.bottom)+px(8)>mode_y || content_width<px(180) {return Err(PlacementError::InsufficientSpace);}
-    Ok(CallControlsRects { information, resize, import:rect(margin+px(100),y+px(8),px(76),px(28))?, export:rect(i64::from(width)-margin-px(76),y+px(8),px(76),px(28))?,
+    let row=information[3];
+    let target_width=(content_width-gap)*3/5;
+    let target=rect(margin,i64::from(row.top),target_width,px(28))?;
+    let language=rect(margin+target_width+gap,i64::from(row.top),content_width-target_width-gap,px(28))?;
+    Ok(CallControlsRects { information, target, language, resize, import:rect(margin+px(100),y+px(8),px(76),px(28))?, export:rect(i64::from(width)-margin-px(76),y+px(8),px(76),px(28))?,
         buttons: [rect(margin, mode_y, button_width, px(28))?, rect(margin + button_width + gap, mode_y, button_width, px(28))?,
             rect(margin, buttons_y, button_width, px(28))?, rect(margin + button_width + gap, buttons_y, button_width, px(28))?] })
 }
@@ -285,6 +292,12 @@ mod tests {
                     bottom = rect.bottom;
                 }
                 assert!(body.information[2].height()>=px(92));
+                assert_eq!(body.target.top,body.language.top);
+                assert_eq!(body.target.bottom,body.information[3].bottom);
+                assert!(body.target.right<body.language.left);
+                assert!(body.target.width()>=px(150));
+                assert!(body.language.width()>=px(100));
+                assert!(body.language.right<=width-px(12));
                 assert!(bottom<body.resize.top);
                 assert!(body.resize.bottom<body.buttons[0].top);
                 assert!(body.resize.right<body.import.left && body.import.right<body.export.left);

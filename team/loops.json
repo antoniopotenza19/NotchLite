@@ -41,6 +41,8 @@
   "contract": {
     "textTaskKinds": [
       "Reply",
+      "ReplyEnglish",
+      "ReplyAuto",
       "TranslateItalian",
       "TranslateEnglish",
       "Summarize"
@@ -50,7 +52,13 @@
     "contextMaxBytes": 2048,
     "realAudioCapturedInDevelopment": false,
     "desktopAutomation": false,
-    "newProviderCredentials": false
+    "newProviderCredentials": false,
+    "callLanguageChoices": [
+      "Profile",
+      "Italian",
+      "English",
+      "Automatic"
+    ]
   },
   "promotion": [
     "scope-complete",
@@ -58,5 +66,17 @@
     "independent-review-resolved",
     "integrated-checks-pass",
     "documented-limitations"
-  ]
+  ],
+  "currentCycle": 16,
+  "cycle16": {
+    "branches": {
+      "agent/asr-models": "Whisper full/Turbo and matched glossary experiment",
+      "agent/asr-streaming": "Native NVIDIA ASR profile comparison only",
+      "agent/cpp-call-ready": "English call UI/backend, cumulative C++ probe and integration"
+    },
+    "record": "docs/loops/cpp16/STATUS.md",
+    "installedRuntimeChanged": false,
+    "desktopUsed": false,
+    "realCallAudioUsed": false
+  }
 }

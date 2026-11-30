@@ -1,6 +1,6 @@
 # Provare NotchLite
 
-La preview di questo branch 0.1.14 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. I pannelli sono ancorati al secondario, rispettivamente in alto a sinistra e a destra. Con più secondari usa **Assistant monitor**; senza un secondario valido non ripiegano sul primario.
+La preview di questo branch 0.1.15 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. I pannelli sono ancorati al secondario, rispettivamente in alto a sinistra e a destra. Con più secondari usa **Assistant monitor**; senza un secondario valido non ripiegano sul primario.
 
 Il bridge si collega a un daemon Codex locale condiviso, usando l'accesso ChatGPT del CLI ufficiale. Sul PC di sviluppo il server è già stato preparato. Nel pannello puoi inserire la cartella del progetto, premere **Nuova chat** e poi **Send**; le nuove chat partono in sola lettura. **Avvia server locale** serve quando il pacchetto ufficiale completo è installato ma il server è spento. Per un altro PC: [preparazione del server](CODEX-SHARED-SERVER.md).
 
@@ -41,3 +41,5 @@ Trascrizione 0.1.12: il setup propone Small CPU; per la GPU usa `tools/Setup-Cal
 Pannello call 0.1.13: la vista Lettura è dedicata a trascrizione e suggerimenti. Premi Controlli per scegliere sorgente, contesto e Trascrivi/Trascrivi + AI. La conferma riporta alla lettura; Stop rimane disponibile. La cornice glass richiede Windows 11 compatibile e trasparenza attiva; il testo resta opaco. In caso di testo assente vedi TEAMS-DIAGNOSTICS.md: nessuna call Teams reale è stata usata nelle prove.
 
 Strumenti testuali 0.1.14: dopo **Stop**, premi **Riepilogo** per il testo conservato (massimo 16 KiB, può mancare la parte iniziale della call). **Traduci IT / EN** elabora soltanto l'ultima frase completata, mantenendo l'originale. In **Controlli > Importa** scegli un TXT/Markdown locale UTF-8 fino a 2048 byte e verifica l'anteprima. L'importazione non invia testo; la richiesta AI parte da un'azione esplicita. **Esporta** salva il testo visibile in un file scelto. Stop annulla anche un lavoro testuale senza avviare l'audio. I riepiloghi lunghi possono richiedere più richieste e consumare più quota dell'abbonamento. Dettagli nel repository: `docs/loops/features/README.md`, incluso nel pacchetto come `loops/features/README.md`.
+
+Per la call tecnica in inglese apri **Controlli**, scegli sorgente e **EN · English**, importa il contesto C++ se utile, poi **Trascrivi + AI**. La scelta EN agisce su trascrizione e suggerimenti live. Vedi [CPP-CALL.md](CPP-CALL.md).

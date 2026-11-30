@@ -125,9 +125,9 @@ impl Shared {fn lock(&self)->std::sync::MutexGuard<'_,State>{self.state.lock().u
 
 pub struct Coach {shared:Arc<Shared>,worker:Option<JoinHandle<()>>,pointer:PathBuf,ai:Option<crate::call_ai::Worker>,ai_start_error:Option<String>}
 impl Coach {
-    pub fn start(generation:u64,context:String)->Result<Self,String>{
+    pub fn start(generation:u64,context:String,language:&str)->Result<Self,String>{
         let mut coach=Self::start_at(generation,context.clone(),pointer_path()?)?;
-        match crate::call_ai::Worker::start(generation,context){Ok(worker)=>coach.ai=Some(worker),Err(error)=>coach.ai_start_error=Some(error)}
+        match crate::call_ai::Worker::start_task(generation,context,crate::call_ai::TextTask::for_call_language(language)){Ok(worker)=>coach.ai=Some(worker),Err(error)=>coach.ai_start_error=Some(error)}
         Ok(coach)
     }
     fn start_at(generation:u64,context:String,pointer:PathBuf)->Result<Self,String>{

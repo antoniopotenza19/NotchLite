@@ -41,6 +41,8 @@ jobs:
           Copy-Item docs/review/iteration-13 artifact/NotchLite-portatile/review -Recurse
           Copy-Item docs/review/iteration-14 artifact/NotchLite-portatile/review -Recurse
           Copy-Item docs/loops artifact/NotchLite-portatile/loops -Recurse
+          Copy-Item docs/CPP-CALL.md artifact/NotchLite-portatile
+          Copy-Item docs/cpp/CPP-CALL-CONTEXT.txt artifact/NotchLite-portatile
           Copy-Item docs/TEAMS-DIAGNOSTICS.md artifact/NotchLite-portatile
           New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile/research | Out-Null
           Copy-Item docs/research/EXTERNAL-CHAT-OPTIONS.md artifact/NotchLite-portatile/research
