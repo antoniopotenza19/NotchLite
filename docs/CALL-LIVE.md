@@ -25,9 +25,13 @@ ricerca web sono disabilitati nella chat tecnica. Il contenuto della call è tra
 dato non fidato anche nel prompt. Non viene inoltrato a `turn/start`.
 
 Una sola richiesta può essere attiva; gli aggiornamenti vengono accorpati
-al testo più recente e partono a distanza di almeno 10 secondi. Il campione
-usa fino a 2500 byte recenti della trascrizione, fino a 800 byte di contesto
-e un prompt inferiore a 4000 byte. I suggerimenti hanno al massimo 2048 byte.
+al testo più recente. Dopo il bootstrap la prima richiesta è subito eleggibile;
+le successive hanno una cadenza minima di 2 secondi per probabili domande e
+4 secondi per altro testo. Il servizio può richiedere più tempo. Il campione
+conserva il contesto accettato fino a 2048 byte e una finestra recente della
+trascrizione fino a 2500 byte, ridotta se necessario per rispettare 4000 byte
+UTF-8 dopo escaping e istruzioni. Il contesto incompatibile viene rifiutato
+prima dell'avvio. I suggerimenti hanno al massimo 4096 byte.
 La risposta non è una trascrizione completa e può essere errata.
 
 Il pannello mostra preparazione, attesa del testo, generazione ed eventuali
@@ -115,3 +119,17 @@ pulizia è stato letto nella
 [fonte ufficiale `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs).
 Una modifica di quel contratto richiede nuova verifica prima di ampliare la
 compatibilità.
+
+## Call in inglese e verifica C++ (0.1.15)
+
+In Controlli, il selettore vicino alla sorgente applica la lingua alla nuova
+sessione senza modificare il runtime installato. EN usa trascrizione e
+suggerimenti live in inglese; IT in italiano; Auto segue la domanda per i
+suggerimenti e usa il rilevamento della lingua nel trascrittore. Profilo
+conserva la lingua configurata. Prima di cambiarla serve Stop. Il riepilogo
+resta in italiano; le traduzioni seguono il pulsante IT/EN scelto.
+
+`--call-cpp-check` invia tre domande C++ sintetiche fisse usando il percorso
+continuo English, senza audio o GUI. Non legge file di call e non certifica
+automaticamente la correttezza delle risposte. Consuma quota del servizio
+configurato. [Preparazione della call](CPP-CALL.md).

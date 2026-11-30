@@ -8,7 +8,7 @@ La preview precedente 0.1.14 non contiene il nuovo selettore.
    soltanto le app con una sessione audio disponibile; il rilevamento non
    avvia l'ascolto.
 3. Nel menu accanto alla sorgente scegli **EN · English**. La scelta riguarda
-   la trascrizione e la lingua delle risposte AI della nuova sessione.
+   la trascrizione e la lingua dei suggerimenti AI live della nuova sessione.
 4. Se utile, importa un breve TXT/Markdown UTF-8 con il contesto tecnico
    tramite **Importa**, poi controlla l'anteprima. Massimo 2048 byte.
 5. Premi **Trascrivi + AI** per ricevere testo e suggerimenti automatici.
@@ -19,7 +19,7 @@ La preview precedente 0.1.14 non contiene il nuovo selettore.
 
 Il selettore ha quattro scelte:
 
-| Scelta | Trascrizione | Risposte AI |
+| Scelta | Trascrizione | Suggerimenti live |
 | --- | --- | --- |
 | Profilo | Lingua del profilo locale esistente | Lingua ricavata da quel profilo |
 | IT · Italiano | Italiano | Italiano |
@@ -48,3 +48,8 @@ Il selettore e i controlli della sorgente sono nativi Win32, sulla stessa riga
 per conservare spazio al testo. I test puri controllano opzioni ammesse,
 notifiche nascoste o tardive, stato busy e geometrie minime/DPI. Nessuna prova
 sul desktop, dialogo, microfono o call reale è stata eseguita da questo ramo.
+
+Il file pronto `docs/cpp/CPP-CALL-CONTEXT.txt` contiene un promemoria C++
+in inglese da importare. Non contiene dati personali. Riepilogo e traduzioni
+sono azioni separate: il riepilogo resta in italiano e le traduzioni seguono
+il pulsante IT/EN.
