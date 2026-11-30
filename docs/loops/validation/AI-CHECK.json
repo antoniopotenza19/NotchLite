@@ -1,0 +1,41 @@
+{
+  "baselineCommit": "e87d69f2fc859acfe4181b5934f7f96208d085d7",
+  "integrationCommits": [
+    "e853c12",
+    "19f8a73"
+  ],
+  "baselineTestsPassed": 174,
+  "aiTestsPassed": 181,
+  "releaseBuild": true,
+  "binary": {
+    "sha256": "161c25b7d26a3b4466ce8bddd178031fe14845e4c8ed126378b42fe30e12718c",
+    "bytes": 2464256
+  },
+  "syntheticAi": {
+    "samples": 1,
+    "preparationMillis": 2555,
+    "firstSuggestionMillis": 4828,
+    "lastSampleMillis": 2249,
+    "stopMillis": 73,
+    "serverCancellationAcknowledged": true,
+    "resultsScrubbed": true,
+    "model": "gpt-6.1-sol"
+  },
+  "comparison": {
+    "samplesPerBuild": 1,
+    "baselineFirstSuggestionMillisFromProgress": 5432,
+    "baselineFirstSampleStartedMillis": 3339,
+    "baselineSecondSampleStartedMillis": 13349,
+    "candidateFirstSampleStartedMillis": 2572,
+    "candidateSecondSampleStartedMillis": 4868,
+    "randomized": false,
+    "liveCallLatency": false
+  },
+  "audioCaptured": false,
+  "desktopUsed": false,
+  "limitations": [
+    "One sequential synthetic request per build is not a latency distribution or a real call benchmark.",
+    "RAM and complete audio-to-answer latency not measured by this check.",
+    "Provider/model availability and account quota can change."
+  ]
+}
