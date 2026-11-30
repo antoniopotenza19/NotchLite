@@ -9,6 +9,7 @@ mod assist_metrics;
 mod assist_overlay;
 mod call_audio;
 mod call_ai;
+mod call_tasks;
 mod call_stt;
 mod call_session;
 mod call_coach;

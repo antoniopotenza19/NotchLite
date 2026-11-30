@@ -58,6 +58,11 @@ const CALL_TRANSCRIPT_LABEL: i32 = 212;
 const CALL_SUGGESTION_LABEL: i32 = 213;
 const CALL_RESIZE: i32 = 214;
 const CALL_CONTROLS: i32 = 215;
+const CALL_SUMMARY: i32 = 216;
+const CALL_TRANSLATE_IT: i32 = 217;
+const CALL_TRANSLATE_EN: i32 = 218;
+const CALL_IMPORT: i32 = 219;
+const CALL_EXPORT: i32 = 220;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OverlayConfig {
@@ -87,6 +92,8 @@ pub struct CallView {
     pub visible: bool, pub status: String, pub scope: String, pub provider: String,
     pub transcript: String, pub suggestion: String, pub candidates: Vec<CallTarget>,
     pub candidate_key: Option<u64>, pub can_listen: bool, pub listening: bool,
+    pub task_busy: bool, pub can_summarize: bool, pub can_translate: bool,
+    pub context_revision: u64, pub context_text: String, pub export_text: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OverlayAction {
@@ -96,6 +103,8 @@ pub enum OverlayAction {
     StartSharedServer, CreateThread { workspace: String },
     ConfirmCall { candidate_key: u64, context: String, with_ai: bool }, DeclineCall { candidate_key: u64 }, StopCall,
     SelectCallTarget { target_key: u64 }, CloseDashboard, CloseCall,
+    SummarizeCall { context: String }, TranslateCall { english: bool, context: String },
+    ImportCallContext { text: String }, CallToolNotice(String),
 }
 
 thread_local! {
@@ -142,7 +151,7 @@ impl ActionQueue {
         let Ok(mut actions) = self.actions.try_borrow_mut() else { return false };
         let critical = matches!(action, OverlayAction::StopCall | OverlayAction::CloseCall | OverlayAction::CloseDashboard);
         if matches!(action, OverlayAction::StopCall) {
-            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::StopCall));
+            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::StopCall | OverlayAction::SummarizeCall { .. } | OverlayAction::TranslateCall { .. }));
         }
         if actions.len() >= MAX_ACTIONS { if critical { actions.pop_back(); } else { return false; } }
         if matches!(action, OverlayAction::StopCall) { actions.push_front(action); } else { actions.push_back(action); }
@@ -369,6 +378,7 @@ fn bounded_dashboard(mut view: DashboardView) -> DashboardView {
 }
 fn bounded_call(mut view: CallView) -> CallView {
     view.status = bounded(&view.status, 2048); view.scope = bounded(&view.scope, 2048); view.provider = bounded(&view.provider, 2048);
+    view.context_text = bounded(&view.context_text, 2048); view.export_text = bounded(&view.export_text, 131072);
     view.transcript = bounded(&view.transcript, 65536); view.suggestion = bounded(&view.suggestion, 32768);
     view.candidates.truncate(64); for candidate in &mut view.candidates { candidate.label = bounded(&candidate.label, 256); }
     view
@@ -584,9 +594,14 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         child(CALL_RESIZE, w!("BUTTON"), "Ingrandisci", 0, true)?;
         for id in [CALL_STATUS, CALL_SCOPE, CALL_PROVIDER] { child(id, w!("STATIC"), "", 0, false)?; }
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
-        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Obiettivo per l'AI (facoltativo)", 0, false)?;
-        child(CALL_CONTEXT, w!("EDIT"), "", ES_AUTOHSCROLL as u32, true)?;
-        unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(1000), LPARAM(0)); }
+        child(CALL_SUMMARY, w!("BUTTON"), "Riepilogo", 0, true)?;
+        child(CALL_TRANSLATE_IT, w!("BUTTON"), "Traduci IT", 0, true)?;
+        child(CALL_TRANSLATE_EN, w!("BUTTON"), "Traduci EN", 0, true)?;
+        child(CALL_IMPORT, w!("BUTTON"), "Importa", 0, true)?;
+        child(CALL_EXPORT, w!("BUTTON"), "Esporta", 0, true)?;
+        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto AI - UTF-8, max 2048 byte", 0, false)?;
+        child(CALL_CONTEXT, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL) as u32 | WS_VSCROLL.0, true)?;
+        unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
         child(CALL_TRANSCRIPT_LABEL, w!("STATIC"), "Trascrizione", 0, false)?;
         child(CALL_SUGGESTION_LABEL, w!("STATIC"), "Suggerimento AI", 0, false)?;
         for id in [CALL_TRANSCRIPT, CALL_SUGGESTION] { child(id, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?; }
@@ -657,8 +672,8 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         place(CALL_CONTROLS,client.right-margin-px(154),margin,px(92),px(24));
         set_text(state.control(CALL_CONTROLS),if controls {"Lettura"}else{"Controlli"});
         set_text(state.control(99),if controls {"Controlli"}else{"Call"});
-        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE] {visible(state.control(id),controls);}
-        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION] {visible(state.control(id),!controls);}
+        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE,CALL_IMPORT] {visible(state.control(id),controls);}
+        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN] {visible(state.control(id),!controls);}
         let position=|id,rect:ScreenRect|place(id,rect.left,rect.top,rect.width(),rect.height());
         let text_rects=if controls {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
@@ -666,13 +681,14 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
                 // Combo height includes its native dropdown, while the closed row stays compact.
                 position(id, if id == CALL_TARGET { ScreenRect { bottom: rect.top + px(220), ..rect } } else { rect });
             }
-            position(CALL_RESIZE,body.resize);
+            position(CALL_RESIZE,body.resize);position(CALL_IMPORT,body.import);position(CALL_EXPORT,body.export);
             for (id,rect) in [CONFIRM,CONFIRM_AI,DECLINE,STOP].into_iter().zip(body.buttons){position(id,rect);}
             None
             }else{None}
         }else{
             if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi) {
-                position(CALL_STATUS,body.status);
+                position(CALL_STATUS,body.status);position(CALL_EXPORT,body.export);
+                for (id,rect) in [CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN].into_iter().zip(body.tasks){position(id,rect);}
                 position(CALL_RESIZE,body.buttons[0]);position(STOP,body.buttons[1]);
                 Some((body.labels,body.editors))
             }else{None}
@@ -804,13 +820,19 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
         combo_items(state.control(CALL_TARGET), view.candidates.iter().map(|v| v.label.clone()), view.candidates.iter().position(|v| Some(v.key) == view.candidate_key));
     }
     enabled(state.control(CALL_TARGET), !view.listening && !view.candidates.is_empty());
-    enabled(state.control(CALL_CONTEXT), !view.listening);
+    enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy);
+    enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy);
+    enabled(state.control(CALL_EXPORT), !view.export_text.is_empty());
+    enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy);
+    enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy);
+    enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy);
+    if previous.context_revision != view.context_revision { set_text(state.control(CALL_CONTEXT), &view.context_text); }
     if previous.transcript != view.transcript { readonly_text(state.control(CALL_TRANSCRIPT), &view.transcript, true); }
     if previous.suggestion != view.suggestion { readonly_text(state.control(CALL_SUGGESTION), &view.suggestion, true); }
     enabled(state.control(CONFIRM), view.can_listen && !view.listening && view.candidate_key.is_some());
     enabled(state.control(CONFIRM_AI), view.can_listen && !view.listening && view.candidate_key.is_some());
     enabled(state.control(DECLINE), !view.listening && view.candidate_key.is_some());
-    enabled(state.control(STOP),view.listening);
+    enabled(state.control(STOP),view.listening || view.task_busy);
     state.content.replace(Content::Call(view.clone()));
     state.initialized.set(true);
     layout_controls(hwnd, state);
@@ -826,6 +848,8 @@ fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
     match id {
         CONFIRM | CONFIRM_AI if view.can_listen && !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI }),
         DECLINE if !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::DeclineCall { candidate_key }),
+        CALL_SUMMARY if view.can_summarize && !view.task_busy => Some(OverlayAction::SummarizeCall { context: String::new() }),
+        CALL_TRANSLATE_IT | CALL_TRANSLATE_EN if view.can_translate && !view.task_busy => Some(OverlayAction::TranslateCall { english: id==CALL_TRANSLATE_EN, context: String::new() }),
         STOP => Some(OverlayAction::StopCall),
         _ => None,
     }
@@ -834,6 +858,22 @@ fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
 fn command(state: &WindowState, id: i32, notification: u32) {
     if state.updating.get() { return; }
     if id == CLOSE && notification == BN_CLICKED { close_action(state); return; }
+    if notification==BN_CLICKED && matches!(id,CALL_IMPORT|CALL_EXPORT) && state.kind==Kind::Call {
+        let view={let content=state.content.borrow();if let Content::Call(view)=&*content {view.clone()}else{return}};
+        let owner=unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)};
+        if id==CALL_IMPORT && state.call_controls.get() && !view.listening && !view.task_busy {
+            match crate::call_tasks::import(owner) {
+                Ok(Some(text))=>{state.queue.push(OverlayAction::ImportCallContext{text});},
+                Ok(None)=>{},Err(error)=>{state.queue.push(OverlayAction::CallToolNotice(error));}
+            }
+        } else if id==CALL_EXPORT && !view.export_text.is_empty() {
+            match crate::call_tasks::export(owner,&view.export_text) {
+                Ok(true)=>{state.queue.push(OverlayAction::CallToolNotice("Testo esportato nel file scelto.".into()));},
+                Ok(false)=>{},Err(error)=>{state.queue.push(OverlayAction::CallToolNotice(error));}
+            }
+        }
+        return;
+    }
     let content = state.content.borrow();
     match &*content {
         Content::Dashboard(view) => {
@@ -876,12 +916,16 @@ fn command(state: &WindowState, id: i32, notification: u32) {
         }
         Content::Call(view) => {
             if matches!(id,CONFIRM|CONFIRM_AI|DECLINE|CALL_TARGET) && !state.call_controls.get(){return;}
+            if id==CALL_CONTEXT && notification==EN_CHANGE {
+                if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",value.len()));}
+                return;
+            }
             if id == CALL_TARGET && notification == CBN_SELCHANGE && !view.listening {
                 let index = unsafe { SendMessageW(state.control(CALL_TARGET), CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
                 if let Some(target) = usize::try_from(index).ok().and_then(|i| view.candidates.get(i)) { state.queue.push(OverlayAction::SelectCallTarget { target_key: target.key }); }
             } else if notification == BN_CLICKED { if let Some(mut action) = call_action(view, id) {
-                if let OverlayAction::ConfirmCall { context, .. } = &mut action {
-                    let Some(value) = text(state.control(CALL_CONTEXT), 1000) else { return; };
+                if let OverlayAction::ConfirmCall { context, .. } | OverlayAction::SummarizeCall { context } | OverlayAction::TranslateCall { context, .. } = &mut action {
+                    let Some(value) = text(state.control(CALL_CONTEXT), 2048) else { return; };
                     *context = value;
                 }
                 state.queue.push(action);
@@ -1147,6 +1191,18 @@ mod tests {
         assert_eq!(call_action(&view, CONFIRM_AI), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: true }));
         view.listening = true; assert!(call_action(&view, CONFIRM).is_none());
         assert_eq!(call_action(&view, STOP), Some(OverlayAction::StopCall));
+    }
+    #[test]
+    fn finite_text_actions_are_explicit_and_stop_is_available_without_audio() {
+        let mut view=CallView {can_summarize:true,can_translate:true,..Default::default()};
+        assert!(matches!(call_action(&view,CALL_SUMMARY),Some(OverlayAction::SummarizeCall{..})));
+        assert!(matches!(call_action(&view,CALL_TRANSLATE_EN),Some(OverlayAction::TranslateCall{english:true,..})));
+        view.task_busy=true;
+        assert!(!view.listening); assert!(call_action(&view,CALL_SUMMARY).is_none());assert!(call_action(&view,CALL_TRANSLATE_IT).is_none());
+        assert_eq!(call_action(&view,STOP),Some(OverlayAction::StopCall));
+        let queue=ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())};
+        queue.push(OverlayAction::SummarizeCall{context:String::new()});queue.push(OverlayAction::TranslateCall{english:false,context:String::new()});queue.push(OverlayAction::StopCall);
+        assert_eq!(queue.actions.borrow().len(),1);
     }
     #[test]
     fn call_controls_stay_explicit_and_only_close_after_actual_startup() {
