@@ -126,7 +126,7 @@ Nessun peso o nuovo runtime è distribuito nel pacchetto di NotchLite da
 questo esperimento. FLEURS è attribuito a Google, CC BY 4.0; i dettagli di
 selezione e guadagno del segnale sono nel rapporto del confronto Whisper.
 
-Il campione è piccolo: sei voci naturali e una voce sintetica tecnica,
+Il campione è piccolo: sei clip naturali e una voce sintetica tecnica,
 senza accenti, interruzioni, codec, rumore o dialogo rappresentativi della
 call dell'utente. Nessun desktop, microfono, chiamata, riproduzione audio,
 server HTTP/WebSocket o suggerimento AI è stato usato da questo esperimento.
