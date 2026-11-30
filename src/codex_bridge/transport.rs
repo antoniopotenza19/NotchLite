@@ -11,6 +11,28 @@ use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
 
 const MAX_WIRE: usize = 512 * 1024;
 const WRITE_DEADLINE: u64 = 5_000;
+const MAX_TEXT_SAMPLE: usize = 131_072;
+const MAX_WRITE_BUFFER: usize = 262_144;
+
+fn encode_outgoing(value:&serde_json::Value,text_sample:bool)->Result<String,String>{
+    if text_sample{
+        let params=&value["params"];
+        let bounded_id=|value:&serde_json::Value,max:usize|value.as_str().is_some_and(|id|!id.is_empty()&&id.len()<=max);
+        // A dedicated allowance for intercepted, tool-free text samples only.
+        // Exact envelopes reject extra tools, approvals, environments or RPC fields.
+        if !value.as_object().is_some_and(|map|map.len()==3)||value["method"]!="thread/sample"||!bounded_id(&value["id"],64)
+            ||!params.as_object().is_some_and(|map|map.len()==6)
+            ||!bounded_id(&params["threadId"],128)||!bounded_id(&params["expectedTurnId"],128)
+            ||!params["prompt"].as_str().is_some_and(|prompt|!prompt.is_empty()&&prompt.len()<=114_688)
+            ||params["disableMcp"]!=true||params["interruptOnCancel"]!=true||params["effort"]!="low"{
+            return Err("Campione Codex non conforme al percorso testuale sicuro".into());
+        }
+    }
+    let encoded=serde_json::to_string(value).map_err(|_|"Richiesta Codex non valida")?;
+    let limit=if text_sample{MAX_TEXT_SAMPLE}else{32768};
+    if encoded.len()>limit{return Err("Richiesta troppo grande per il pannello".into());}
+    Ok(encoded)
+}
 
 fn canonical_local(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() { return Err("Il percorso del socket Codex deve essere assoluto".into()); }
@@ -30,6 +52,32 @@ fn canonical_local(path: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn escaped_sample()->serde_json::Value{
+        let data=serde_json::json!({"trascrizione":"\0".repeat(16384),"contesto":"\0".repeat(2048)});
+        serde_json::json!({"id":"notchlite-call-100","method":"thread/sample","params":{
+            "threadId":"x".repeat(128),"expectedTurnId":"x".repeat(128),"prompt":format!("{}\n{data}","Static instructions. ".repeat(40)),
+            "disableMcp":true,"interruptOnCancel":true,"effort":"low"}})
+    }
+    #[test]
+    fn dedicated_sample_budget_preserves_escaped_16k_transcript_and_2k_context(){
+        let request=escaped_sample();let encoded=encode_outgoing(&request,true).unwrap();
+        assert!(encoded.len()>32768);assert!(encoded.len()<=MAX_TEXT_SAMPLE);
+        assert!(encode_outgoing(&request,false).is_err());
+        let decoded:serde_json::Value=serde_json::from_str(&encoded).unwrap();assert_eq!(decoded,request);
+        let data:serde_json::Value=serde_json::from_str(decoded["params"]["prompt"].as_str().unwrap().lines().last().unwrap()).unwrap();
+        assert_eq!(data["trascrizione"].as_str().unwrap().len(),16384);assert_eq!(data["contesto"].as_str().unwrap().len(),2048);
+    }
+    #[test]
+    fn larger_budget_rejects_other_methods_extra_fields_and_oversized_samples(){
+        let request=escaped_sample();
+        for method in ["turn/start","thread/start","thread/sample/cancel"]{let mut invalid=request.clone();invalid["method"]=method.into();assert!(encode_outgoing(&invalid,true).is_err());}
+        let mut invalid=request.clone();invalid["params"]["tools"]=serde_json::json!([]);assert!(encode_outgoing(&invalid,true).is_err());
+        for key in ["disableMcp","interruptOnCancel"]{let mut invalid=request.clone();invalid["params"][key]=false.into();assert!(encode_outgoing(&invalid,true).is_err());}
+        let mut invalid=request.clone();invalid["params"]["effort"]="high".into();assert!(encode_outgoing(&invalid,true).is_err());
+        let mut invalid=request.clone();invalid["params"]["prompt"]="\0".repeat(30000).into();assert!(encode_outgoing(&invalid,true).is_err());
+        let mut invalid=request;invalid["params"]["prompt"]="x".repeat(114689).into();assert!(encode_outgoing(&invalid,true).is_err());
+        assert!(encode_outgoing(&serde_json::json!({"text":"x".repeat(32768)}),false).is_err());
+    }
     struct BlockOnce { blocked:bool, bytes:Vec<u8> }
     impl Read for BlockOnce {fn read(&mut self,_:&mut[u8])->io::Result<usize>{Err(io::ErrorKind::WouldBlock.into())}}
     impl Write for BlockOnce {
@@ -53,6 +101,18 @@ mod tests {
         let mut server=WebSocket::from_raw_socket(io::Cursor::new(bytes),Role::Server,None);
         assert_eq!(server.read().unwrap().into_text().unwrap(),"{\"id\":42,\"result\":{}}");
         assert!(server.read().is_err());
+    }
+    #[test]
+    fn largest_escaped_sample_fits_the_finite_write_buffer_and_flushes_once(){
+        use tungstenite::protocol::{Role,WebSocket};
+        let encoded=encode_outgoing(&escaped_sample(),true).unwrap();
+        let io=BlockOnce{blocked:false,bytes:Vec::new()};
+        let config=WebSocketConfig::default().write_buffer_size(0).max_write_buffer_size(MAX_WRITE_BUFFER);
+        let mut client=WebSocket::from_raw_socket(io,Role::Client,Some(config));
+        assert!(matches!(client.write(Message::Text(encoded.clone().into())),Err(ref error) if would_block(error)));
+        client.flush().unwrap();let bytes=client.get_ref().bytes.clone();
+        let mut server=WebSocket::from_raw_socket(io::Cursor::new(bytes),Role::Server,None);
+        assert_eq!(server.read().unwrap().into_text().unwrap(),encoded);assert!(server.read().is_err());
     }
     #[test]
     fn remote_and_relative_socket_paths_are_rejected_before_metadata(){
@@ -151,7 +211,7 @@ impl RpcTransport {
             while let Ok(bytes)=receiver.recv(){if stop.load(Ordering::Acquire){break;}let result=stdin.write_all(&bytes);progress.queued.fetch_sub(1,Ordering::AcqRel);progress.changed.store(progress.now(),Ordering::Release);if result.is_err(){break;}}
         }).map_err(|_|"Impossibile avviare la pipe Codex".to_string())?});
         let io=ProxyIo{stdout,writer,progress};
-        let config=WebSocketConfig::default().read_buffer_size(4096).write_buffer_size(0).max_write_buffer_size(65536).max_message_size(Some(MAX_WIRE)).max_frame_size(Some(MAX_WIRE));
+        let config=WebSocketConfig::default().read_buffer_size(4096).write_buffer_size(0).max_write_buffer_size(MAX_WRITE_BUFFER).max_message_size(Some(MAX_WIRE)).max_frame_size(Some(MAX_WIRE));
         let mut handshake=client_with_config("ws://localhost/",io,Some(config));let began=Instant::now();
         let websocket=loop{
             if cancel.load(Ordering::Acquire){return Err("Collegamento Codex interrotto".into());}
@@ -169,9 +229,14 @@ impl RpcTransport {
     }
     /// True means accepted exactly once, including a frame retained after WouldBlock.
     pub(crate) fn send(&mut self,value:&serde_json::Value)->Result<bool,String>{
+        self.send_bounded(value,false)
+    }
+    pub(crate) fn send_text_sample(&mut self,value:&serde_json::Value)->Result<bool,String>{
+        self.send_bounded(value,true)
+    }
+    fn send_bounded(&mut self,value:&serde_json::Value,text_sample:bool)->Result<bool,String>{
         self.check_write()?;
-        let encoded=serde_json::to_string(value).map_err(|_|"Richiesta Codex non valida")?;
-        if encoded.len()>32768{return Err("Richiesta troppo grande per il pannello".into());}
+        let encoded=encode_outgoing(value,text_sample)?;
         match self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.write(Message::Text(encoded.into())){
             Ok(())=>Ok(true),Err(Error::WriteBufferFull(_))=>Ok(false),Err(e)if would_block(&e)=>Ok(true),
             Err(_)=>Err("Collegamento Codex interrotto durante l'invio".into()),
