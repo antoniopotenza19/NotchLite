@@ -5,9 +5,9 @@ modificare il checkout principale. I raw locali restano fuori da Git.
 
 | Loop | Passo completato | Passo successivo |
 | --- | --- | --- |
-| AI | Scheduler e task testuali, 181 test e build release, diagnostica sintetica | Chiudere revisione indipendente e verificare UI integrata |
-| ASR | 75 replay pubblici, quattro alternative scartate, timer limitato | Build integrata e revisione indipendente |
-| Funzioni | Contratto condiviso per riepilogo, traduzione e contesto | Completare UI, file e cancellazione, poi test e review |
+| AI | Scheduler e task testuali, 181 test e build release, diagnostica sintetica | Correggere budget server 4000 byte con task segmentati e rivedere |
+| ASR | 75 replay pubblici, quattro alternative scartate, timer limitato | 183 test e build integrata passati; revisione indipendente senza rilievi |
+| Funzioni | UI, file, cancellazione e correzioni review; 193 test integrati | Verificare backend per task lunghi e build finale |
 
 La misura sintetica AI ha prodotto testo in 4828 ms, dei quali 2555 ms di
 preparazione e 2249 ms per il campione. Stop durante una seconda richiesta
@@ -28,3 +28,8 @@ Nessuna call reale, microfono, riproduzione audio o desktop è stato usato.
 L'accuratezza Teams/Discord, la latenza audio→risposta e la resa visiva reale
 restano prove distinte. Non esiste un cron che sviluppa mentre la chat è
 inattiva: il registro conserva il punto di ripresa dei loop coordinati.
+
+La prima revisione AI ha rilevato il limite applicativo di 4000 byte per
+prompt nel server fissato. I test brevi non lo coprivano; il maggiore budget
+WebSocket non risolveva il problema. La correzione deve segmentare i task
+espliciti e verificare ogni prompt effettivo prima della promozione.

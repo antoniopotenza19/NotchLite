@@ -1,4 +1,4 @@
-# Assistente chiamate — preview 0.1.10
+# Assistente chiamate — preview 0.1.14
 
 Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
 secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
@@ -117,3 +117,5 @@ Fonti: [process loopback Microsoft](https://learn.microsoft.com/en-us/samples/mi
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
 Nella 0.1.13 il pannello parte in Lettura. Controlli contiene sorgente, contesto, profilo e contatori audio/ASR. La cattura confermata riporta alla lettura; Stop resta visibile. Avvisi distinguono nessun pacchetto, silenzio, input sotto soglia e motore in elaborazione. Gli errori di avvio monitor sono visibili anche con dashboard spenta. [Teams e diagnosi](TEAMS-DIAGNOSTICS.md). Il problema della call segnalata non è stato riprodotto.
+
+Nella 0.1.14 **Riepilogo** è un'azione esplicita dopo Stop sul testo conservato; **Traduci IT/EN** usa l'ultima frase completata. Contesto da TXT/Markdown locale UTF-8, anteprima e salvataggio testo sono manuali. La richiesta testuale ha Stop e un limite di durata, senza accendere l'indicatore di ascolto. I lavori lunghi possono usare più campioni testuali e quota. [Funzioni e confini](loops/features/README.md), [prove e stato dei loop](loops/STATUS.md). Il campo diagnostico in Controlli è scorrevole, anche da tastiera. La resa grafica dei nuovi controlli non è stata osservata sul desktop.
