@@ -592,7 +592,8 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
     } else {
         child(CALL_CONTROLS,w!("BUTTON"),"Controlli",0,true)?;
         child(CALL_RESIZE, w!("BUTTON"), "Ingrandisci", 0, true)?;
-        for id in [CALL_STATUS, CALL_SCOPE, CALL_PROVIDER] { child(id, w!("STATIC"), "", 0, false)?; }
+        for id in [CALL_STATUS, CALL_SCOPE] { child(id, w!("STATIC"), "", 0, false)?; }
+        child(CALL_PROVIDER, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_SUMMARY, w!("BUTTON"), "Riepilogo", 0, true)?;
         child(CALL_TRANSLATE_IT, w!("BUTTON"), "Traduci IT", 0, true)?;
@@ -815,7 +816,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     state.updating.set(true);
     set_text(state.control(CALL_STATUS), &format!("{} · {}", if view.listening { "ASCOLTO" } else { "Ascolto spento" }, view.status));
     set_text(state.control(CALL_SCOPE), &view.scope);
-    set_text(state.control(CALL_PROVIDER), &view.provider);
+    if previous.provider != view.provider { readonly_text(state.control(CALL_PROVIDER), &view.provider, false); }
     if previous.candidates != view.candidates || previous.candidate_key != view.candidate_key {
         combo_items(state.control(CALL_TARGET), view.candidates.iter().map(|v| v.label.clone()), view.candidates.iter().position(|v| Some(v.key) == view.candidate_key));
     }
@@ -1133,7 +1134,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             let control = HWND(lparam.0 as *mut core::ffi::c_void);
             let id = GetDlgCtrlID(control);
             let resources = state.paint.borrow();
-            let is_input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX || matches!(id, DETAIL|REPLY|CALL_TRANSCRIPT|CALL_SUGGESTION|CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL);
+            let is_input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX || matches!(id, DETAIL|REPLY|CALL_PROVIDER|CALL_TRANSCRIPT|CALL_SUGGESTION|CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL);
             let mut ink = resources.fg;
             if id == STATUS { if let Ok(content) = state.content.try_borrow() { if let Content::Dashboard(view) = &*content {
                 if let Some(row) = view.rows.iter().find(|r| Some(&r.id) == view.selected_id.as_ref()) { ink = attention_color(row, ink); }
