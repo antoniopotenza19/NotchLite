@@ -561,7 +561,7 @@ fn text(hwnd: HWND, max: usize) -> Option<String> {
 fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
     let child = |id: i32, class: PCWSTR, value: &str, extra: u32, tab: bool| -> Result<()> {
         let value = wide(value);
-        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP) { BS_OWNERDRAW as u32 } else { 0 };
+        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP | CALL_SUMMARY | CALL_TRANSLATE_IT | CALL_TRANSLATE_EN | CALL_IMPORT | CALL_EXPORT) { BS_OWNERDRAW as u32 } else { 0 };
         let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(extra | button_style) | if tab { WS_TABSTOP } else { WINDOW_STYLE(0) };
         let control = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR(value.as_ptr()), style,
             0, 0, 1, 1, hwnd, HMENU(id as usize as *mut core::ffi::c_void), GetModuleHandleW(None)?, None)? };
