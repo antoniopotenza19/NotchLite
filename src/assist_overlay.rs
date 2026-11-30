@@ -826,7 +826,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy);
-    if previous.context_revision != view.context_revision {
+    if context_needs_update(state.initialized.get(),previous.context_revision,view.context_revision) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
         set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
     }
@@ -846,6 +846,10 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
 
 /// A queued/failed start does not hide the form; only actual capture startup does.
 fn call_controls_after_update(open:bool,was_listening:bool,listening:bool)->bool {open&&(was_listening||!listening)}
+
+/// Restore retained context on a newly created native window, including revision
+/// zero; ordinary snapshots must leave the user's current edits alone.
+fn context_needs_update(initialized:bool,previous:u64,next:u64)->bool {!initialized || previous!=next}
 
 fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
     match id {
@@ -1194,6 +1198,13 @@ mod tests {
         assert_eq!(call_action(&view, CONFIRM_AI), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: true }));
         view.listening = true; assert!(call_action(&view, CONFIRM).is_none());
         assert_eq!(call_action(&view, STOP), Some(OverlayAction::StopCall));
+    }
+    #[test]
+    fn recreated_context_is_restored_without_overwriting_ordinary_user_edits() {
+        assert!(context_needs_update(false,0,0));
+        assert!(context_needs_update(false,0,4));
+        assert!(!context_needs_update(true,4,4));
+        assert!(context_needs_update(true,4,5));
     }
     #[test]
     fn finite_text_actions_are_explicit_and_stop_is_available_without_audio() {
