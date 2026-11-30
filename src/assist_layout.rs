@@ -108,7 +108,7 @@ pub struct CallReaderRects {
     pub editors: [ScreenRect; 2],
     /// Resize and Stop remain available without opening configuration.
     pub buttons: [ScreenRect; 2],
-    pub tasks: [ScreenRect; 3],
+    pub tasks: [ScreenRect; 4],
     pub export: ScreenRect,
 }
 
@@ -134,8 +134,8 @@ pub fn call_reader_rects(width: i32, height: i32, dpi: u32) -> Result<CallReader
     let transcript=rect(margin,y,content_width,first)?;y+=first+gap*2;
     let suggestion_label=rect(margin,y,content_width,label_height)?;y+=label_height+gap;
     let suggestion=rect(margin,y,content_width,second)?;
-    let task_width=(content_width-px(8))/3;
-    Ok(CallReaderRects{tasks:[rect(margin,task_y,task_width,px(28))?,rect(margin+task_width+px(4),task_y,task_width,px(28))?,rect(margin+task_width*2+px(8),task_y,task_width,px(28))?],
+    let task_width=(content_width-px(12))/4;
+    Ok(CallReaderRects{tasks:[rect(margin,task_y,task_width,px(28))?,rect(margin+task_width+px(4),task_y,task_width,px(28))?,rect(margin+task_width*2+px(8),task_y,task_width,px(28))?,rect(margin+task_width*3+px(12),task_y,task_width,px(28))?],
         export:rect(margin+px(100),buttons_y,px(76),px(28))?,status,labels:[transcript_label,suggestion_label],editors:[transcript,suggestion],
         buttons:[rect(margin,buttons_y,px(96),px(28))?,rect(i64::from(width)-margin-px(76),buttons_y,px(76),px(28))?]})
 }
@@ -339,8 +339,8 @@ mod tests {
                 assert!(reader.editors[0].bottom<reader.labels[1].top);
                 assert!(reader.editors[1].bottom<reader.buttons[0].top);
                 assert!(reader.editors[1].bottom<reader.tasks[0].top);
-                for task in reader.tasks {assert!(task.left>=px(12)&&task.right<=width-px(12));assert!(task.bottom<reader.buttons[0].top);}
-                assert!(reader.tasks[0].right<reader.tasks[1].left && reader.tasks[1].right<reader.tasks[2].left);
+                for task in reader.tasks {assert!(task.left>=px(12)&&task.right<=width-px(12));assert!(task.width()>=px(64));assert!(task.bottom<reader.buttons[0].top);}
+                assert!(reader.tasks.windows(2).all(|pair|pair[0].right<pair[1].left));
                 assert!(reader.buttons[0].right<reader.export.left && reader.export.right<reader.buttons[1].left);
                 assert!(reader.buttons[0].right<reader.buttons[1].left);
                 assert!(reader.buttons[1].bottom<=height-px(12));

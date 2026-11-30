@@ -11,7 +11,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_SPACE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::assist_layout::{self, Monitor, PlacementError, ScreenRect};
@@ -64,6 +64,8 @@ const CALL_TRANSLATE_EN: i32 = 218;
 const CALL_IMPORT: i32 = 219;
 const CALL_EXPORT: i32 = 220;
 const CALL_LANGUAGE: i32 = 221;
+const CALL_REVIEW: i32 = 222;
+const REVIEW_HOTKEY_ID: i32 = 0x4e4c;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OverlayConfig {
@@ -104,6 +106,7 @@ pub struct CallView {
     pub transcript: String, pub suggestion: String, pub candidates: Vec<CallTarget>,
     pub candidate_key: Option<u64>, pub can_listen: bool, pub listening: bool,
     pub language: CallLanguage,
+    pub ai_enabled: bool, pub can_review: bool, pub review_pending: bool,
     pub task_busy: bool, pub can_summarize: bool, pub can_translate: bool,
     pub context_revision: u64, pub context_text: String, pub export_text: String,
 }
@@ -116,7 +119,7 @@ pub enum OverlayAction {
     ConfirmCall { candidate_key: u64, context: String, with_ai: bool, language: CallLanguage }, DeclineCall { candidate_key: u64 }, StopCall,
     SelectCallTarget { target_key: u64 }, SelectCallLanguage { language: CallLanguage }, CloseDashboard, CloseCall,
     SummarizeCall { context: String }, TranslateCall { english: bool, context: String },
-    ImportCallContext { text: String }, CallToolNotice(String),
+    ImportCallContext { text: String }, CallToolNotice(String), RequestCallReview,
 }
 
 thread_local! {
@@ -146,6 +149,7 @@ pub fn shutdown_all() {
 
 /// Call before TranslateMessage/DispatchMessage for native Tab/Shift+Tab routing.
 pub fn translate_message(message: &MSG) -> bool {
+    if message.message==WM_HOTKEY {return false;}
     let windows = WINDOWS.with(|items| items.borrow().clone());
     for hwnd in windows {
         unsafe {
@@ -161,9 +165,10 @@ struct ActionQueue { actions: RefCell<VecDeque<OverlayAction>>, wake: Cell<HWND>
 impl ActionQueue {
     fn push(&self, action: OverlayAction) -> bool {
         let Ok(mut actions) = self.actions.try_borrow_mut() else { return false };
+        if matches!(action,OverlayAction::RequestCallReview) && actions.iter().any(|queued| matches!(queued,OverlayAction::RequestCallReview|OverlayAction::StopCall|OverlayAction::CloseCall)) {return false;}
         let critical = matches!(action, OverlayAction::StopCall | OverlayAction::CloseCall | OverlayAction::CloseDashboard);
         if matches!(action, OverlayAction::StopCall) {
-            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::SelectCallLanguage { .. } | OverlayAction::StopCall | OverlayAction::SummarizeCall { .. } | OverlayAction::TranslateCall { .. }));
+            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::SelectCallLanguage { .. } | OverlayAction::StopCall | OverlayAction::RequestCallReview | OverlayAction::SummarizeCall { .. } | OverlayAction::TranslateCall { .. }));
         }
         if actions.len() >= MAX_ACTIONS { if critical { actions.pop_back(); } else { return false; } }
         if matches!(action, OverlayAction::StopCall) { actions.push_front(action); } else { actions.push_back(action); }
@@ -477,7 +482,7 @@ struct WindowState {
     kind: Kind, destroyed: Cell<bool>, updating: Cell<bool>, initialized: Cell<bool>, dpi: Cell<u32>, queue: Rc<ActionQueue>,
     content: RefCell<Content>, controls: RefCell<Vec<(i32, HWND)>>, paint: RefCell<PaintResources>,
     resize: Option<Rc<CallResizeState>>,
-    call_controls: Cell<bool>, glass: Cell<bool>,
+    call_controls: Cell<bool>, glass: Cell<bool>, review_hotkey: Cell<ReviewHotkey>,
 }
 impl WindowState {
     fn control(&self, id: i32) -> HWND { self.controls.borrow().iter().find(|(key, _)| *key == id).map(|(_, h)| *h).unwrap_or_default() }
@@ -489,7 +494,7 @@ impl OverlayWindow {
         let state = Box::new(WindowState { kind, destroyed: Cell::new(false), updating: Cell::new(true), initialized: Cell::new(false), dpi: Cell::new(96), queue,
             content: RefCell::new(if kind == Kind::Dashboard { Content::Dashboard(DashboardView::default()) } else { Content::Call(CallView::default()) }),
             controls: RefCell::new(Vec::new()), paint: RefCell::new(PaintResources::new(96, kind)?), resize,
-            call_controls:Cell::new(false),glass:Cell::new(false) });
+            call_controls:Cell::new(false),glass:Cell::new(false),review_hotkey:Cell::new(ReviewHotkey::Inactive) });
         let hwnd = unsafe {
             let instance = GetModuleHandleW(None)?;
             let class = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: instance.into(), lpszClassName: w!("NotchLiteAssistOverlay"),
@@ -509,12 +514,12 @@ impl OverlayWindow {
         if QUITTING.with(Cell::get) { return Err(Error::new(E_FAIL, "Application is shutting down")); }
         Ok(window)
     }
-    fn hide(&self) { if !self.state.destroyed.get() { unsafe { let _ = ShowWindow(self.hwnd, SW_HIDE); } } }
+    fn hide(&self) { reset_review_hotkey(self.hwnd,&self.state); if !self.state.destroyed.get() { unsafe { let _ = ShowWindow(self.hwnd, SW_HIDE); } } }
     fn apply_capture_policy(&self) -> Result<()> {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         crate::window_policy::apply(self.hwnd)
     }
-    fn show(&self) { if !self.state.destroyed.get() && !QUITTING.with(Cell::get) { unsafe { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); } } }
+    fn show(&self) { if !self.state.destroyed.get() && !QUITTING.with(Cell::get) { unsafe { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); } sync_review_hotkey_from_content(self.hwnd,&self.state); } }
     fn position(&self, rect: ScreenRect, dpi: u32) -> Result<()> {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         if dpi == 0 { return Err(Error::new(E_FAIL, "Overlay DPI is unavailable")); }
@@ -545,6 +550,7 @@ fn update_resources(hwnd:HWND,state:&WindowState,dpi:u32)->Result<()> {
 }
 impl Drop for OverlayWindow {
     fn drop(&mut self) {
+        reset_review_hotkey(self.hwnd,&self.state);
         if !self.state.destroyed.get() {
             crate::window_policy::unregister(self.hwnd);
             unsafe { let _ = DestroyWindow(self.hwnd); }
@@ -573,7 +579,7 @@ fn text(hwnd: HWND, max: usize) -> Option<String> {
 fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
     let child = |id: i32, class: PCWSTR, value: &str, extra: u32, tab: bool| -> Result<()> {
         let value = wide(value);
-        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP | CALL_SUMMARY | CALL_TRANSLATE_IT | CALL_TRANSLATE_EN | CALL_IMPORT | CALL_EXPORT) { BS_OWNERDRAW as u32 } else { 0 };
+        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP | CALL_REVIEW | CALL_SUMMARY | CALL_TRANSLATE_IT | CALL_TRANSLATE_EN | CALL_IMPORT | CALL_EXPORT) { BS_OWNERDRAW as u32 } else { 0 };
         let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(extra | button_style) | if tab { WS_TABSTOP } else { WINDOW_STYLE(0) };
         let control = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR(value.as_ptr()), style,
             0, 0, 1, 1, hwnd, HMENU(id as usize as *mut core::ffi::c_void), GetModuleHandleW(None)?, None)? };
@@ -608,16 +614,17 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         child(CALL_PROVIDER, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
-        child(CALL_SUMMARY, w!("BUTTON"), "Riepilogo", 0, true)?;
-        child(CALL_TRANSLATE_IT, w!("BUTTON"), "Traduci IT", 0, true)?;
-        child(CALL_TRANSLATE_EN, w!("BUTTON"), "Traduci EN", 0, true)?;
+        child(CALL_REVIEW, w!("BUTTON"), "Rispondi", 0, true)?;
+        child(CALL_SUMMARY, w!("BUTTON"), "Riassumi", 0, true)?;
+        child(CALL_TRANSLATE_IT, w!("BUTTON"), "Trad.IT", 0, true)?;
+        child(CALL_TRANSLATE_EN, w!("BUTTON"), "Trad.EN", 0, true)?;
         child(CALL_IMPORT, w!("BUTTON"), "Importa", 0, true)?;
         child(CALL_EXPORT, w!("BUTTON"), "Esporta", 0, true)?;
         child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto AI - UTF-8, max 2048 byte", 0, false)?;
         child(CALL_CONTEXT, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL) as u32 | WS_VSCROLL.0, true)?;
         unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
         child(CALL_TRANSCRIPT_LABEL, w!("STATIC"), "Trascrizione", 0, false)?;
-        child(CALL_SUGGESTION_LABEL, w!("STATIC"), "Suggerimento AI", 0, false)?;
+        child(CALL_SUGGESTION_LABEL, w!("STATIC"), "Risposta AI", 0, false)?;
         for id in [CALL_TRANSCRIPT, CALL_SUGGESTION] { child(id, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?; }
         for (id, label) in [(CONFIRM, "Trascrivi"), (CONFIRM_AI, "Trascrivi + AI"), (DECLINE, "Ignora"), (STOP, "Stop")] { child(id, w!("BUTTON"), label, 0, true)?; }
     }
@@ -687,7 +694,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         set_text(state.control(CALL_CONTROLS),if controls {"Lettura"}else{"Controlli"});
         set_text(state.control(99),if controls {"Controlli"}else{"Call"});
         for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE,CALL_IMPORT] {visible(state.control(id),controls);}
-        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN] {visible(state.control(id),!controls);}
+        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_REVIEW,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN] {visible(state.control(id),!controls);}
         let position=|id,rect:ScreenRect|place(id,rect.left,rect.top,rect.width(),rect.height());
         let text_rects=if controls {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
@@ -705,7 +712,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         }else{
             if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi) {
                 position(CALL_STATUS,body.status);position(CALL_EXPORT,body.export);
-                for (id,rect) in [CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN].into_iter().zip(body.tasks){position(id,rect);}
+                for (id,rect) in [CALL_REVIEW,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN].into_iter().zip(body.tasks){position(id,rect);}
                 position(CALL_RESIZE,body.buttons[0]);position(STOP,body.buttons[1]);
                 Some((body.labels,body.editors))
             }else{None}
@@ -826,7 +833,7 @@ fn apply_dashboard(hwnd: HWND, state: &WindowState, view: &DashboardView) {
 fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     if state.destroyed.get() { return; }
     let previous = { let content = state.content.borrow(); if let Content::Call(v) = &*content { v.clone() } else { CallView::default() } };
-    if state.initialized.get() && previous == *view { return; }
+    if state.initialized.get() && previous == *view { sync_review_hotkey(hwnd,state,view); return; }
     let was_controls=state.call_controls.get();
     state.call_controls.set(call_controls_after_update(was_controls,previous.listening,view.listening));
     state.updating.set(true);
@@ -836,29 +843,31 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     if previous.candidates != view.candidates || previous.candidate_key != view.candidate_key {
         combo_items(state.control(CALL_TARGET), view.candidates.iter().map(|v| v.label.clone()), view.candidates.iter().position(|v| Some(v.key) == view.candidate_key));
     }
-    enabled(state.control(CALL_TARGET), !view.listening && !view.task_busy && !view.candidates.is_empty());
+    enabled(state.control(CALL_TARGET), !view.listening && !view.task_busy && !view.review_pending && !view.candidates.is_empty());
     if !state.initialized.get() || previous.language!=view.language {
         combo_items(state.control(CALL_LANGUAGE),CallLanguage::ALL.iter().map(|language|language.label().into()),CallLanguage::ALL.iter().position(|language|*language==view.language));
     }
-    enabled(state.control(CALL_LANGUAGE), !view.listening && !view.task_busy);
-    enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy);
-    enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy);
+    enabled(state.control(CALL_LANGUAGE), !view.listening && !view.task_busy && !view.review_pending);
+    enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy && !view.review_pending);
+    enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy && !view.review_pending);
     enabled(state.control(CALL_EXPORT), !view.export_text.is_empty());
-    enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy);
-    enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy);
-    enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy);
+    enabled(state.control(CALL_REVIEW),review_action(view,true).is_some());
+    enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy && !view.review_pending);
+    enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy && !view.review_pending);
+    enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy && !view.review_pending);
     if context_needs_update(state.initialized.get(),&previous,view) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
         set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
     }
     if previous.transcript != view.transcript { readonly_text(state.control(CALL_TRANSCRIPT), &view.transcript, true); }
     if previous.suggestion != view.suggestion { readonly_text(state.control(CALL_SUGGESTION), &view.suggestion, true); }
-    enabled(state.control(CONFIRM), view.can_listen && !view.listening && !view.task_busy && view.candidate_key.is_some());
-    enabled(state.control(CONFIRM_AI), view.can_listen && !view.listening && !view.task_busy && view.candidate_key.is_some());
+    enabled(state.control(CONFIRM), view.can_listen && !view.listening && !view.task_busy && !view.review_pending && view.candidate_key.is_some());
+    enabled(state.control(CONFIRM_AI), view.can_listen && !view.listening && !view.task_busy && !view.review_pending && view.candidate_key.is_some());
     enabled(state.control(DECLINE), !view.listening && view.candidate_key.is_some());
-    enabled(state.control(STOP),view.listening || view.task_busy);
+    enabled(state.control(STOP),view.listening || view.task_busy || view.review_pending);
     state.content.replace(Content::Call(view.clone()));
     state.initialized.set(true);
+    sync_review_hotkey(hwnd,state,view);
     layout_controls(hwnd, state);
     state.updating.set(false);
     if was_controls && !state.call_controls.get() && unsafe{GetForegroundWindow()}==hwnd {unsafe{let _=SetFocus(state.control(STOP));}}
@@ -875,7 +884,7 @@ fn context_needs_update(initialized:bool,previous:&CallView,next:&CallView)->boo
 }
 
 fn language_action(view:&CallView,controls:bool,index:isize)->Option<OverlayAction> {
-    if !controls || view.listening || view.task_busy {return None;}
+    if !controls || view.listening || view.task_busy || view.review_pending {return None;}
     CallLanguage::from_index(index).map(|language|OverlayAction::SelectCallLanguage{language})
 }
 
@@ -884,12 +893,62 @@ fn selected_call_options(view:&CallView,target_index:isize,language_index:isize)
     Some((target.key,CallLanguage::from_index(language_index)?))
 }
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum ReviewHotkey { Inactive, Registered, Unavailable }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum HotkeyChange { Keep, Register, Reset }
+fn hotkey_change(current:ReviewHotkey,eligible:bool)->HotkeyChange {
+    if !eligible {if current==ReviewHotkey::Inactive {HotkeyChange::Keep}else{HotkeyChange::Reset}}
+    else if current==ReviewHotkey::Inactive {HotkeyChange::Register}else{HotkeyChange::Keep}
+}
+fn review_hotkey_eligible(view:&CallView,panel_visible:bool)->bool {panel_visible&&view.visible&&view.listening&&view.ai_enabled}
+fn review_action(view:&CallView,panel_visible:bool)->Option<OverlayAction> {
+    (review_hotkey_eligible(view,panel_visible)&&view.can_review&&!view.review_pending&&!view.task_busy).then_some(OverlayAction::RequestCallReview)
+}
+fn review_hotkey_message(id:usize,packed:usize,registered:bool)->bool {
+    let modifiers=packed as u32&0xffff;
+    registered&&id==REVIEW_HOTKEY_ID as usize&&(packed as u32>>16)==u32::from(VK_SPACE.0)
+        && modifiers&0x0f==(MOD_ALT|MOD_CONTROL).0
+}
+fn review_panel_visible(hwnd:HWND)->bool {unsafe{IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()}}
+fn review_caption(state:&WindowState) {
+    set_text(state.control(CALL_SUGGESTION_LABEL),match state.review_hotkey.get(){
+        ReviewHotkey::Registered=>"Risposta AI · Ctrl+Alt+Spazio",
+        ReviewHotkey::Unavailable=>"Risposta AI · usa Rispondi",
+        ReviewHotkey::Inactive=>"Risposta AI",
+    });
+}
+fn reset_review_hotkey(hwnd:HWND,state:&WindowState) {
+    let previous=state.review_hotkey.replace(ReviewHotkey::Inactive);
+    if previous==ReviewHotkey::Registered {unsafe{let _=UnregisterHotKey(hwnd,REVIEW_HOTKEY_ID);}}
+    if previous!=ReviewHotkey::Inactive&&state.kind==Kind::Call&&!state.destroyed.get(){review_caption(state);}
+}
+fn sync_review_hotkey(hwnd:HWND,state:&WindowState,view:&CallView) {
+    let previous=state.review_hotkey.get();
+    let stop_queued=state.queue.actions.try_borrow().map_or(true,|actions|actions.iter().any(|action|matches!(action,OverlayAction::StopCall|OverlayAction::CloseCall)));
+    let eligible=state.kind==Kind::Call&&!state.destroyed.get()&&!stop_queued&&review_hotkey_eligible(view,true)&&review_panel_visible(hwnd);
+    match hotkey_change(previous,eligible){
+        HotkeyChange::Keep=>{},HotkeyChange::Reset=>reset_review_hotkey(hwnd,state),
+        HotkeyChange::Register=>{
+            let registered=unsafe{RegisterHotKey(hwnd,REVIEW_HOTKEY_ID,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,u32::from(VK_SPACE.0))}.is_ok();
+            state.review_hotkey.set(if registered{ReviewHotkey::Registered}else{ReviewHotkey::Unavailable});
+            if !registered{state.queue.push(OverlayAction::CallToolNotice("Ctrl+Alt+Spazio non disponibile: usa il pulsante Rispondi. La trascrizione continua.".into()));}
+        },
+    }
+    if previous!=state.review_hotkey.get()&&state.kind==Kind::Call&&!state.destroyed.get(){review_caption(state);}
+}
+fn sync_review_hotkey_from_content(hwnd:HWND,state:&WindowState) {
+    let view=state.content.try_borrow().ok().and_then(|content|if let Content::Call(view)=&*content{Some(view.clone())}else{None});
+    if let Some(view)=view{sync_review_hotkey(hwnd,state,&view);}else{reset_review_hotkey(hwnd,state);}
+}
+
 fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
     match id {
-        CONFIRM | CONFIRM_AI if view.can_listen && !view.listening && !view.task_busy => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI, language: view.language }),
+        CALL_REVIEW=>review_action(view,true),
+        CONFIRM | CONFIRM_AI if view.can_listen && !view.listening && !view.task_busy && !view.review_pending => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI, language: view.language }),
         DECLINE if !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::DeclineCall { candidate_key }),
-        CALL_SUMMARY if view.can_summarize && !view.task_busy => Some(OverlayAction::SummarizeCall { context: String::new() }),
-        CALL_TRANSLATE_IT | CALL_TRANSLATE_EN if view.can_translate && !view.task_busy => Some(OverlayAction::TranslateCall { english: id==CALL_TRANSLATE_EN, context: String::new() }),
+        CALL_SUMMARY if view.can_summarize && !view.task_busy && !view.review_pending => Some(OverlayAction::SummarizeCall { context: String::new() }),
+        CALL_TRANSLATE_IT | CALL_TRANSLATE_EN if view.can_translate && !view.task_busy && !view.review_pending => Some(OverlayAction::TranslateCall { english: id==CALL_TRANSLATE_EN, context: String::new() }),
         STOP => Some(OverlayAction::StopCall),
         _ => None,
     }
@@ -901,7 +960,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
     if notification==BN_CLICKED && matches!(id,CALL_IMPORT|CALL_EXPORT) && state.kind==Kind::Call {
         let view={let content=state.content.borrow();if let Content::Call(view)=&*content {view.clone()}else{return}};
         let owner=unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)};
-        if id==CALL_IMPORT && state.call_controls.get() && !view.listening && !view.task_busy {
+        if id==CALL_IMPORT && state.call_controls.get() && !view.listening && !view.task_busy && !view.review_pending {
             match crate::call_tasks::import(owner) {
                 Ok(Some(text))=>{state.queue.push(OverlayAction::ImportCallContext{text});},
                 Ok(None)=>{},Err(error)=>{state.queue.push(OverlayAction::CallToolNotice(error));}
@@ -956,6 +1015,8 @@ fn command(state: &WindowState, id: i32, notification: u32) {
         }
         Content::Call(view) => {
             if matches!(id,CONFIRM|CONFIRM_AI|DECLINE|CALL_TARGET|CALL_LANGUAGE) && !state.call_controls.get(){return;}
+            if id==CALL_REVIEW && (state.call_controls.get()||review_action(view,review_panel_visible(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)})).is_none()){return;}
+            if id==STOP && notification==BN_CLICKED {reset_review_hotkey(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)},state);}
             if id==CALL_CONTEXT && notification==EN_CHANGE {
                 if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",value.len()));}
                 return;
@@ -963,7 +1024,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
             if id==CALL_LANGUAGE && notification==CBN_SELCHANGE {
                 let index=unsafe{SendMessageW(state.control(CALL_LANGUAGE),CB_GETCURSEL,WPARAM(0),LPARAM(0)).0};
                 if let Some(action)=language_action(view,state.call_controls.get(),index){state.queue.push(action);}
-            } else if id == CALL_TARGET && notification == CBN_SELCHANGE && !view.listening && !view.task_busy {
+            } else if id == CALL_TARGET && notification == CBN_SELCHANGE && !view.listening && !view.task_busy && !view.review_pending {
                 let index = unsafe { SendMessageW(state.control(CALL_TARGET), CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
                 if let Some(target) = usize::try_from(index).ok().and_then(|i| view.candidates.get(i)) { state.queue.push(OverlayAction::SelectCallTarget { target_key: target.key }); }
             } else if notification == BN_CLICKED { if let Some(mut action) = call_action(view, id) {
@@ -1059,11 +1120,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
     let Some(state) = pointer.as_ref() else { return DefWindowProcW(hwnd, message, wparam, lparam) };
     match message {
         WM_NCDESTROY => {
+            state.destroyed.set(true);
+            reset_review_hotkey(hwnd,state);
             crate::window_policy::unregister(hwnd);
             if state.kind == Kind::Call { state.queue.push(OverlayAction::StopCall); }
             state.destroyed.set(true); SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             WINDOWS.with(|items| items.borrow_mut().retain(|h| *h != hwnd));
             if state.kind == Kind::Dashboard { clear_dashboard_peer(hwnd); }
+        }
+        WM_HOTKEY if state.kind==Kind::Call => {
+            if review_hotkey_message(wparam.0,lparam.0 as usize,state.review_hotkey.get()==ReviewHotkey::Registered) {
+                if let Ok(content)=state.content.try_borrow(){if let Content::Call(view)=&*content{
+                    if let Some(action)=review_action(view,review_panel_visible(hwnd)){state.queue.push(action);}
+                }}
+            }
+            return LRESULT(0);
+        }
+        WM_SHOWWINDOW if state.kind==Kind::Call => {
+            if wparam.0==0{reset_review_hotkey(hwnd,state);}else{sync_review_hotkey_from_content(hwnd,state);}
         }
         WM_CLOSE => { close_action(state); let _ = DestroyWindow(hwnd); return LRESULT(0); }
         WM_COMMAND => {
@@ -1140,7 +1214,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         WM_DRAWITEM if state.kind == Kind::Call => {
             if let Some(item) = (lparam.0 as *const DRAWITEMSTRUCT).as_ref() { draw_call_button(state, item); return LRESULT(1); }
         }
-        WM_SIZE => { layout_controls(hwnd, state); return LRESULT(0); }
+        WM_SIZE => { if state.kind==Kind::Call {if wparam.0==SIZE_MINIMIZED as usize {reset_review_hotkey(hwnd,state);}else{sync_review_hotkey_from_content(hwnd,state);}} layout_controls(hwnd, state); return LRESULT(0); }
         WM_POWERBROADCAST if state.kind==Kind::Call => {
             state.glass.set(crate::assist_glass::apply(hwnd,state.dpi.get(),theme::graphite()));
             let _=InvalidateRect(hwnd,None,true);return LRESULT(1);
@@ -1149,6 +1223,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             let _=update_resources(hwnd,state,state.dpi.get());return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => {
+            reset_review_hotkey(hwnd,state);
             if message==WM_SETTINGCHANGE && state.kind==Kind::Call {let _=update_resources(hwnd,state,state.dpi.get());}
             if let Some(size) = &state.resize { size.sizing.set(false); }
             let _ = ShowWindow(hwnd, SW_HIDE);
@@ -1225,6 +1300,35 @@ mod tests {
         assert!(actions.iter().any(|a| matches!(a, OverlayAction::CloseCall)));
     }
     #[test]
+    fn manual_review_requires_confirmed_visible_ai_and_never_repeats_queued_requests() {
+        let ready=CallView{visible:true,listening:true,ai_enabled:true,can_review:true,..Default::default()};
+        assert_eq!(review_action(&ready,true),Some(OverlayAction::RequestCallReview));
+        assert!(review_action(&ready,false).is_none());
+        for view in [CallView{visible:false,..ready.clone()},CallView{listening:false,..ready.clone()},CallView{ai_enabled:false,..ready.clone()},CallView{can_review:false,..ready.clone()},CallView{review_pending:true,..ready.clone()},CallView{task_busy:true,..ready.clone()}]{assert!(review_action(&view,true).is_none());}
+        let busy=CallView{review_pending:true,task_busy:true,..ready.clone()};
+        assert!(review_hotkey_eligible(&busy,true)); // The reserved chord stays owned, but cannot send.
+        let queue=ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())};
+        assert!(queue.push(OverlayAction::RequestCallReview));assert!(!queue.push(OverlayAction::RequestCallReview));
+        assert!(queue.push(OverlayAction::StopCall));assert!(!queue.push(OverlayAction::RequestCallReview));
+        let actions=queue.actions.borrow();assert_eq!(actions.len(),1);assert!(matches!(actions.front(),Some(OverlayAction::StopCall)));
+    }
+    #[test]
+    fn review_hotkey_checks_exact_chord_and_failed_registration_is_not_retried_each_frame() {
+        assert_eq!(hotkey_change(ReviewHotkey::Inactive,true),HotkeyChange::Register);
+        assert_eq!(hotkey_change(ReviewHotkey::Unavailable,true),HotkeyChange::Keep);
+        assert_eq!(hotkey_change(ReviewHotkey::Registered,true),HotkeyChange::Keep);
+        assert_eq!(hotkey_change(ReviewHotkey::Registered,false),HotkeyChange::Reset);
+        assert_eq!(hotkey_change(ReviewHotkey::Unavailable,false),HotkeyChange::Reset);
+        assert_eq!(hotkey_change(ReviewHotkey::Inactive,false),HotkeyChange::Keep);
+        let chord=usize::from(VK_SPACE.0)<<16|(MOD_CONTROL|MOD_ALT).0 as usize;
+        assert!(review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord,true));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord,false));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize+1,chord,true));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord|4,true));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord^(1<<16),true));
+        let message=MSG{message:WM_HOTKEY,..Default::default()};assert!(!translate_message(&message));
+    }
+    #[test]
     fn unsupported_or_ambiguous_question_forms_cannot_emit_partial_answers() {
         let mut form = QuestionForm { key: key(), questions: vec![Prompt { id: "a".into(), text: "Question".into(), options: vec!["Choice".into()] }] };
         assert!(valid_question(&form));
@@ -1256,7 +1360,8 @@ mod tests {
         for index in [-1,4,isize::MAX]{assert!(language_action(&view,true,index).is_none());}
         assert!(matches!(call_action(&view,CONFIRM_AI),Some(OverlayAction::ConfirmCall{language:CallLanguage::English,..})));
         view.task_busy=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
-        view.task_busy=false;view.listening=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
+        view.task_busy=false;view.review_pending=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
+        view.review_pending=false;view.listening=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
         let queue=ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())};
         queue.push(OverlayAction::SelectCallLanguage{language:CallLanguage::English});queue.push(OverlayAction::StopCall);
         assert_eq!(queue.actions.borrow().len(),1);assert!(matches!(queue.actions.borrow().front(),Some(OverlayAction::StopCall)));
