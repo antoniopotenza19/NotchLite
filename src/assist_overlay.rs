@@ -826,7 +826,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy);
-    if context_needs_update(state.initialized.get(),previous.context_revision,view.context_revision) {
+    if context_needs_update(state.initialized.get(),&previous,view) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
         set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
     }
@@ -849,7 +849,9 @@ fn call_controls_after_update(open:bool,was_listening:bool,listening:bool)->bool
 
 /// Restore retained context on a newly created native window, including revision
 /// zero; ordinary snapshots must leave the user's current edits alone.
-fn context_needs_update(initialized:bool,previous:u64,next:u64)->bool {!initialized || previous!=next}
+fn context_needs_update(initialized:bool,previous:&CallView,next:&CallView)->bool {
+    !initialized || previous.context_revision!=next.context_revision || previous.context_text!=next.context_text
+}
 
 fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
     match id {
@@ -1201,11 +1203,20 @@ mod tests {
     }
     #[test]
     fn recreated_context_is_restored_without_overwriting_ordinary_user_edits() {
-        assert!(context_needs_update(false,0,0));
-        assert!(context_needs_update(false,0,4));
-        assert!(!context_needs_update(true,4,4));
-        assert!(context_needs_update(true,4,5));
+        let default=CallView::default();
+        let retained=CallView{context_text:"Manually typed call context".into(),..Default::default()};
+        assert!(context_needs_update(false,&default,&default));
+        // Disable clears the manager view. Re-enable first initializes a native
+        // window with that empty view, then the Assistant restores revision-zero
+        // retained context. This second update must populate the native edit.
+        assert!(context_needs_update(true,&default,&retained));
+        // Unchanged model snapshots leave any newer in-progress native edits alone.
+        assert!(!context_needs_update(true,&retained,&retained));
+        let imported=CallView{context_revision:1,..retained.clone()};
+        assert!(context_needs_update(true,&retained,&imported));
+        assert!(!context_needs_update(true,&imported,&imported));
     }
+
     #[test]
     fn finite_text_actions_are_explicit_and_stop_is_available_without_audio() {
         let mut view=CallView {can_summarize:true,can_translate:true,..Default::default()};
