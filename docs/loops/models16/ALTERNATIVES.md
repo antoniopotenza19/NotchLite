@@ -1,13 +1,39 @@
-# Modelli ASR candidati — italiano e termini C++
+# Modelli ASR candidati — inglese tecnico, italiano e C++
 
 Ricerca su fonti primarie consultate il **30 novembre 2026**. Questo documento
 non contiene nuovi benchmark, installazioni o prove su audio. Le prestazioni
 locali del confronto Whisper sono nel rapporto separato del loop.
 
-Per la call imminente conviene conservare il profilo già verificato finché
+La successiva precisazione dell’utente indica una call nei prossimi giorni,
+probabilmente **in inglese**. La priorità diventa quindi l’inglese tecnico,
+mantenendo distinto il confronto italiano già disponibile.
+
+Per la call conviene conservare il profilo già verificato finché
 un candidato non supera il confronto sullo stesso hardware. Nessuna fonte
 letta stabilisce quale modello sia globalmente migliore per domande C++ in
 italiano con termini inglesi, né misura questa particolare call.
+
+## Priorità per la call probabilmente inglese
+
+1. Confrontare prima Turbo e Full Large-v3 sullo stesso motore, aggiungendo
+   domande C++ in inglese e impostando la lingua della singola prova.
+2. Per un nuovo motore, provare **Nemotron Speech Streaming EN 0.6B**:
+   è inglese, cache-aware e dispone di GGUF ufficiale. La card della variante
+   3.5 raccomanda la versione EN per l’inglese puro. La sua licenza è NVIDIA
+   Open Model License, distinta da OpenMDW-1.1 del modello 3.5 multilingue.
+   [Card EN](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b),
+   [raccomandazione della card 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b).
+3. **Parakeet TDT v2** è specificamente inglese e CC BY 4.0. Tuttavia la
+   raccolta ufficiale letta non offre un GGUF, mentre v0.3.0 del runtime
+   elenca esplicitamente v3: la conversione/supporto v2 resta da verificare.
+   **v3** ha invece un GGUF ufficiale pronto per il confronto nativo, utile
+   anche se la call mescola italiano e inglese. Nessuno dei due è streaming
+   cache-aware nel percorso CLI file qui documentato. [Card v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2),
+   [CLI v0.3.0](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.3.0/docs/cli.md#transcribe-audio).
+4. Distil-Whisper Large-v3.5, inglese e MIT, diventa un candidato valido per
+   una futura prova senza cambiare famiglia di motore. La sua card documenta
+   l’integrazione Whisper.cpp; ciò non sostituisce la verifica dell’artefatto
+   quantizzato e del runtime preciso. [Card v3.5](https://huggingface.co/distil-whisper/distil-large-v3.5).
 
 ## Candidati e compatibilità effettiva
 
@@ -30,9 +56,9 @@ ha eseguito gli installer mostrati upstream e non ha modificato PATH o driver.
 
 ## Esclusioni e limiti delle inferenze
 
-- **Distil-large-v3 non è la scorciatoia multilingue**: la sua card lo presenta
-  come parte della serie inglese. La velocità dichiarata sul relativo corpus
-  non lo rende una scelta per una call italiana. [Card originale](https://huggingface.co/distil-whisper/distil-large-v3).
+- **Distil-large-v3 non è multilingue**: la sua card lo presenta come parte
+  della serie inglese. È pertinente al nuovo scenario inglese; le sue misure
+  non permettono di promuoverlo per una call italiana. [Card originale](https://huggingface.co/distil-whisper/distil-large-v3).
 - DirectML/WinML offre un percorso Windows su hardware compatibile, ma la sua
   disponibilità non dimostra che un particolare export ONNX ASR, i relativi
   operatori e il decoder streaming funzionino. Non equivale a convertire
@@ -63,3 +89,42 @@ ha eseguito gli installer mostrati upstream e non ha modificato PATH o driver.
 Nessun desktop, microfono, audio di call, riproduzione, nuovo eseguibile o
 modello è stato usato da questa ricerca. La scelta immediata resta affidata
 ai benchmark del loop, non a una preferenza ricavata dal nome del modello.
+
+
+## Artefatti nativi individuati per una successiva prova
+
+Metadati letti dalle API ufficiali GitHub/Hugging Face il 30 novembre 2026;
+nessun archivio, modello o eseguibile è stato scaricato/eseguito da questa
+ricerca. Il digest GitHub è un’impronta pubblicata, non una firma. Prima
+dell’esecuzione va confrontato con i byte effettivamente ricevuti.
+
+**Runtime stabile:** [NeMo-Speech.cpp v0.3.0](https://github.com/NVIDIA/NeMo-Speech.cpp/releases/tag/v0.3.0),
+pubblicato il 30 ottobre 2026; tag annotato risolto al commit
+`20999cc921d2b14aa58708f61756a8b2e787ba20`. Il ramo main osservato era
+`e790e463b2913cff9f989a3df224c587f14b4c5c`; non viene usato come pin di release.
+
+| Archivio Windows x64 | Byte | SHA-256 pubblicato |
+| --- | ---: | --- |
+| [Vulkan v0.3.0](https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.0/nemo-speech-0.3.0-windows-x86_64-vulkan.zip) |22417032|`72b3b8b41bfe2be0320eff4e9d310594e4f99deefcde4a157799a039656963ce`|
+| [CPU v0.3.0](https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.0/nemo-speech-0.3.0-windows-x86_64-cpu.zip) |8694509|`4ed9740e361e4653f56c3dce7d1e81883a1c8b831c1bd7d01567fff1130b5b05`|
+
+| Modello GGUF ufficiale Q8_0 | Revisione HF | Byte | SHA-256 LFS |
+| --- | --- | ---: | --- |
+| [Nemotron EN](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b/resolve/ebe59e5a817142986528bbbee5dba8db7b38ed50/nemotron-speech-streaming-en-0.6b.q8_0.gguf) |`ebe59e5a817142986528bbbee5dba8db7b38ed50`|699872960|`d9a01898d2a611c8764e23a1c2f45e70bbd5a425dc4de93692ac951dd603812d`|
+| [Nemotron 3.5 multilingue](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf) |`ea30d66debe3740a08b573244286791d423d6b3e`|742090464|`3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1`|
+| [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/541d1f99c6b0c3cd0b11a95167540bb8edefd82b/parakeet-tdt-0.6b-v3.q8_0.gguf) |`541d1f99c6b0c3cd0b11a95167540bb8edefd82b`|713975456|`e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e`|
+
+La [CLI fissata](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/20999cc921d2b14aa58708f61756a8b2e787ba20/docs/cli.md#select-a-backend)
+documenta selezione automatica, override esplicito `vulkan:0`/`cpu` e
+`doctor` per backend compilati e dispositivi rilevati. Un futuro benchmark
+deve verificare il dispositivo effettivo e non considerare `auto` come prova
+di uso della RX 9070 XT. Il valore di indice non va trasferito ciecamente dal
+CLI Whisper. I percorsi a un GGUF locale esistente evitano il pull automatico
+del modello predefinito.
+
+Il comando file con `--stream` alimenta il riconoscitore in chunk da 160 ms;
+non equivale a riprodurre la temporizzazione reale della call. Parakeet TDT
+rifiuta quella modalità. Non usare `--live`, che attiva il microfono, né
+`serve --open`, che apre il playground. Nessuna di queste operazioni è stata
+eseguita. Le API native esistono, ma adattamento del contratto e rilascio
+su Stop richiedono prove prima dell’integrazione in NotchLite.
