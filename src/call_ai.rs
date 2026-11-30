@@ -330,7 +330,72 @@ fn quota_percent(value:&Value)->Option<f64>{
     windows.iter().flat_map(|bucket|["primary","secondary"].map(|key|&bucket[key])).filter_map(|window|window["usedPercent"].as_f64()).filter(|p|(0.0..=100.0).contains(p)).max_by(f64::total_cmp)
 }
 
+fn text_check_task(args:&[std::ffi::OsString])->Result<Option<TextTask>,String>{
+    // An invalid diagnostic invocation must fail before the app can open windows.
+    if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-text-check")){return Ok(None);}
+    let usage="Usa --call-text-check summary|italian|english, senza altri argomenti";
+    if args.len()!=2||args[0]!="--call-text-check"{return Err(usage.into());}
+    match args[1].to_str(){
+        Some("summary")=>Ok(Some(TextTask::Summarize)),
+        Some("italian")=>Ok(Some(TextTask::TranslateItalian)),
+        Some("english")=>Ok(Some(TextTask::TranslateEnglish)),
+        _=>Err(usage.into()),
+    }
+}
+
+fn run_text_diagnostic(task:TextTask)->Result<bool,String>{
+    let (name,text)=match task{
+        TextTask::Summarize=>("summary","La riunione sarà martedì alle dieci. Prepariamo una bozza entro lunedì. Il budget non è stato deciso."),
+        TextTask::TranslateItalian=>("italian","The meeting is on Tuesday at ten. We will send the draft on Monday."),
+        TextTask::TranslateEnglish=>("english","La riunione è martedì alle dieci. Invieremo la bozza lunedì."),
+        TextTask::Reply=>return Err("La verifica testuale richiede summary, italian oppure english".into()),
+    };
+    let began=Instant::now();let deadline=began+Duration::from_secs(110);
+    let context="Test sintetico del pannello NotchLite. Nessun audio e nessuna conversazione reale.";
+    // Exercise the same public finite-task contract used by the feature UI.
+    let mut worker=match Worker::start_task(1,context.into(),task){
+        Ok(worker)=>worker,
+        Err(error)=>{
+            println!("{}",json!({"task":name,"suggestionReceived":false,"response":null,"error":error,
+                "model":null,"preparationMillis":null,"lastSampleMillis":null,"firstSuggestionMillis":null,
+                "elapsedMillis":millis(began.elapsed()),"stopRequested":false,"stopMillis":0,
+                "resultsScrubbed":true,"syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
+            return Err(error);
+        },
+    };
+    let mut last_progress=None;let mut first_suggestion_millis=None;
+    let result=match worker.submit(1,text){
+        Err(error)=>Err(error),
+        Ok(())=>loop{
+            let snapshot=worker.snapshot();
+            let progress=(snapshot.status.clone(),snapshot.requests,snapshot.non_text_rejected,snapshot.busy);
+            if last_progress.as_ref()!=Some(&progress){
+                eprintln!("Synthetic text progress: task={} elapsed_ms={} status={} requests={} rejected={} busy={}",name,millis(began.elapsed()),progress.0,progress.1,progress.2,progress.3);
+                last_progress=Some(progress);
+            }
+            if let Some(error)=snapshot.last_error{break Err(error);}
+            if let Some((sequence,response))=snapshot.suggestion{
+                if sequence!=1{break Err("Codex ha restituito una sequenza inattesa nella prova testuale".into());}
+                first_suggestion_millis=Some(millis(began.elapsed()));break Ok(response);
+            }
+            if Instant::now()>=deadline{break Err("Verifica testuale Codex scaduta dopo 110 secondi".into());}
+            thread::sleep(Duration::from_millis(40));
+        },
+    };
+    let observed=worker.snapshot();let stopped=Instant::now();worker.stop();let stop_millis=millis(stopped.elapsed());
+    let final_state=worker.snapshot();
+    let results_scrubbed={let state=worker.shared.lock();state.pending.is_none()&&state.context.is_empty()&&state.snapshot.suggestion.is_none()&&!state.snapshot.busy};
+    println!("{}",json!({"task":name,"suggestionReceived":result.is_ok(),"response":result.as_ref().ok(),"error":result.as_ref().err(),
+        "model":observed.model,"requests":observed.requests,"preparationMillis":observed.preparation_millis,
+        "lastSampleMillis":observed.last_sample_millis,"firstSuggestionMillis":first_suggestion_millis,
+        "elapsedMillis":millis(began.elapsed()),"stopRequested":true,"stopMillis":stop_millis,"resultsScrubbed":results_scrubbed,
+        "serverCancellationAcknowledged":final_state.cancellation_acknowledged,"syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
+    result.map(|_|true)
+}
+
 pub fn run_diagnostic()->Result<bool,String>{
+    let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if let Some(task)=text_check_task(&args)?{return run_text_diagnostic(task);}
     if !std::env::args_os().skip(1).any(|arg|arg=="--call-ai-check"){return Ok(false);}
     let mut worker=Worker::start_mode(1,"Prova sintetica, senza chiamata o audio reale.".into(),TextTask::Reply,true)?;
     worker.submit(1,"Sto facendo una prova audio. Puoi proporre una risposta breve per confermare che mi senti?")?;
@@ -363,6 +428,17 @@ pub fn run_diagnostic()->Result<bool,String>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn finite_diagnostic_arguments_are_strict_and_never_accept_transcript_or_file_input(){
+        let args=|values:&[&str]|values.iter().map(|value|std::ffi::OsString::from(*value)).collect::<Vec<_>>();
+        for (name,task) in [("summary",TextTask::Summarize),("italian",TextTask::TranslateItalian),("english",TextTask::TranslateEnglish)]{
+            assert_eq!(text_check_task(&args(&["--call-text-check",name])).unwrap(),Some(task));
+        }
+        for values in [vec!["--call-text-check"],vec!["--call-text-check","reply"],vec!["--call-text-check","summary","extra"],vec!["--call-ai-check","--call-text-check","english"],vec!["--background","--call-text-check"],vec!["--call-text-check=summary"],vec!["--call-text-check","C:\\input.txt"]]{
+            assert!(text_check_task(&args(&values)).is_err());
+        }
+        assert_eq!(text_check_task(&args(&["--call-ai-check"])).unwrap(),None);
+        assert_eq!(text_check_task(&[]).unwrap(),None);
+    }
     fn shared(task:TextTask)->Arc<Shared>{Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context:"synthetic context".into(),task}),stop:AtomicBool::new(false),wake:Condvar::new()})}
     #[test]fn seed_contains_no_call_data_and_disables_environment_and_hooks(){
         let params=seed_params(r"C:\synthetic",TextTask::Reply);
