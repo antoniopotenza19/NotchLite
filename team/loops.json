@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "coordinator": "agent/coordinator",
+  "execution": "active-chat-agents-with-checkpoints",
+  "baseline": "e87d69f2fc859acfe4181b5934f7f96208d085d7",
+  "priorities": ["call-transcription-quality-and-latency", "ai-response-latency", "explicit-text-tools"],
+  "lanes": [
+    {"branch":"agent/asr-realtime","owns":["src/call_stt.rs","src/call_session.rs"],"gate":"public Italian fixture comparison and bounded lifecycle regression checks"},
+    {"branch":"agent/ai-response","owns":["src/call_ai.rs","src/call_coach.rs"],"gate":"scheduler, text-only interception, provider and cancellation checks"},
+    {"branch":"agent/reel-features","owns":["src/assist.rs","src/assist_overlay.rs","src/assist_layout.rs","src/call_tasks.rs","src/main.rs"],"gate":"finite text tasks, consent, UTF-8 boundaries, native layout and stop checks"}
+  ],
+  "contract": {
+    "textTaskKinds":["Reply","TranslateItalian","TranslateEnglish","Summarize"],
+    "replyAndTranslationMaxBytes":2500,
+    "summaryMaxBytes":16384,
+    "contextMaxBytes":2048,
+    "realAudioCapturedInDevelopment":false,
+    "desktopAutomation":false,
+    "newProviderCredentials":false
+  },
+  "promotion": ["scope-complete", "meaningful-checks-pass", "independent-review-resolved", "integrated-checks-pass", "documented-limitations"]
+}
