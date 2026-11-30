@@ -1,10 +1,11 @@
-# Assistente chiamate — preview 0.1.16
+# Assistente chiamate — preview 0.1.17
 
 Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
 secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
 **Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
 
 **Trascrivi** acquisisce l'audio riprodotto dall'app selezionata e lo trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
+
 ## Uso
 
 1. Prepara il motore locale con `tools/Setup-CallTranscription.ps1`.
@@ -61,6 +62,14 @@ PID, tempo di creazione e sessione devono corrispondere. Perdita della
 sessione, riuso del PID, errori audio, cambio monitor/DPI e coda piena
 interrompono l'acquisizione. Nessun cambio sorgente o riavvio è automatico.
 
+## Sorgente Teams e diagnosi audio
+
+La proposta iniziale resta il processo esatto della sessione audio. Se senti la voce ma il pannello segnala silenzio, premi **Stop**, poi scegli esplicitamente **Microsoft Teams · intera app**, quando disponibile, e conferma prima **Trascrivi**. Verifica l'arrivo del testo prima di confermare, dopo un altro Stop, **Trascrivi + AI**. La variante parte da un antenato Teams verificato e comprende i suoi figli; include anche altri contenuti riprodotti da quei processi. Non cattura il microfono né tutto l'audio di Windows, e non separa i parlanti.
+
+La variante richiede una catena Teams/WebView2 limitata, tempi di creazione coerenti e lo stesso percorso completo dell'eseguibile fra gli antenati Teams. Gli handle dei processi verificati restano aperti per controllarne la vita. L'opzione manca se non si verifica un antenato Teams distinto; non si passa automaticamente a un altro processo. Due voci esatte con lo stesso PID filtrano lo stesso processo e i figli, anche quando si appoggiano a sessioni native diverse: cambiare soltanto fra quelle voci non cambia l'ambito.
+
+**Controlli** mostra massimo del meter di sessione e massimo PCM dal consenso, su scala 0–32768, pacchetti, campioni e quanti pacchetti Windows ha segnalato come silenziosi. Il meter viene letto ogni due secondi: può perdere una voce breve, non distingue la voce dal rumore e non dimostra l'accuratezza del trascrittore. Meter e PCM non sono una misura comparativa calibrata, anche per possibili differenze di volume e istanti di lettura. Dopo Stop la diagnosi numerica resta in memoria fino al prossimo consenso; non è una registrazione dell'audio. [Procedura Teams](TEAMS-DIAGNOSTICS.md).
+
 ## Risorse e arresto
 
 Il worker MTA possiede e rilascia le interfacce WASAPI. Callback tardive e
@@ -87,8 +96,15 @@ del solo Whisper. La RAM della GUI durante una call reale non è misurata.
 ## Verifiche
 
 I test di layout e segmentazione sono distinti dalle prove su file audio e
-dalla diagnostica del server AI. Per la 0.1.16, build, test e stato delle prove
-sono in [manual17/STATUS.md](loops/manual17/STATUS.md). Il precedente
+dalla diagnostica del server AI. Lo stato della preview 0.1.17 è in
+[teams18/STATUS.md](loops/teams18/STATUS.md). La causa della call Teams
+segnalata non è dimostrata; la chiamata è terminata prima della verifica
+della cattura. Non sono state eseguite nuove catture reali, prove desktop,
+nuovi replay ASR o richieste AI per questo aggiornamento. Il record della
+0.1.16 resta in [manual17/STATUS.md](loops/manual17/STATUS.md). Il coordinatore
+ha verificato 220 test locali e build release GNU su sorgenti fermi della
+0.1.17; il controllo metadati eseguito a call finita non collauda la cattura.
+Il precedente
 [record 0.1.14](review/iteration-14/VALIDATION.json) resta storico. Il confronto
 italiano usa ora anche parlato pubblico FLEURS e segmentazione Rust reale;
 non certifica l'accuratezza della tua call Discord.
@@ -97,10 +113,11 @@ Il replay 0.1.16 usa due WAV sintetici inglesi attraverso sessione, STT e lavoro
 Il collaudo sintetico non richiede microfono o registrazione della tua chiamata.
 
 La 0.1.12 mostra il profilo Whisper della sessione e, in modalità AI, il
-modello effettivamente restituito dal server Codex. Nell'ultima prova era
-`gpt-6.2-sol`, effort `low`; il modello segue la configurazione del server,
+modello effettivamente restituito dal server Codex. Nel replay storico
+0.1.16 era `gpt-6.1-sol`; il modello segue la configurazione del server,
 non è fissato nel codice della notch. Il solo trascrittore resta locale;
-**Trascrivi + AI** invia testo al servizio con l'accesso ChatGPT già previsto.
+**Rispondi**, dopo il consenso **Trascrivi + AI**, invia testo al servizio
+con l'accesso ChatGPT già previsto.
 Il setup opzionale permette Turbo Vulkan o Small CPU: vedi
 [motore locale e misure](CALL-TRANSCRIPTION.md). Stop e nuova conferma sono
 necessari dopo un cambio profilo; il setup non avvia l'ascolto.
