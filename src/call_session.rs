@@ -192,6 +192,7 @@ impl ReviewStore {
     }
     fn busy(&self)->bool{self.request.as_ref().is_some_and(|request|request.phase!=ReviewPhase::Failed)}
     fn retryable(&self)->bool{self.request.as_ref().is_some_and(|request|request.phase==ReviewPhase::Failed&&!self.gap_at(request.boundary))}
+    fn allows_request(&self)->bool{self.retryable()||self.request.is_none()&&self.overflow_from.is_none()}
 }
 
 #[derive(Clone,Debug)]
@@ -287,10 +288,10 @@ impl CallSession {
     pub fn ack_review(&mut self,boundary:u64)->bool{!self.stopped&&self.review.ack(boundary)}
     pub fn fail_review(&mut self,boundary:u64)->bool{!self.stopped&&self.review.fail(boundary)}
     pub fn review_busy(&self)->bool{!self.stopped&&self.review.busy()}
-    pub fn can_review(&self)->bool{
-        !self.stopped&&self.with_ai&&(self.review.retryable()||self.review.request.is_none()&&self.review.overflow_from.is_none()
-            &&(!self.review.units.is_empty()||self.segmenter.has_new_voice()||self.queue.busy()))
-    }
+    /// Permission to handle the explicit key, not a prediction that words are
+    /// ready. Audio may still be in AudioMonitor and is drained before begin_review.
+    /// begin_review remains authoritative and rejects an empty snapshot without AI.
+    pub fn can_review(&self)->bool{!self.stopped&&self.with_ai&&self.review.allows_request()}
     pub fn ai_enabled(&self)->bool{self.with_ai}
     pub fn profile_label(&self)->&str{&self.profile_label}
     pub fn ai_status(&self)->Option<String>{self.with_ai.then(||self.ai_feedback().unwrap())}
@@ -481,6 +482,18 @@ mod tests {
         assert!(store.ack(2));assert!(store.begin(3,3,"","en",now).is_err(),"Future gap cannot be silently erased by older success");
         let mut units=ReviewStore::default();for id in 1..=MAX_REVIEW_UNITS{assert!(units.append(id as u64,"x".into()));}
         assert!(!units.append(MAX_REVIEW_UNITS as u64+1,"x".into()));assert_eq!(units.units.len(),MAX_REVIEW_UNITS);
+    }
+
+    #[test]
+    fn request_permission_admits_audio_still_outside_session_but_empty_begin_sends_nothing(){
+        let now=Instant::now();let mut store=ReviewStore::default();
+        assert!(store.allows_request(),"The key must drain fresh AudioMonitor PCM before testing for words");
+        assert!(store.begin(0,0,"","en",now).is_err());assert!(store.request.is_none());
+        assert!(store.allows_request(),"A rejected empty press must not disable the next real question");
+        store.append(1,"Short first question?".into());store.begin(1,1,"","en",now).unwrap();
+        assert!(!store.allows_request());assert!(store.take(1,now).unwrap().is_some());assert!(store.ack(1));
+        assert!(store.units.is_empty());assert!(store.allows_request(),"Post-ack audio may still be waiting in AudioMonitor");
+        store.overflow_from=Some(2);assert!(!store.allows_request());
     }
 
 }
