@@ -121,8 +121,9 @@ impl CallSession {
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
         let notice=if config.vad_model.is_none(){Some("Riconoscimento senza rilevatore vocale: aggiorna il profilo con Setup-CallTranscription.ps1 per ridurre il testo spurio nelle pause.".into())}else{None};
         let profile_label=config.profile_label();
+        let language=config.language.clone();
         let stt = SttWorker::new(config)?;
-        let coach = if with_ai { Some(crate::call_coach::Coach::start(generation, context.clone())?) } else { None };
+        let coach = if with_ai { Some(crate::call_coach::Coach::start(generation, context.clone(), &language)?) } else { None };
         Ok(Self { generation, stt, segmenter: Segmenter::default(),
             transcript: String::new(), notice, suggestion: String::new(), context, coach, profile_label,
             next_segment: 0, last_result: 0, completed_results: 0, empty_results: 0, overlaps: BTreeMap::new(), latency: SegmentLatency::default() })
