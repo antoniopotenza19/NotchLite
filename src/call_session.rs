@@ -3,11 +3,28 @@
 use crate::call_audio::AudioChunk;
 use crate::call_stt::{Configuration, SttWorker, SubmitOutcome};
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 const RATE: usize = 16_000;
 const FRAME: usize = 1_600;
 const LIMIT: usize = 6 * RATE;
 const SILENCE: usize = RATE * 6 / 10;
+
+/// Submit-to-polled-result time includes queueing, inference and polling delay.
+/// Keep metadata bounded even when results or queued segments are replaced.
+#[derive(Default)]
+struct SegmentLatency { submitted: BTreeMap<u64, Instant>, last: Option<Duration>, replaced: u64 }
+impl SegmentLatency {
+    fn submit(&mut self, id: u64, now: Instant, replaced: bool) {
+        self.submitted.insert(id, now);
+        while self.submitted.len() > 32 { self.submitted.pop_first(); }
+        if replaced { self.replaced = self.replaced.saturating_add(1); }
+    }
+    fn complete(&mut self, id: u64, now: Instant) {
+        self.last = self.submitted.remove(&id).and_then(|sent| now.checked_duration_since(sent));
+        self.submitted.retain(|pending, _| *pending > id);
+    }
+}
 
 fn above_noise_floor(frame:&[i16])->bool {
     frame.iter().map(|v|i64::from(*v).pow(2)as u64).sum::<u64>()>180*180*frame.len()as u64
@@ -97,6 +114,7 @@ pub struct CallSession {
     completed_results: u64,
     empty_results: u64,
     overlaps: BTreeMap<u64, bool>,
+    latency: SegmentLatency,
 }
 impl CallSession {
     pub fn new(generation: u64, config: Configuration, context: String, with_ai: bool) -> Result<Self, String> {
@@ -107,7 +125,7 @@ impl CallSession {
         let coach = if with_ai { Some(crate::call_coach::Coach::start(generation, context.clone())?) } else { None };
         Ok(Self { generation, stt, segmenter: Segmenter::default(),
             transcript: String::new(), notice, suggestion: String::new(), context, coach, profile_label,
-            next_segment: 0, last_result: 0, completed_results: 0, empty_results: 0, overlaps: BTreeMap::new() })
+            next_segment: 0, last_result: 0, completed_results: 0, empty_results: 0, overlaps: BTreeMap::new(), latency: SegmentLatency::default() })
     }
     pub fn push_audio(&mut self, chunk: AudioChunk) -> Result<(), String> {
         if chunk.generation != self.generation { return Ok(()); }
@@ -116,7 +134,10 @@ impl CallSession {
             self.next_segment = self.next_segment.checked_add(1).ok_or("Limite dei segmenti audio raggiunto")?;
             self.overlaps.insert(self.next_segment, segment.overlaps_previous);
             while self.overlaps.len() > 32 { self.overlaps.pop_first(); }
-            if self.stt.submit_segment(self.generation, self.next_segment, segment.samples)? == SubmitOutcome::ReplacedQueued {
+            let submitted = Instant::now();
+            let replaced = self.stt.submit_segment(self.generation, self.next_segment, segment.samples)? == SubmitOutcome::ReplacedQueued;
+            self.latency.submit(self.next_segment, submitted, replaced);
+            if replaced {
                 self.notice = Some("Trascrizione in ritardo: un segmento in attesa è stato sostituito.".into());
             }
         }
@@ -125,6 +146,7 @@ impl CallSession {
     pub fn tick(&mut self) -> Result<(), String> {
         if let Some(result) = self.stt.poll() {
             if result.generation != self.generation { return Ok(()); }
+            self.latency.complete(result.segment_id, Instant::now());
             if result.dropped_results > 0 { self.notice = Some("Un risultato non letto è stato sostituito: la trascrizione può avere una lacuna.".into()); }
             match result.text {
                 Ok(text) => {
@@ -154,10 +176,11 @@ impl CallSession {
     pub fn ai_status(&self) -> Option<String> {self.coach.as_ref().map(|coach|coach.status())}
     pub fn ai_feedback(&self) -> Option<String> {self.coach.as_ref().map(|coach|coach.feedback())}
     pub fn progress_label(&self) -> String {
-        format!("Audio {:.1}s · sopra soglia {:.1}s · segmenti {} · esiti {} (vuoti {})",
+        let elapsed = self.latency.last.map(|elapsed| format!("{:.1}s", elapsed.as_secs_f64())).unwrap_or_else(|| "—".into());
+        format!("Audio {:.1}s · sopra soglia {:.1}s · segmenti {} · esiti {} (vuoti {}) · ultimo invio→esito {} · segmenti sostituiti in coda {}",
             self.segmenter.received_samples as f64 / RATE as f64,
             self.segmenter.voiced_samples as f64 / RATE as f64,
-            self.next_segment,self.completed_results,self.empty_results)
+            self.next_segment,self.completed_results,self.empty_results,elapsed,self.latency.replaced)
     }
     pub fn reader_feedback(&self) -> Option<&'static str> {
         if self.next_segment>self.last_result {Some("Trascrizione in elaborazione…")}
@@ -169,7 +192,7 @@ impl CallSession {
     }
     pub fn stop(&mut self) {
         if let Some(coach) = &mut self.coach { coach.stop(); }
-        self.stt.stop(); self.segmenter = Segmenter::default(); self.overlaps.clear();
+        self.stt.stop(); self.segmenter = Segmenter::default(); self.overlaps.clear(); self.latency = SegmentLatency::default();
     }
 }
 impl Drop for CallSession { fn drop(&mut self) { self.stop(); } }
@@ -177,6 +200,29 @@ impl Drop for CallSession { fn drop(&mut self) { self.stop(); } }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn latency_metadata_is_bounded_and_only_measures_a_matching_result() {
+        let now = Instant::now();
+        let mut latency = SegmentLatency::default();
+        for id in 1..=100 { latency.submit(id, now, id > 1); }
+        assert_eq!(latency.submitted.len(), 32);
+        assert_eq!(latency.replaced, 99);
+        latency.complete(99, now + Duration::from_millis(1250));
+        assert_eq!(latency.last, Some(Duration::from_millis(1250)));
+        assert_eq!(latency.submitted.keys().copied().collect::<Vec<_>>(), vec![100]);
+        latency.complete(101, now + Duration::from_secs(2));
+        assert_eq!(latency.last, None, "A discarded or unknown submission has no invented latency");
+        assert!(latency.submitted.is_empty());
+    }
+    #[test]
+    fn continuous_speech_emits_first_at_six_seconds_without_shortening_the_quality_window() {
+        let mut segmenter = Segmenter::default();
+        for _ in 0..LIMIT / FRAME - 1 { assert!(segmenter.push(&[500; FRAME]).is_empty()); }
+        let emitted = segmenter.push(&[500; FRAME]);
+        assert_eq!(emitted.len(), 1);
+        assert_eq!(emitted[0].samples.len(), LIMIT);
+        assert!(!emitted[0].overlaps_previous);
+    }
     #[test]
     fn input_progress_distinguishes_quiet_pcm_and_never_counts_retained_overlap_twice() {
         let mut segmenter=Segmenter::default();
