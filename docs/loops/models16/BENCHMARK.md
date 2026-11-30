@@ -67,3 +67,5 @@ Raw, fixture e driver restano nella cartella locale di sviluppo, fuori dal repos
 - Driver: `03068ba16a87548c5a414672ea96dcd3ee4ee0578a1b6d47a1f87eea1dbbb144`
 
 L'accuratezza generale EN/IT, la migliore architettura possibile, lo streaming di altri motori, la robustezza su call reali e il ritardo audio→suggerimento non sono stabiliti da questo campione. La raccomandazione resta il migliore compromesso verificato nel **percorso Whisper attuale**. Nessuna impostazione, modello attivo, audio di call o desktop è stato modificato/usato.
+
+Un successivo [controllo del glossario ASR C++](CPP-HINT.md) ha scartato anche quel candidato: con il contesto realmente abilitato non recupera i termini mancanti e peggiora i negativi naturali. Il modello attivo resta invariato.
