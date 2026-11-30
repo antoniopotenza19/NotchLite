@@ -1,0 +1,38 @@
+{
+  "actualSessionAndStt": true,
+  "audioPlayback": false,
+  "first": {
+    "boundary": 1,
+    "recognizedText": "When should you use unique pointer rather than shared pointer, and why is make unique preferred?",
+    "reply": {
+      "elapsedMillis": 8453,
+      "model": "gpt-6.1-sol",
+      "providerInvoked": true,
+      "requests": 2,
+      "resultsScrubbed": true,
+      "text": "Question reviewed:\nWhen should you use unique_ptr rather than shared_ptr, and why is make_unique preferred?\n\nSuggested answer:\nUse std::unique_ptr for exclusive ownership, and std::shared_ptr only when ownership genuinely needs to be shared, since shared ownership adds reference-counting overhead.\nPrefer std::make_unique over explicit new because it is concise and provides exception-safe construction without exposing a raw owning pointer."
+    }
+  },
+  "firstFixtureSha256": "f5d845b0f346d49e766a694c8e3069115a0bd5327ccf13c97ebec806774abf1b",
+  "generatedCodeExecuted": false,
+  "guiOpened": false,
+  "microphoneOpened": false,
+  "osHotkeyExercised": false,
+  "profile": "Whisper Turbo Q5_0 Â· en Â· Vulkan 0 richiesto Â· VAD",
+  "retainedTranscript": "When should you use unique pointer rather than shared pointer, and why is make unique preferred?\nExplain move semantics and the difference between copying an object and calling std move",
+  "second": {
+    "boundary": 2,
+    "recognizedText": "Explain move semantics and the difference between copying an object and calling std move",
+    "reply": {
+      "elapsedMillis": 8612,
+      "model": "gpt-6.1-sol",
+      "providerInvoked": true,
+      "requests": 2,
+      "resultsScrubbed": true,
+      "text": "Question reviewed:\nExplain move semantics and the difference between copying an object and calling std::move.\n\nSuggested answer:\nCopying typically creates an independent object, while moving can transfer resources from an existing object. std::move itself transfers nothing; it casts its argument to an rvalue reference, allowing a move constructor or move assignment operator to be selected, though copying may occur if no suitable move operation exists."
+    }
+  },
+  "secondFixtureSha256": "35cd6c7700617996673e5bbfab3b48023f65fe617df4e6c2ba0677fc9dc5b0d0",
+  "simulatedKey": true,
+  "windowsCaptureExercised": false
+}

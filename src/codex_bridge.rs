@@ -1,7 +1,7 @@
 // Original NotchLite module. SPDX-License-Identifier: Apache-2.0
 //! Local Codex dashboard client. Thread creation is explicit and sends no user turn.
-mod protocol;
-mod transport;
+#[path="codex_bridge/protocol.rs"] mod protocol;
+#[path="codex_bridge/transport.rs"] mod transport;
 pub(crate) use transport::RpcTransport;
 
 use std::collections::BTreeMap;

@@ -49,6 +49,17 @@ fn update_attention(previous: &mut Attention, thread: &codex_bridge::ThreadView,
     previous.completed = thread.completed;
 }
 
+#[derive(Clone, Copy)]
+struct ReviewOwner { generation:u64, boundary:u64 }
+struct TextJob { worker:crate::call_ai::Worker, kind:crate::call_ai::TextTask, epoch:u64, started:Instant, review:Option<ReviewOwner> }
+fn text_job_status(snapshot:&crate::call_ai::AiSnapshot)->String{
+    let mut status=snapshot.status.clone();
+    if let Some(model)=&snapshot.model{status=format!("{model} · {status}");}
+    status.push_str(&format!(" · {} richieste (avvio incluso)",snapshot.requests));
+    if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · token noti {input} in/{output} out"));}
+    status
+}
+
 pub struct Assistant {
     overlays: OverlayManager,
     config: OverlayConfig,
@@ -70,7 +81,8 @@ pub struct Assistant {
     call_transcript: String,
     call_suggestion: String,
     call_notice: Option<String>,
-    text_task: Option<(crate::call_ai::Worker, crate::call_ai::TextTask, u64, Instant)>,
+    text_task: Option<TextJob>,
+    call_ai_diagnostics:String,
     task_epoch: u64,
     translation: String,
     recap: String,
@@ -99,7 +111,7 @@ impl Assistant {
             codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None,
-            text_task: None, task_epoch: 0, translation: String::new(), recap: String::new(),
+            text_task: None, call_ai_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
             call_context: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
@@ -240,6 +252,7 @@ impl Assistant {
         if let Some(monitor) = &self.monitor { self.audio = Some(monitor.snapshot()); }
         if self.audio.as_ref().is_some_and(|audio| audio.suggested.is_none()) { self.dismissed_call = None; }
         self.tick_call();
+        self.tick_review();
         self.tick_text_task();
         if !self.selected_target.is_some_and(|key| self.audio.as_ref().is_some_and(|s| s.candidates.iter().any(|c| c.key == key))) {
             self.selected_target = None;
@@ -309,6 +322,7 @@ impl Assistant {
                 let result = unsafe { ShellExecuteW(HWND::default(), None, PCWSTR(uri.as_ptr()), None, None, SW_SHOWNORMAL) };
                 if result.0 as usize <= 32 { return Err("Impossibile aprire il collegamento nell'app Codex".into()); }
             }
+            OverlayAction::RequestCallReview => self.request_call_review()?,
             OverlayAction::ImportCallContext { text } => {
                 if self.call_session.is_some() || self.text_task.is_some() { return Err("Ferma il lavoro corrente prima di cambiare contesto.".into()); }
                 self.call_context = crate::call_tasks::context(text.as_bytes())?;
@@ -502,7 +516,14 @@ impl Assistant {
                 self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
             } else { "Suggerimenti AI disattivati".into() }
         } else { self.call_suggestion.clone() };
-        view.task_busy = self.text_task.is_some();
+        view.ai_enabled=self.call_session.as_ref().is_some_and(|session|session.ai_enabled());
+        view.review_pending=self.call_session.as_ref().is_some_and(|session|session.review_busy());
+        view.can_review=self.text_task.is_none()&&view.listening&&self.call_session.as_ref().is_some_and(|session|session.can_review());
+        view.task_busy = self.text_task.is_some()||view.review_pending;
+        if let Some(job)=&self.text_task {
+            if job.review.is_some(){view.provider.push('\n');view.provider.push_str(&text_job_status(&job.worker.snapshot()));}
+        }else if !self.call_ai_diagnostics.is_empty(){view.provider.push('\n');view.provider.push_str("Ultimo task AI: ");view.provider.push_str(&self.call_ai_diagnostics);}
+
         view.can_summarize = !view.listening && self.call_session.is_none() && !view.task_busy && crate::call_tasks::summary(&self.call_transcript).is_ok();
         view.can_translate = !view.task_busy && crate::call_tasks::last_phrase(&self.call_transcript).is_ok();
         view.context_revision = self.context_revision;
@@ -512,48 +533,91 @@ impl Assistant {
         view.export_text = if self.call_transcript.is_empty() { String::new() } else {
             format!("TRASCRIZIONE · testo conservato\r\n{}\r\n\r\n{}",self.call_transcript,view.suggestion)
         };
-        if let Some((worker,_,_,_))=&self.text_task { view.status.push_str(" · Elaborazione testo: ");view.status.push_str(&worker.snapshot().status); }
+        if let Some(job)=&self.text_task { view.status.push_str(" · Elaborazione testo: ");view.status.push_str(&job.worker.snapshot().status); }
         view
     }
 
-    fn start_text_task(&mut self, kind: crate::call_ai::TextTask, input: String, context: String) -> Result<(),String> {
-        if self.text_task.is_some() { return Err("Un lavoro testuale è già in corso; premi Stop per annullarlo.".into()); }
-        if context.len()>2048 { return Err("Il contesto supera 2048 byte; accorcialo in Controlli.".into()); }
-        self.task_epoch=self.task_epoch.wrapping_add(1);
-        let worker=crate::call_ai::Worker::start_task(self.task_epoch,context,kind)?;
-        worker.submit(self.task_epoch,&input)?;
-        self.text_task=Some((worker,kind,self.task_epoch,Instant::now()));
-        self.call_notice=Some("Richiesta AI testuale esplicita · Stop annulla. L'audio non viene avviato.".into());
+    fn request_call_review(&mut self)->Result<(),String>{
+        if self.text_task.is_some(){return Err("Un lavoro AI è già in corso: attendi oppure premi Stop.".into());}
+        let session=self.call_session.as_mut().ok_or("Avvia prima Trascrivi + AI nei Controlli.")?;
+        if !session.ai_enabled(){return Err("Per inviare una domanda serve la modalità Trascrivi + AI.".into());}
+        let monitor=self.monitor.as_ref().ok_or("Sorgente audio non disponibile")?;
+        let active=monitor.snapshot().capture.is_some_and(|capture|capture.generation==session.generation&&capture.state==crate::call_audio::CapturePhase::Listening);
+        if !active{return Err("Attendi che l'ascolto della sorgente confermata sia attivo.".into());}
+        for chunk in monitor.take_boundary_audio(){if let Err(error)=session.push_audio(chunk){self.call_notice=Some(error.clone());self.stop_call();return Err(error);}}
+        session.begin_review()?;
+        self.call_notice=Some("Domanda acquisita: completo la trascrizione già ricevuta, poi la rileggo con AI. L'ascolto continua.".into());
         Ok(())
     }
 
-    fn cancel_text_task(&mut self) {
-        self.task_epoch=self.task_epoch.wrapping_add(1);
-        if let Some((mut worker,_,_,_))=self.text_task.take() {worker.stop();}
+    fn tick_review(&mut self){
+        if self.text_task.is_some(){return;}
+        let next=match self.call_session.as_mut(){Some(session)=>session.take_review(),None=>return};
+        match next{
+            Ok(Some(question))=>{
+                let owner=ReviewOwner{generation:question.generation,boundary:question.boundary};
+                let kind=crate::call_ai::TextTask::for_review_language(&question.language);
+                if let Err(error)=self.start_text_job(kind,question.text,question.context,Some(owner)){
+                    if let Some(session)=&mut self.call_session{if session.generation==owner.generation{session.fail_review(owner.boundary);}}
+                    self.call_notice=Some(format!("{error} · Premi Rispondi per riprovare la domanda sigillata."));
+                }
+            },
+            Ok(None)=>{},
+            Err(error)=>self.call_notice=Some(error),
+        }
     }
 
-    fn tick_text_task(&mut self) {
-        let Some((worker,kind,epoch,started))=&self.text_task else {return};
-        let snapshot=worker.snapshot();
-        let kind=*kind; let epoch=*epoch;
-        let expired=started.elapsed()>Duration::from_secs(90);
-        if expired {
-            self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata.".into());self.cancel_text_task();return;
+    fn start_text_task(&mut self,kind:crate::call_ai::TextTask,input:String,context:String)->Result<(),String>{
+        self.start_text_job(kind,input,context,None)
+    }
+    fn start_text_job(&mut self,kind:crate::call_ai::TextTask,input:String,context:String,review:Option<ReviewOwner>)->Result<(),String>{
+        if self.text_task.is_some(){return Err("Un lavoro testuale è già in corso; premi Stop per annullarlo.".into());}
+        if review.is_none()&&self.call_session.as_ref().is_some_and(|session|session.review_busy()){return Err("La domanda è già in elaborazione: attendi oppure premi Stop.".into());}
+        if context.len()>2048{return Err("Il contesto supera 2048 byte; accorcialo in Controlli.".into());}
+        self.task_epoch=self.task_epoch.wrapping_add(1);
+        let worker=crate::call_ai::Worker::start_task(self.task_epoch,context,kind)?;
+        worker.submit(self.task_epoch,&input)?;
+        self.text_task=Some(TextJob{worker,kind,epoch:self.task_epoch,started:Instant::now(),review});
+        self.call_notice=Some(if review.is_some(){"Revisione e risposta in corso; le nuove frasi restano per il prossimo invio. Stop annulla."}else{"Richiesta AI testuale esplicita · Stop annulla. L'audio non viene avviato."}.into());
+        Ok(())
+    }
+
+    fn cancel_text_task(&mut self){
+        self.task_epoch=self.task_epoch.wrapping_add(1);
+        if let Some(mut job)=self.text_task.take(){
+            job.worker.stop();
+            if let(Some(owner),Some(session))=(job.review,&mut self.call_session){if session.generation==owner.generation{session.fail_review(owner.boundary);}}
         }
-        if let Some((sequence,text))=snapshot.suggestion {
-            if crate::call_tasks::current_result(self.task_epoch,epoch,sequence) {
-                match kind {
-                    crate::call_ai::TextTask::Summarize=>self.recap=text,
-                    crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("TRADUZIONE IT · ultima frase completata\r\n{text}"),
-                    crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("TRADUZIONE EN · ultima frase completata\r\n{text}"),
-                    crate::call_ai::TextTask::Reply | crate::call_ai::TextTask::ReplyEnglish | crate::call_ai::TextTask::ReplyAuto=>{},
+    }
+    fn tick_text_task(&mut self){
+        let Some(job)=&self.text_task else{return};
+        let snapshot=job.worker.snapshot();let kind=job.kind;let epoch=job.epoch;let review=job.review;
+        if job.started.elapsed()>Duration::from_secs(90){
+            self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata. Premi Rispondi per riprovare la domanda.".into());self.cancel_text_task();return;
+        }
+        if let Some(owner)=review{if !self.call_session.as_ref().is_some_and(|session|session.generation==owner.generation){self.cancel_text_task();return;}}
+        if let Some((sequence,text))=snapshot.suggestion.clone(){
+            if crate::call_tasks::current_result(self.task_epoch,epoch,sequence){
+                if let Some(owner)=review{
+                    let Some(session)=&mut self.call_session else{self.cancel_text_task();return};
+                    if !session.ack_review(owner.boundary){self.cancel_text_task();return;}
+                    session.suggestion=text.clone();self.call_suggestion=text;
+                    self.call_ai_diagnostics=text_job_status(&snapshot);
+                    self.call_notice=Some("Domanda riletta e risposta pronta. L'ascolto continua; Ctrl+Caps Lock invia la prossima domanda.".into());
+                }else{
+                    match kind{
+                        crate::call_ai::TextTask::Summarize=>self.recap=text,
+                        crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("TRADUZIONE IT · ultima frase completata\r\n{text}"),
+                        crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("TRADUZIONE EN · ultima frase completata\r\n{text}"),
+                        _=>{},
+                    }
+                    self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
                 }
-                self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
                 self.cancel_text_task();
             }
-        } else if let Some(error)=snapshot.last_error {
-            self.call_notice=Some(error);self.cancel_text_task();
-
+        }else if let Some(error)=snapshot.last_error{
+            if review.is_some(){self.call_ai_diagnostics=text_job_status(&job.worker.snapshot());}
+            self.call_notice=Some(if review.is_some(){format!("{error} · Premi Rispondi per riprovare la domanda sigillata.")}else{error});self.cancel_text_task();
         }
     }
 
@@ -573,6 +637,7 @@ impl Assistant {
             Ok(session) => session,
             Err(error) => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err(error); }
         };
+        self.call_ai_diagnostics.clear();
         self.call_context=context; self.call_language=language; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());

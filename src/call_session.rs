@@ -2,7 +2,7 @@
 //! One explicitly confirmed call. Audio and pending text are memory bounded.
 use crate::call_audio::AudioChunk;
 use crate::call_stt::{Configuration, SttWorker, SubmitOutcome};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 const RATE: usize = 16_000;
@@ -35,6 +35,19 @@ struct Segmenter { samples: Vec<i16>, lead: Vec<i16>, quiet: usize, voiced: usiz
     received_samples: u64, voiced_samples: u64 }
 struct Segment { samples: Vec<i16>, overlaps_previous: bool }
 impl Segmenter {
+    fn has_new_voice(&self)->bool {self.voiced>0}
+    /// Close only fresh speech at the explicit key boundary. Retained overlap
+    /// is context, never fresh speech; a second seal cannot resend it alone.
+    fn seal(&mut self)->Option<Segment>{
+        if !self.has_new_voice(){return None;}
+        let mut samples=std::mem::take(&mut self.samples);
+        let overlaps_previous=self.continuation;
+        self.samples.extend_from_slice(&samples[samples.len().saturating_sub(RATE/2)..]);
+        self.continuation=self.samples.chunks(FRAME).any(above_noise_floor);
+        self.voiced=0;self.quiet=0;self.lead.clear();
+        samples.resize(samples.len().max(RATE),0);
+        Some(Segment{samples,overlaps_previous})
+    }
     fn push(&mut self, input: &[i16]) -> Vec<Segment> {
         let mut output = Vec::new();
         for frame in input.chunks(FRAME) {
@@ -99,6 +112,92 @@ fn merge(previous: &mut String, text: &str, overlaps: bool) -> String {
     suffix
 }
 
+const MAX_DEFERRED:usize=4;
+const MAX_REVIEW_BYTES:usize=16_384;
+const MAX_REVIEW_UNITS:usize=256;
+const REVIEW_WAIT:Duration=Duration::from_secs(45);
+
+struct PendingSegment {id:u64,segment:Segment}
+#[derive(Default)]
+struct SegmentQueue {pending:VecDeque<PendingSegment>,inflight:Option<u64>}
+impl SegmentQueue {
+    fn has_room(&self)->bool{self.pending.len()<MAX_DEFERRED}
+    fn push(&mut self,id:u64,segment:Segment)->Result<(),String>{
+        if !self.has_room(){return Err("Trascrizione troppo in ritardo: coda piena, ascolto da arrestare senza scartare segmenti.".into());}
+        self.pending.push_back(PendingSegment{id,segment});Ok(())
+    }
+    fn ready(&mut self)->Option<PendingSegment>{
+        if self.inflight.is_some(){return None;}
+        let segment=self.pending.pop_front()?;self.inflight=Some(segment.id);Some(segment)
+    }
+    fn complete(&mut self,id:u64)->Result<(),String>{
+        if self.inflight!=Some(id){return Err("Esito di trascrizione fuori ordine: richiesta AI non inviata.".into());}
+        self.inflight=None;Ok(())
+    }
+    fn busy(&self)->bool{self.inflight.is_some()||!self.pending.is_empty()}
+}
+
+struct TextUnit {id:u64,text:String}
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum ReviewPhase{Waiting,InFlight,Failed}
+struct ReviewRequest {boundary:u64,phase:ReviewPhase,started:Instant,context:String,language:String,cached:Option<String>}
+#[derive(Default)]
+struct ReviewStore {units:VecDeque<TextUnit>,bytes:usize,overflow_from:Option<u64>,request:Option<ReviewRequest>}
+impl ReviewStore {
+    fn append(&mut self,id:u64,text:String)->bool{
+        if text.trim().is_empty(){return true;}
+        if self.overflow_from.is_some(){return false;}
+        let size=text.len()+usize::from(!self.units.is_empty());
+        if self.bytes.saturating_add(size)>MAX_REVIEW_BYTES||self.units.len()>=MAX_REVIEW_UNITS{
+            self.overflow_from=Some(id);return false;
+        }
+        self.bytes+=size;self.units.push_back(TextUnit{id,text});true
+    }
+    fn gap_at(&self,boundary:u64)->bool{self.overflow_from.is_some_and(|first|first<=boundary)}
+    fn begin(&mut self,boundary:u64,completed:u64,context:&str,language:&str,now:Instant)->Result<u64,String>{
+        if let Some(request)=&mut self.request{
+            if request.phase!=ReviewPhase::Failed{return Err("Una richiesta AI è già in preparazione o elaborazione.".into());}
+            request.phase=ReviewPhase::Waiting;request.started=now;return Ok(request.boundary);
+        }
+        if self.gap_at(boundary){return Err("La domanda accumulata supera 16 KiB o 256 frasi: premi Stop e conferma una nuova sessione; nessun testo incompleto è stato inviato.".into());}
+        if boundary<=completed&&!self.units.iter().any(|unit|unit.id<=boundary){return Err("Nessuna nuova frase riconosciuta da inviare all'AI.".into());}
+        self.request=Some(ReviewRequest{boundary,phase:ReviewPhase::Waiting,started:now,context:context.into(),language:language.into(),cached:None});Ok(boundary)
+    }
+    fn take(&mut self,completed:u64,now:Instant)->Result<Option<(u64,String,String,String)>,String>{
+        let Some(request)=self.request.as_ref() else{return Ok(None)};
+        if request.phase!=ReviewPhase::Waiting{return Ok(None);}
+        let boundary=request.boundary;
+        if now.saturating_duration_since(request.started)>=REVIEW_WAIT{
+            self.request.as_mut().unwrap().phase=ReviewPhase::Failed;
+            return Err("La trascrizione della domanda non è pronta entro 45 s. Puoi riprovare la stessa richiesta; l'ascolto continua.".into());
+        }
+        if completed<boundary{return Ok(None);}
+        if self.gap_at(boundary){
+            self.request.as_mut().unwrap().phase=ReviewPhase::Failed;
+            return Err("Trascrizione incompleta: limite del buffer raggiunto. Nessuna richiesta AI inviata; premi Stop e conferma una nuova sessione.".into());
+        }
+        let text=if let Some(cached)=&request.cached{cached.clone()}else{self.units.iter().filter(|unit|unit.id<=boundary).map(|unit|unit.text.as_str()).collect::<Vec<_>>().join("\n")};
+        if text.trim().is_empty(){self.request=None;return Err("Il trascrittore non ha riconosciuto parole nella domanda; nessuna richiesta AI inviata.".into());}
+        let request=self.request.as_mut().unwrap();request.cached=Some(text.clone());request.phase=ReviewPhase::InFlight;
+        Ok(Some((boundary,text,request.context.clone(),request.language.clone())))
+    }
+    fn ack(&mut self,boundary:u64)->bool{
+        if !self.request.as_ref().is_some_and(|request|request.boundary==boundary&&request.phase==ReviewPhase::InFlight){return false;}
+        self.units.retain(|unit|unit.id>boundary);
+        self.bytes=self.units.iter().map(|unit|unit.text.len()).sum::<usize>()+self.units.len().saturating_sub(1);
+        self.request=None;true
+    }
+    fn fail(&mut self,boundary:u64)->bool{
+        if let Some(request)=&mut self.request{if request.boundary==boundary{request.phase=ReviewPhase::Failed;return true;}}false
+    }
+    fn busy(&self)->bool{self.request.as_ref().is_some_and(|request|request.phase!=ReviewPhase::Failed)}
+    fn retryable(&self)->bool{self.request.as_ref().is_some_and(|request|request.phase==ReviewPhase::Failed&&!self.gap_at(request.boundary))}
+    fn allows_request(&self)->bool{self.retryable()||self.request.is_none()&&self.overflow_from.is_none()}
+}
+
+#[derive(Clone,Debug)]
+pub struct ReviewSnapshot {pub generation:u64,pub boundary:u64,pub text:String,pub context:String,pub language:String}
+
 pub struct CallSession {
     pub generation: u64,
     stt: SttWorker,
@@ -107,7 +206,9 @@ pub struct CallSession {
     pub notice: Option<String>,
     pub suggestion: String,
     pub context: String,
-    coach: Option<crate::call_coach::Coach>,
+    with_ai: bool,
+    language: String,
+    stopped: bool,
     profile_label: String,
     next_segment: u64,
     last_result: u64,
@@ -115,88 +216,115 @@ pub struct CallSession {
     empty_results: u64,
     overlaps: BTreeMap<u64, bool>,
     latency: SegmentLatency,
+    queue: SegmentQueue,
+    review: ReviewStore,
 }
 impl CallSession {
     pub fn new(generation: u64, config: Configuration, context: String, with_ai: bool) -> Result<Self, String> {
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
         let notice=if config.vad_model.is_none(){Some("Riconoscimento senza rilevatore vocale: aggiorna il profilo con Setup-CallTranscription.ps1 per ridurre il testo spurio nelle pause.".into())}else{None};
-        let profile_label=config.profile_label();
-        let language=config.language.clone();
-        let stt = SttWorker::new(config)?;
-        let coach = if with_ai { Some(crate::call_coach::Coach::start(generation, context.clone(), &language)?) } else { None };
-        Ok(Self { generation, stt, segmenter: Segmenter::default(),
-            transcript: String::new(), notice, suggestion: String::new(), context, coach, profile_label,
-            next_segment: 0, last_result: 0, completed_results: 0, empty_results: 0, overlaps: BTreeMap::new(), latency: SegmentLatency::default() })
+        let profile_label=config.profile_label();let language=config.language.clone();
+        let stt=SttWorker::new(config)?;
+        // Explicit AI mode grants a later key request. It starts no Coach,
+        // account request or transcript submission while words accumulate.
+        Ok(Self { generation,stt,segmenter:Segmenter::default(),transcript:String::new(),notice,suggestion:String::new(),context,
+            with_ai,language,stopped:false,profile_label,next_segment:0,last_result:0,completed_results:0,empty_results:0,
+            overlaps:BTreeMap::new(),latency:SegmentLatency::default(),queue:SegmentQueue::default(),review:ReviewStore::default() })
     }
-    pub fn push_audio(&mut self, chunk: AudioChunk) -> Result<(), String> {
-        if chunk.generation != self.generation { return Ok(()); }
-        if chunk.sample_rate != RATE as u32 || chunk.pcm.len() > RATE { return Err("Formato o dimensione audio inattesi".into()); }
-        for segment in self.segmenter.push(&chunk.pcm) {
-            self.next_segment = self.next_segment.checked_add(1).ok_or("Limite dei segmenti audio raggiunto")?;
-            self.overlaps.insert(self.next_segment, segment.overlaps_previous);
-            while self.overlaps.len() > 32 { self.overlaps.pop_first(); }
-            let submitted = Instant::now();
-            let replaced = self.stt.submit_segment(self.generation, self.next_segment, segment.samples)? == SubmitOutcome::ReplacedQueued;
-            self.latency.submit(self.next_segment, submitted, replaced);
-            if replaced {
-                self.notice = Some("Trascrizione in ritardo: un segmento in attesa è stato sostituito.".into());
+    fn enqueue(&mut self,segment:Segment)->Result<(),String>{
+        if !self.queue.has_room(){return Err("Trascrizione troppo in ritardo: coda piena, nessun segmento viene sostituito.".into());}
+        let id=self.next_segment.checked_add(1).ok_or("Limite dei segmenti audio raggiunto")?;
+        self.overlaps.insert(id,segment.overlaps_previous);
+        self.queue.push(id,segment)?;self.next_segment=id;self.latency.submit(id,Instant::now(),false);Ok(())
+    }
+    fn submit_next(&mut self)->Result<(),String>{
+        if let Some(pending)=self.queue.ready(){
+            if self.stt.submit_segment(self.generation,pending.id,pending.segment.samples)?!=SubmitOutcome::Queued{
+                return Err("Ordine dei segmenti non garantito: nessuna domanda parziale viene inviata.".into());
+            }
+        }Ok(())
+    }
+    pub fn push_audio(&mut self,chunk:AudioChunk)->Result<(),String>{
+        if self.stopped{return Err("Sessione call arrestata".into());}
+        if chunk.generation!=self.generation{return Ok(());}
+        if chunk.sample_rate!=RATE as u32||chunk.pcm.len()>RATE{return Err("Formato o dimensione audio inattesi".into());}
+        for segment in self.segmenter.push(&chunk.pcm){self.enqueue(segment)?;}
+        self.submit_next()
+    }
+    pub fn tick(&mut self)->Result<(),String>{
+        if self.stopped{return Ok(());}
+        if let Some(result)=self.stt.poll(){
+            if result.generation!=self.generation{return Ok(());}
+            if result.dropped_results>0{return Err("Un esito di trascrizione è stato perso: richiesta AI annullata.".into());}
+            self.queue.complete(result.segment_id)?;
+            let text=result.text?;
+            self.latency.complete(result.segment_id,Instant::now());
+            self.completed_results=self.completed_results.saturating_add(1);
+            if text.trim().is_empty(){self.empty_results=self.empty_results.saturating_add(1);}
+            let overlap=self.last_result.checked_add(1)==Some(result.segment_id)&&self.overlaps.get(&result.segment_id).copied().unwrap_or(false);
+            let fresh=merge(&mut self.transcript,&text,overlap);
+            self.last_result=result.segment_id;self.overlaps.retain(|id,_|*id>result.segment_id);
+            if self.with_ai&&!self.review.append(result.segment_id,fresh){
+                self.notice=Some("Buffer domanda pieno (16 KiB o 256 frasi): la trascrizione continua, ma premi Stop e conferma una nuova sessione per inviare altre domande complete.".into());
             }
         }
-        Ok(())
+        self.submit_next()
     }
-    pub fn tick(&mut self) -> Result<(), String> {
-        if let Some(result) = self.stt.poll() {
-            if result.generation != self.generation { return Ok(()); }
-            self.latency.complete(result.segment_id, Instant::now());
-            if result.dropped_results > 0 { self.notice = Some("Un risultato non letto è stato sostituito: la trascrizione può avere una lacuna.".into()); }
-            match result.text {
-                Ok(text) => {
-                    self.completed_results=self.completed_results.saturating_add(1);
-                    if text.trim().is_empty() {self.empty_results=self.empty_results.saturating_add(1);}
-                    let overlap = self.last_result.checked_add(1) == Some(result.segment_id)
-                        && self.overlaps.get(&result.segment_id).copied().unwrap_or(false);
-                    let fresh = merge(&mut self.transcript, &text, overlap);
-                    self.last_result = result.segment_id;
-                    self.overlaps.retain(|id, _| *id > result.segment_id);
-                    if !fresh.is_empty() {
-                        if let Some(coach) = &self.coach {
-                            if let Err(error) = coach.publish(&fresh) { self.notice = Some(error); }
-                        }
-                    }
-                }
-                Err(error) => return Err(error),
+    pub fn begin_review(&mut self)->Result<u64,String>{
+        if self.stopped||!self.with_ai{return Err("Avvia Trascrivi + AI prima di richiedere una risposta.".into());}
+        if self.review.request.is_some(){return self.review.begin(self.next_segment,self.last_result,&self.context,&self.language,Instant::now());}
+        if self.review.overflow_from.is_some(){return Err("Buffer domanda completo oltre il limite: premi Stop e conferma una nuova sessione; nessun testo parziale viene inviato.".into());}
+        if self.segmenter.has_new_voice(){
+            if !self.queue.has_room(){return Err("Trascrittore occupato: attendi gli esiti prima di inviare la domanda.".into());}
+            if let Some(segment)=self.segmenter.seal(){self.enqueue(segment)?;}
+        }
+        let boundary=self.review.begin(self.next_segment,self.last_result,&self.context,&self.language,Instant::now())?;
+        self.submit_next()?;Ok(boundary)
+    }
+    pub fn take_review(&mut self)->Result<Option<ReviewSnapshot>,String>{
+        if self.stopped{return Ok(None);}
+        Ok(self.review.take(self.last_result,Instant::now())?.map(|(boundary,text,context,language)|ReviewSnapshot{generation:self.generation,boundary,text,context,language}))
+    }
+    pub fn ack_review(&mut self,boundary:u64)->bool{!self.stopped&&self.review.ack(boundary)}
+    pub fn fail_review(&mut self,boundary:u64)->bool{!self.stopped&&self.review.fail(boundary)}
+    pub fn review_busy(&self)->bool{!self.stopped&&self.review.busy()}
+    /// Permission to handle the explicit key, not a prediction that words are
+    /// ready. Audio may still be in AudioMonitor and is drained before begin_review.
+    /// begin_review remains authoritative and rejects an empty snapshot without AI.
+    pub fn can_review(&self)->bool{!self.stopped&&self.with_ai&&self.review.allows_request()}
+    pub fn ai_enabled(&self)->bool{self.with_ai}
+    pub fn profile_label(&self)->&str{&self.profile_label}
+    pub fn ai_status(&self)->Option<String>{self.with_ai.then(||self.ai_feedback().unwrap())}
+    pub fn ai_feedback(&self)->Option<String>{
+        self.with_ai.then(||{
+            if self.review.overflow_from.is_some_and(|first|self.review.request.as_ref().is_none_or(|request|first<=request.boundary)){
+                return "Buffer domanda incompleto: premi Stop e conferma una nuova sessione; nessun testo parziale viene inviato.".into();
             }
-        }
-        if let Some(coach) = &self.coach {
-            if let Some(suggestion) = coach.take_suggestion() { self.suggestion = suggestion; }
-        }
-        Ok(())
+            match self.review.request.as_ref().map(|request|request.phase){
+                Some(ReviewPhase::Waiting)=>"Completo la trascrizione fino al tasto; l'ascolto continua…",
+                Some(ReviewPhase::InFlight)=>"Domanda inviata: l'ascolto continua per la prossima richiesta.",
+                Some(ReviewPhase::Failed)=>"Richiesta non completata: premi Rispondi per riprovare la stessa domanda.",
+                None=>"Trascrivo senza invio automatico. Premi Rispondi o Ctrl+Caps Lock.",
+            }.into()
+        })
     }
-    pub fn ai_enabled(&self) -> bool { self.coach.is_some() }
-    pub fn profile_label(&self) -> &str { &self.profile_label }
-    pub fn ai_status(&self) -> Option<String> {self.coach.as_ref().map(|coach|coach.status())}
-    pub fn ai_feedback(&self) -> Option<String> {self.coach.as_ref().map(|coach|coach.feedback())}
-    pub fn progress_label(&self) -> String {
-        let elapsed = self.latency.last.map(|elapsed| format!("{:.1}s", elapsed.as_secs_f64())).unwrap_or_else(|| "—".into());
-        format!("Audio {:.1}s · sopra soglia {:.1}s · segmenti {} · esiti {} (vuoti {}) · ultimo invio→esito {} · segmenti sostituiti in coda {}",
-            self.segmenter.received_samples as f64 / RATE as f64,
-            self.segmenter.voiced_samples as f64 / RATE as f64,
-            self.next_segment,self.completed_results,self.empty_results,elapsed,self.latency.replaced)
+    pub fn progress_label(&self)->String{
+        let elapsed=self.latency.last.map(|elapsed|format!("{:.1}s",elapsed.as_secs_f64())).unwrap_or_else(||"—".into());
+        format!("Audio {:.1}s · sopra soglia {:.1}s · segmenti {} · esiti {} (vuoti {}) · ultimo invio→esito {} · coda {}/{}",
+            self.segmenter.received_samples as f64/RATE as f64,self.segmenter.voiced_samples as f64/RATE as f64,
+            self.next_segment,self.completed_results,self.empty_results,elapsed,self.queue.pending.len(),MAX_DEFERRED)
     }
-    pub fn reader_feedback(&self) -> Option<&'static str> {
-        if self.next_segment>self.last_result {Some("Trascrizione in elaborazione…")}
-        else if self.segmenter.received_samples>=12*RATE as u64 && self.segmenter.voiced_samples==0 {
-            Some("Audio ricevuto, ma sotto la soglia vocale. Se l'altra persona sta parlando, controlla sorgente e volume in Controlli.")
-        } else if self.completed_results>0 && self.transcript.is_empty() {
-            Some("Audio elaborato, nessuna parola riconosciuta. Controlla sorgente e lingua in Controlli.")
-        } else {None}
+    pub fn reader_feedback(&self)->Option<&'static str>{
+        if self.next_segment>self.last_result{Some("Trascrizione in elaborazione…")}
+        else if self.segmenter.received_samples>=12*RATE as u64&&self.segmenter.voiced_samples==0{Some("Audio ricevuto, ma sotto la soglia vocale. Se l'altra persona sta parlando, controlla sorgente e volume in Controlli.")}
+        else if self.completed_results>0&&self.transcript.is_empty(){Some("Audio elaborato, nessuna parola riconosciuta. Controlla sorgente e lingua in Controlli.")}else{None}
     }
-    pub fn stop(&mut self) {
-        if let Some(coach) = &mut self.coach { coach.stop(); }
-        self.stt.stop(); self.segmenter = Segmenter::default(); self.overlaps.clear(); self.latency = SegmentLatency::default();
+    pub fn stop(&mut self){
+        self.stopped=true;self.stt.stop();self.segmenter=Segmenter::default();self.overlaps.clear();self.latency=SegmentLatency::default();
+        self.queue=SegmentQueue::default();self.review=ReviewStore::default();
     }
 }
-impl Drop for CallSession { fn drop(&mut self) { self.stop(); } }
+impl Drop for CallSession{fn drop(&mut self){self.stop();}}
 
 #[cfg(test)]
 mod tests {
@@ -305,4 +433,67 @@ mod tests {
         assert_eq!(merge(&mut transcript,"no",next[0].overlaps_previous),"no");
         assert_eq!(transcript,"No\nno");
     }
+    #[test]
+    fn manual_seal_flushes_fresh_tail_once_and_keeps_overlap_for_continued_speech(){
+        let mut segmenter=Segmenter::default();
+        segmenter.push(&[500;FRAME*3]);
+        let first=segmenter.seal().unwrap();assert_eq!(first.samples.len(),RATE);assert!(!first.overlaps_previous);
+        assert!(segmenter.seal().is_none(),"Old overlap alone must not be sent again");
+        segmenter.push(&[600;FRAME*2]);
+        let next=segmenter.seal().unwrap();assert!(next.overlaps_previous);
+        assert!(segmenter.seal().is_none());
+        let mut quiet=Segmenter::default();quiet.push(&[0;FRAME*4]);assert!(quiet.seal().is_none());
+        let mut short=Segmenter::default();short.push(&[500;RATE*8/100]);
+        assert!(short.seal().is_some(),"The key must not discard a fresh 80 ms word tail");assert!(short.seal().is_none());
+    }
+    #[test]
+    fn strict_fifo_does_not_submit_or_complete_a_second_job_before_poll(){
+        let mut queue=SegmentQueue::default();
+        for id in 1..=4{queue.push(id,Segment{samples:vec![1;RATE],overlaps_previous:false}).unwrap();}
+        assert!(queue.push(5,Segment{samples:vec![1;RATE],overlaps_previous:false}).is_err());
+        assert_eq!(queue.ready().unwrap().id,1);assert!(queue.ready().is_none());
+        assert!(queue.complete(2).is_err());assert_eq!(queue.inflight,Some(1));
+        queue.complete(1).unwrap();assert_eq!(queue.ready().unwrap().id,2);
+    }
+    #[test]
+    fn review_waits_for_tail_excludes_later_words_and_retry_keeps_frozen_snapshot(){
+        let now=Instant::now();let mut store=ReviewStore::default();
+        store.append(1,"First part".into());
+        assert_eq!(store.begin(2,1,"context at key","en",now).unwrap(),2);
+        assert!(store.take(1,now).unwrap().is_none());
+        store.append(2,"final words?".into());store.append(3,"Next question".into());
+        let ready=store.take(3,now).unwrap().unwrap();assert_eq!(ready,(2,"First part\nfinal words?".into(),"context at key".into(),"en".into()));
+        assert!(store.take(3,now).unwrap().is_none());assert!(!store.ack(3));
+        assert!(store.fail(2));assert!(store.take(3,now).unwrap().is_none(),"Failure must not auto-retry");
+        assert_eq!(store.begin(3,3,"changed context","it",now).unwrap(),2);
+        assert_eq!(store.take(3,now).unwrap().unwrap(),ready);
+        assert!(store.ack(2));assert_eq!(store.units.len(),1);assert_eq!(store.units[0].id,3);
+        store.begin(3,3,"new context","en",now).unwrap();assert_eq!(store.take(3,now).unwrap().unwrap().1,"Next question");
+    }
+    #[test]
+    fn review_deadline_empty_and_overflow_fail_without_partial_upload(){
+        let now=Instant::now();let mut store=ReviewStore::default();store.begin(1,0,"","en",now).unwrap();
+        assert!(store.take(0,now+REVIEW_WAIT).is_err());assert!(store.retryable());
+        assert!(store.take(0,now+REVIEW_WAIT).unwrap().is_none());
+        store.begin(1,0,"","it",now+REVIEW_WAIT).unwrap();assert!(store.take(1,now+REVIEW_WAIT).is_err());assert!(store.request.is_none());
+        assert!(store.append(2,"a".repeat(MAX_REVIEW_BYTES)));assert!(!store.append(3,"missing".into()));
+        assert_eq!(store.bytes,MAX_REVIEW_BYTES);assert!(store.begin(3,3,"","en",now).is_err());
+        assert!(store.begin(2,3,"","en",now).is_ok());assert_eq!(store.take(3,now).unwrap().unwrap().1.len(),MAX_REVIEW_BYTES);
+        assert!(store.ack(2));assert!(store.begin(3,3,"","en",now).is_err(),"Future gap cannot be silently erased by older success");
+        let mut units=ReviewStore::default();for id in 1..=MAX_REVIEW_UNITS{assert!(units.append(id as u64,"x".into()));}
+        assert!(!units.append(MAX_REVIEW_UNITS as u64+1,"x".into()));assert_eq!(units.units.len(),MAX_REVIEW_UNITS);
+    }
+
+    #[test]
+    fn request_permission_admits_audio_still_outside_session_but_empty_begin_sends_nothing(){
+        let now=Instant::now();let mut store=ReviewStore::default();
+        assert!(store.allows_request(),"The key must drain fresh AudioMonitor PCM before testing for words");
+        assert!(store.begin(0,0,"","en",now).is_err());assert!(store.request.is_none());
+        assert!(store.allows_request(),"A rejected empty press must not disable the next real question");
+        store.append(1,"Short first question?".into());store.begin(1,1,"","en",now).unwrap();
+        assert!(!store.allows_request());assert!(store.take(1,now).unwrap().is_some());assert!(store.ack(1));
+        assert!(store.units.is_empty());assert!(store.allows_request(),"Post-ack audio may still be waiting in AudioMonitor");
+        store.overflow_from=Some(2);assert!(!store.allows_request());
+    }
+
 }

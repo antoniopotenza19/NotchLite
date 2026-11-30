@@ -1,135 +1,68 @@
-# Suggerimenti AI automatici e ponte locale opzionale
+# Risposte AI su comando — preview 0.1.16
 
-La trascrizione locale funziona anche senza AI. Quando l'utente abilita i
-suggerimenti nella sessione di ascolto confermata, `Coach::start` avvia un
-worker che usa il CLI ufficiale e il server Codex condiviso con accesso
-ChatGPT. La chat desktop non deve restare in esecuzione attiva. NotchLite
-non legge credenziali e non usa un'API key come ripiego.
+La trascrizione locale funziona anche senza AI. Il flusso corrente è **Trascrivi + AI**, poi **Rispondi** o **Ctrl+Caps Lock** quando vuoi elaborare la domanda. La prima scelta conferma l'acquisizione e abilita il permesso AI; non avvia Coach, worker AI, server o invii di trascrizione. La chat desktop non deve restare in esecuzione attiva. NotchLite non legge credenziali e non usa un'API key come ripiego.
+
+## Confine della domanda e ascolto continuo
+
+Il comando raccoglie i campioni già consegnati ad `AudioMonitor` e sigilla la porzione corrente. È un confine del controller, non una misura dell'istante hardware esatto della pressione. Il segmento finale viene chiuso e il controller attende che tutti gli esiti ASR fino a quel confine siano arrivati prima di creare il lavoro AI. Non invia soltanto il testo che era già comparso sullo schermo.
+
+Durante questa attesa e la generazione, l'acquisizione e la trascrizione proseguono: le nuove frasi restano per il prossimo invio. Una sola domanda può essere in attesa o elaborazione; doppi clic e tasti ripetuti non creano altre richieste. Dopo un errore, **Rispondi** riprova esplicitamente la stessa domanda sigillata, con contesto e lingua fissati a quel confine. Nessun nuovo tentativo viene avviato dal semplice arrivo di testo.
+
+La risposta richiede due sezioni: **Domanda riletta:** e **Risposta suggerita:**; in EN sono **Question reviewed:** e **Suggested answer:**. La revisione deve conservare negazioni, numeri, identificatori e incertezze, correggendo soltanto errori ASR evidenti. L'originale rimane nella trascrizione. Una domanda ambigua può produrre una richiesta di chiarimento; la revisione AI può comunque sbagliare.
+
+La scorciatoia è registrata con pannello visibile e sessione **Trascrivi + AI** confermata; non sposta il focus. Durante un lavoro resta riservata ma non invia duplicati. Se la registrazione fallisce, un avviso indica il pulsante **Rispondi**, che rimane disponibile. Nascondere o minimizzare il pannello, Stop o chiuderlo ritira la scorciatoia. Cambi monitor/DPI o impostazioni interrompono il lavoro e richiedono una nuova conferma.
+
+Il percorso audio acquisisce solo l'uscita dell'app selezionata e dei suoi figli, senza microfono e senza ripiego sul mix di tutto Windows. Non identifica chi parla: un tuo audio riprodotto dall'app o un'eco remota possono comparire, così come altre schede di un browser. [Uso e sorgente](CALL-ASSISTANT.md), [call C++ in inglese](CPP-CALL.md).
 
 ## Connessione e limiti
 
-Il worker controlla o avvia il daemon canonico mediante il comando ufficiale
-già usato dal pannello Codex. Si collega con un proprio processo proxy e non
-modifica le chat esistenti. Questo percorso è vincolato al server verificato
-`0.171.0-alpha.13.2`; versioni o metodi non compatibili producono un errore
-visibile, senza inviare la trascrizione a un normale turno con strumenti.
+Solo dopo il comando, completata la barriera ASR, il lavoro AI controlla o avvia il daemon canonico tramite il gestore ufficiale già usato dalla dashboard. Il daemon può essere già in esecuzione per altri client; il percorso call non lo avvia alla sola conferma. Usa un proprio proxy e non modifica le chat esistenti. Provider e protocollo restano invariati: il server verificato è `0.171.0-alpha.13.2`; versioni/metodi incompatibili producono un errore visibile. Il modello effettivo segue la configurazione del server ed è mostrato quando restituito: la 0.1.16 non sceglie un nuovo modello.
 
-Per ogni sessione crea una chat tecnica persistente contenente esclusivamente
-istruzioni statiche e un turno di preparazione `PRONTO`. La trascrizione e
-il contesto della call vengono inviati solo a `thread/sample`: il server
-crea un fork temporaneo, intercetta una sola risposta prima che Core possa
-eseguirne gli strumenti e rimuove il fork. Le risposte non testuali vengono
-scartate. Il campione richiede `disableMcp`; le chiamate a strumenti vengono
-comunque intercettate e scartate prima del dispatch Core. Ambiente, hook e
-ricerca web sono disabilitati nella chat tecnica. Il contenuto della call è trattato come
-dato non fidato anche nel prompt. Non viene inoltrato a `turn/start`.
+Ogni lavoro crea una chat tecnica persistente con sole istruzioni statiche e un turno di preparazione `PRONTO`. Domanda e contesto vengono inviati a `thread/sample`: un fork temporaneo intercetta una risposta prima dell'esecuzione degli strumenti e viene rimosso. Risposte non testuali vengono scartate; `disableMcp`, ambiente, hook e ricerca web disabilitati restano parte della policy. I dati della call non vengono inoltrati a `turn/start`.
 
-Una sola richiesta può essere attiva; gli aggiornamenti vengono accorpati
-al testo più recente. Dopo il bootstrap la prima richiesta è subito eleggibile;
-le successive hanno una cadenza minima di 2 secondi per probabili domande e
-4 secondi per altro testo. Il servizio può richiedere più tempo. Il campione
-conserva il contesto accettato fino a 2048 byte e una finestra recente della
-trascrizione fino a 2500 byte, ridotta se necessario per rispettare 4000 byte
-UTF-8 dopo escaping e istruzioni. Il contesto incompatibile viene rifiutato
-prima dell'avvio. I suggerimenti hanno al massimo 4096 byte.
-La risposta non è una trascrizione completa e può essere errata.
+Il buffer domanda contiene al massimo **16 KiB UTF-8 o 256 unità ASR**. Se supera il limite, nessuna domanda incompleta viene inviata: premi **Stop** e conferma una nuova sessione. Il testo visibile è una finestra recente, non l'intera registrazione. L'attesa del completamento ASR scade dopo **45 secondi**; il lavoro AI finito ha limite **85 secondi**, compresa la preparazione. Non sono tempi di risposta garantiti e non viene promessa una risposta entro due secondi.
 
-Il pannello mostra preparazione, attesa del testo, generazione ed eventuali
-errori. Espone il numero di richieste, includendo il turno iniziale, i token
-noti e la quota dell'account solo quando il server li fornisce. I token
-misurati possono essere parziali; la percentuale è dell'account, non una
-misura esclusiva della call. Anche queste richieste consumano i limiti
-dell'abbonamento. Un errore AI non interrompe la trascrizione locale.
+Il contesto accettato resta limitato a 2048 byte. Ogni prompt rispetta 4000 byte UTF-8 dopo codifica JSON e istruzioni; un contesto troppo espanso viene rifiutato prima dell'avvio. Una domanda lunga viene suddivisa in appunti e ridotta prima della revisione finale, entro i limiti del lavoro; può consumare più richieste. Le risposte hanno al massimo 4096 byte. Il percorso corrente non usa la vecchia finestra automatica degli ultimi 2500 byte come intera domanda.
 
-`Stop` revoca gli aggiornamenti, cancella contesto e coda locali e richiede
-la cancellazione del proprio campione, l'interruzione del proprio eventuale
-turno tecnico e l'archiviazione della propria chat tecnica. Non arresta il
-daemon condiviso. La UI attende al massimo circa 900 ms il worker AI; il
-completamento della pulizia può continuare in background con timeout. La
-chat tecnica archiviata non è una cancellazione permanente, ma non contiene
-testo della call. Un servizio online riceve comunque il testo inviato ai
-campioni e valgono le condizioni dell'account utilizzato.
+In Controlli compaiono preparazione, modello restituito, richieste (incluso il turno iniziale), token noti e quota quando disponibili. I token possono essere parziali e la percentuale riguarda l'account; non è una misura esclusiva della call. Le richieste consumano i limiti dell'abbonamento. L'audio resta locale; il servizio online riceve il testo inviato ai campioni secondo le condizioni dell'account.
 
-## Verifica AI senza audio o finestre
+**Stop** cancella acquisizione, porzione sigillata, coda nuova e lavoro AI, lasciando il testo già visibile. Risultati tardivi non vengono pubblicati. Il worker richiede cancellazione del proprio campione, interruzione dell'eventuale turno tecnico e archiviazione della propria chat; non arresta il daemon condiviso. La UI attende al massimo circa 900 ms il worker AI; la pulizia remota può proseguire con timeout. Una conferma del server non prova l'interruzione immediata di ogni elaborazione e l'archiviazione non è cancellazione permanente.
+
+Stato della build e verifiche correnti: [manual17/STATUS.md](loops/manual17/STATUS.md). I record precedenti rimangono storici. Test e replay sintetici non provano accuratezza, latenza o resa del pannello durante una call reale Teams/Discord.
+
+## Diagnostiche legacy: worker continuo e fixture IPC
+
+I comandi seguenti sono mantenuti per verificare i componenti storici. L'attuale `CallSession` **non avvia `Coach::start` né il listener IPC manuale**: `--call-await` e `--call-suggest` non leggono o aggiornano la sessione di produzione 0.1.16. Non usarli per collegare una chat desktop alla call corrente.
 
 ```powershell
 .\notchlite.exe --call-ai-check
+.\notchlite.exe --call-cpp-check
 ```
 
-Il comando usa solo frasi sintetiche predefinite e le stesse policy della
-produzione. Richiede una risposta testuale, poi avvia un secondo campione
-e richiede Stop appena l'invio risulta effettuato. Il riepilogo riporta la
-prima risposta, richieste, metriche disponibili, durata di Stop, svuotamento
-dei risultati locali e l'eventuale conferma del server alla cancellazione.
-Una conferma non prova che il servizio remoto abbia già interrotto ogni
-elaborazione. Non acquisisce audio, non apre GUI e usa i limiti
-dell'abbonamento. Lo scarto delle risposte non testuali ha un test unitario;
-questa prova runtime non forza il modello a chiamare strumenti e non viene
-descritta come test dinamico di mancata esecuzione.
+`--call-ai-check` usa frasi sintetiche fisse e il vecchio worker: chiede una risposta, poi un secondo campione da cancellare dopo l'invio. Riporta risposta, metriche disponibili e durata di Stop. `--call-cpp-check` invia tre domande C++ sintetiche nel percorso continuo English. Entrambi usano il servizio configurato e consumano quota; non acquisiscono audio né aprono GUI. Non esercitano l'intero flusso corrente tasto → barriera ASR → revisione e non certificano correttezza C++ o mancata esecuzione dinamica di strumenti. La cadenza storica del worker (2/4 secondi) non è una latenza promessa né uno scheduler attivo nella call corrente.
 
-## Ponte manuale opzionale
+La fixture IPC usa `127.0.0.1`, una porta temporanea e un token casuale di 256 bit. Il protocollo binario `NLC1` non è HTTP. `%LOCALAPPDATA%/NotchLite/call-coach.json` contiene indirizzo, token, identità e generazione con ACL proprietario/SYSTEM. Testo e suggerimenti restano in memoria; la chiusura della fixture rimuove il proprio file.
 
-Il listener locale resta disponibile per un assistente che sta già lavorando
-in una chat attiva. Questo percorso manuale richiede una lettura esplicita
-della chat; il worker automatico descritto sopra è indipendente.
-
-Il listener usa esclusivamente `127.0.0.1`, una porta temporanea e un token
-casuale di 256 bit. Il protocollo binario `NLC1` non è HTTP. Il file
-`%LOCALAPPDATA%/NotchLite/call-coach.json` contiene solo indirizzo, token,
-identità e generazione, con ACL protetta per proprietario e SYSTEM.
-Trascrizione e suggerimenti del ponte restano in memoria. Stop chiude il
-listener e rimuove il proprio file di individuazione.
-
-```powershell
-.\notchlite.exe --call-await --cursor 0 --timeout-seconds 20
-# Il JSON deve esistere già, in UTF-8 senza BOM, con percorso assoluto locale.
-$replyFile = (Resolve-Path -LiteralPath '.\risposta.json').Path
-.\notchlite.exe --call-suggest --input-file $replyFile
-```
-
-`--call-await` restituisce il testo successivo al cursore o attende al massimo
-25 secondi. Include `session_id`, `generation`, `sequence`, `context` e
-`transcript`, esplicitamente marcati come dati non fidati. Il JSON di risposta
-contiene `session_id`, `generation`, `sequence` e `text`; è accettato anche
-su standard input. Non interpolare il testo in comandi di shell.
-
-Il ponte accetta solo suggerimenti testuali e non interpreta strumenti o
-comandi. Il cursore manuale deve appartenere alla sessione corrente, essere
-stato emesso da meno di 60 secondi e non essere già stato risposto. Le
-risposte automatiche del worker posseduto hanno un controllo separato sulla
-sequenza, così una preparazione lenta non le fa scadere. La finestra manuale
-contiene al massimo 5000 byte recenti, il contesto 2048 e la risposta 4096.
+Per una prova deliberata della fixture, un primo client può avviare:
 
 ```powershell
 .\notchlite.exe --call-coach-check
+# Variante: percorso assoluto locale di un TXT di prova già preparato.
 $testFile = (Resolve-Path -LiteralPath '.\trascrizione-di-prova.txt').Path
 .\notchlite.exe --call-coach-check --text-file $testFile
 ```
 
-Questa seconda verifica apre esclusivamente il ponte manuale per al massimo
-60 secondi, con una frase sintetica o un file di prova scelto esplicitamente.
-Attende una risposta da un secondo client e non invoca modelli né audio.
-I test unitari usano file temporanei separati e dati sintetici.
+Sono alternative: la fixture resta aperta fino a 60 secondi con frase sintetica o file scelto; non invoca modelli né audio. Un secondo client diagnostico può usare:
+
+```powershell
+.\notchlite.exe --call-await --cursor 0 --timeout-seconds 20
+# JSON già preparato in UTF-8 senza BOM, con percorso assoluto locale.
+$replyFile = (Resolve-Path -LiteralPath '.\risposta.json').Path
+.\notchlite.exe --call-suggest --input-file $replyFile
+```
+
+`--call-await` attende al massimo 25 secondi e restituisce `session_id`, `generation`, `sequence`, `context` e `transcript` marcati non fidati. La risposta contiene `session_id`, `generation`, `sequence` e `text`, anche via standard input. Non interpolare testo in shell. Il cursore deve appartenere alla fixture corrente, avere meno di 60 secondi e non essere già stato risposto. La finestra manuale è 5000 byte, il contesto 2048 e la risposta 4096. Questi limiti IPC sono distinti dal buffer domanda di produzione.
 
 ## Contratto verificato alla fonte
 
-Il percorso dipende dall'API sperimentale del CLI verificato, non da un'API
-stabile per applicazioni terze. Il comportamento di intercettazione e
-pulizia è stato letto nella
-[fonte ufficiale `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs).
-Una modifica di quel contratto richiede nuova verifica prima di ampliare la
-compatibilità.
-
-## Call in inglese e verifica C++ (0.1.15)
-
-In Controlli, il selettore vicino alla sorgente applica la lingua alla nuova
-sessione senza modificare il runtime installato. EN usa trascrizione e
-suggerimenti live in inglese; IT in italiano; Auto segue la domanda per i
-suggerimenti e usa il rilevamento della lingua nel trascrittore. Profilo
-conserva la lingua configurata. Prima di cambiarla serve Stop. Il riepilogo
-resta in italiano; le traduzioni seguono il pulsante IT/EN scelto.
-
-`--call-cpp-check` invia tre domande C++ sintetiche fisse usando il percorso
-continuo English, senza audio o GUI. Non legge file di call e non certifica
-automaticamente la correttezza delle risposte. Consuma quota del servizio
-configurato. [Preparazione della call](CPP-CALL.md).
+Il percorso dipende dall'API sperimentale del CLI verificato, non da un'API stabile per applicazioni terze. Il comportamento di intercettazione e pulizia è stato letto nella [fonte ufficiale `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs). Una modifica del contratto richiede nuova verifica prima di ampliare la compatibilità.
