@@ -52,10 +52,16 @@ fn local_path(path: &Path, existing: bool) -> Result<(), String> {
     let root: Vec<u16>=root.as_os_str().encode_wide().chain(Some(0)).collect();
     // DRIVE_FIXED=3, DRIVE_REMOVABLE=2, DRIVE_RAMDISK=6. Reject remote/unknown.
     if !matches!(unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) },2|3|6) { return Err("Sono ammessi solo dischi locali.".into()); }
-    for ancestor in path.ancestors() {
-        match std::fs::symlink_metadata(ancestor) {
-            Ok(meta) if meta.file_attributes() & 0x400 != 0 => return Err("Il percorso attraversa un collegamento o reparse point.".into()),
-            Ok(meta) if ancestor==path && !meta.is_file() => return Err("Scegli un file regolare.".into()),
+    check_components(path,existing,|part|std::fs::symlink_metadata(part).map(|meta|(meta.file_attributes()&0x400!=0,meta.is_file())))
+}
+
+/// Validate each parent before inspecting a child through it. The injected probe
+/// makes the ordering and early rejection testable without creating a junction.
+fn check_components(path: &Path, existing: bool, mut probe: impl FnMut(&Path)->std::io::Result<(bool,bool)>) -> Result<(),String> {
+    for ancestor in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        match probe(ancestor) {
+            Ok((true,_)) => return Err("Il percorso attraversa un collegamento o reparse point.".into()),
+            Ok((false,false)) if ancestor==path => return Err("Scegli un file regolare.".into()),
             Ok(_) => {},
             Err(error) if !existing && ancestor==path && error.kind()==std::io::ErrorKind::NotFound => {},
             Err(error) => return Err(format!("Percorso non disponibile: {error}")),
@@ -91,13 +97,18 @@ fn choose(owner: HWND, save: bool) -> Result<Option<PathBuf>, String> {
 
 pub fn import(owner: HWND) -> Result<Option<String>, String> {
     let Some(path)=choose(owner,false)? else {return Ok(None)};
-    local_path(&path,true)?;
+    read_context(&path).map(Some)
+}
+
+/// Same guarded read as the picker path, usable by headless file fixtures.
+pub fn read_context(path: &Path) -> Result<String,String> {
+    local_path(path,true)?;
     if !path.extension().and_then(|e|e.to_str()).is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"txt"|"md"|"markdown")) {return Err("Scegli un file TXT o Markdown.".into());}
     let file=std::fs::OpenOptions::new().read(true).custom_flags(0x00200000).open(&path).map_err(|e|e.to_string())?;
     let meta=file.metadata().map_err(|e|e.to_string())?;
     if !meta.is_file() || meta.file_attributes()&0x400!=0 {return Err("Il file deve essere regolare, senza collegamenti.".into());}
     let mut bytes=Vec::new();file.take((CONTEXT_LIMIT+1) as u64).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
-    context(&bytes).map(Some)
+    context(&bytes)
 }
 
 pub fn export(owner: HWND, text: &str) -> Result<bool, String> {
@@ -114,6 +125,43 @@ pub fn export(owner: HWND, text: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn parent_reparse_is_rejected_before_child_is_probed() {
+        let target=Path::new("C:\\safe\\junction\\must-not-be-read.txt");
+        let junction=Path::new("C:\\safe\\junction");
+        let mut visited=Vec::new();
+        let result=check_components(target,true,|part|{
+            visited.push(part.to_path_buf());
+            assert_ne!(part,target,"child metadata was requested through a reparse parent");
+            Ok((part==junction,false))
+        });
+        assert!(result.unwrap_err().contains("reparse"));
+        assert_eq!(visited.last().unwrap(),junction);
+        for pair in visited.windows(2) {assert_eq!(pair[1].parent(),Some(pair[0].as_path()));}
+    }
+    #[test] fn guarded_local_file_read_checks_content_size_extension_and_regular_file() {
+        let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root=std::env::temp_dir().join(format!("notchlite-context-{}-{stamp}",std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {fn drop(&mut self) {
+            // Only direct fixture children created below; no recursive deletion.
+            if let Ok(children)=std::fs::read_dir(&self.0) {for child in children.flatten() {let path=child.path();if path.parent()==Some(self.0.as_path()) {let _=std::fs::remove_file(&path);let _=std::fs::remove_dir(&path);}}}
+            let _=std::fs::remove_dir(&self.0);
+        }}
+        let _cleanup=Cleanup(root.clone());
+        for (name,bytes,accepted) in [
+            ("notes.MD",b"Context\n[link](https://example.test)".to_vec(),true),
+            ("limit.txt",vec![b'a';2048],true),("large.txt",vec![b'a';2049],false),
+            ("invalid.txt",vec![0xff],false),("control.txt",b"a\0b".to_vec(),false),
+            ("empty.txt",Vec::new(),false),("code.exe",b"context".to_vec(),false)
+        ] {
+            let path=root.join(name);std::fs::write(&path,&bytes).unwrap();
+            let read=read_context(&path);assert_eq!(read.is_ok(),accepted,"{name}: {read:?}");
+            if accepted {assert_eq!(read.unwrap().as_bytes(),bytes);}
+        }
+        let directory=root.join("directory.txt");std::fs::create_dir(&directory).unwrap();assert!(read_context(&directory).is_err());
+        assert!(read_context(&root.join("missing.txt")).is_err());
+    }
     #[test] fn result_requires_current_job_and_sequence() {
         assert!(current_result(4,4,4));assert!(!current_result(5,4,4));assert!(!current_result(4,4,3));
     }
