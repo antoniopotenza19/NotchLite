@@ -75,7 +75,7 @@
     "integrated-checks-pass",
     "documented-limitations"
   ],
-  "currentCycle": 17,
+  "currentCycle": 18,
   "cycle16": {
     "branches": {
       "agent/asr-models": "Whisper full/Turbo and matched glossary experiment",
@@ -100,5 +100,19 @@
     "installedRuntimeChanged": false,
     "desktopUsed": false,
     "realCallAudioUsed": false
+  },
+  "cycle18": {
+    "branch": "agent/teams-render-fix",
+    "base": "agent/manual-call-review",
+    "record": "docs/loops/teams18/STATUS.md",
+    "roles": [
+      "source and lineage implementation",
+      "coordinator capture/telemetry/integration",
+      "independent static review"
+    ],
+    "desktopUsed": false,
+    "realCallAudioUsed": false,
+    "installedBinaryUpdated": true,
+    "liveTeamsProblemResolved": false
   }
 }
