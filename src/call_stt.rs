@@ -155,7 +155,7 @@ pub fn check_file(path: &Path, language: &str) -> Result<DiagnosticResult, Strin
         thread::sleep(Duration::from_millis(20));
     }
 }
-fn read_wav(bytes: &[u8]) -> Result<Vec<i16>, String> {
+pub(crate) fn read_wav(bytes: &[u8]) -> Result<Vec<i16>, String> {
     let invalid = || "Expected a bounded PCM16 mono 16 kHz WAV (maximum eight seconds)".to_string();
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" { return Err(invalid()); }
     let riff_size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;

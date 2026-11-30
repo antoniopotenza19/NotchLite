@@ -118,6 +118,16 @@ impl State {
         if status.generation != generation || status.state != CapturePhase::Starting { return false; }
         status.state = CapturePhase::Listening; true
     }
+    /// An explicit request boundary owns every sample already delivered to
+    /// this queue, including the last partial frame. It does not stop capture.
+    fn take_boundary_audio(&mut self,wanted:u64)->Vec<AudioChunk>{
+        if wanted==0||self.generation!=wanted||!self.snapshot.capture.as_ref().is_some_and(|capture|capture.generation==wanted&&capture.state==CapturePhase::Listening){
+            self.pcm.clear();self.partial.clear();return Vec::new();
+        }
+        let mut chunks:Vec<_>=self.pcm.drain(..).collect();
+        if !self.partial.is_empty(){chunks.push(AudioChunk{generation:wanted,pcm:std::mem::take(&mut self.partial),sample_rate:SAMPLE_RATE});}
+        chunks
+    }
     fn accept_pcm(&mut self, generation: u64, samples: &[i16]) -> Result<(), String> {
         if self.generation != generation || !self.snapshot.capture.as_ref()
             .is_some_and(|s| s.generation == generation && s.state == CapturePhase::Listening) { return Ok(()); }
@@ -183,6 +193,10 @@ impl AudioMonitor {
         if stop { self.stop_capture(); }
     }
     pub fn stop_capture(&self) { self.shared.request_stop(None); }
+    pub fn take_boundary_audio(&self)->Vec<AudioChunk>{
+        let mut state=self.shared.state();let wanted=self.shared.wanted_generation.load(Ordering::Acquire);
+        state.take_boundary_audio(wanted)
+    }
     pub fn poll_audio(&self) -> Vec<AudioChunk> {
         let mut state = self.shared.state();
         let wanted = self.shared.wanted_generation.load(Ordering::Acquire);
@@ -317,4 +331,21 @@ mod tests {
         let state=shared.state(); assert!(state.pending.is_none());
         assert_eq!(state.snapshot.capture.as_ref().unwrap().state,CapturePhase::Stopping);
     }
+    #[test]
+    fn request_boundary_drains_partial_frame_without_stopping_or_losing_following_samples(){
+        let mut state=State::default();state.catalog(vec![target(5,10,"a")],&HashSet::new()).unwrap();
+        let generation=state.begin_capture(state.snapshot.candidates[0].key).unwrap();assert!(state.listening(generation));
+        state.snapshot.input_health=InputHealth{packets:7,samples:1603,peak:99,signal:InputSignal::Receiving};let health=state.snapshot.input_health;
+        let before:Vec<i16>=(0..CHUNK_SAMPLES+3).map(|n|n as i16).collect();state.accept_pcm(generation,&before).unwrap();
+        let cut=state.take_boundary_audio(generation);assert_eq!(cut.len(),2);assert_eq!(cut[1].pcm.len(),3);
+        assert!(cut.iter().all(|chunk|chunk.generation==generation&&chunk.sample_rate==SAMPLE_RATE));
+        assert_eq!(cut.into_iter().flat_map(|chunk|chunk.pcm).collect::<Vec<_>>(),before);
+        assert_eq!(state.snapshot.input_health,health);assert_eq!(state.generation,generation);assert_eq!(state.snapshot.capture.as_ref().unwrap().state,CapturePhase::Listening);
+        assert!(state.take_boundary_audio(generation).is_empty());
+        let following=vec![123;200];state.accept_pcm(generation,&following).unwrap();
+        assert_eq!(state.take_boundary_audio(generation).into_iter().flat_map(|chunk|chunk.pcm).collect::<Vec<_>>(),following);
+        state.accept_pcm(generation,&[77;20]).unwrap();assert!(state.take_boundary_audio(generation+1).is_empty());assert!(state.partial.is_empty());
+        state.request_stop(None);assert!(state.take_boundary_audio(generation).is_empty());
+    }
+
 }
