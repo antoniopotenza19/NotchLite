@@ -1,6 +1,6 @@
 # Risposte AI su comando — preview 0.1.16
 
-La trascrizione locale funziona anche senza AI. Il flusso corrente è **Trascrivi + AI**, poi **Rispondi** o **Ctrl+Alt+Spazio** quando vuoi elaborare la domanda. La prima scelta conferma l'acquisizione e abilita il permesso AI; non avvia Coach, worker AI, server o invii di trascrizione. La chat desktop non deve restare in esecuzione attiva. NotchLite non legge credenziali e non usa un'API key come ripiego.
+La trascrizione locale funziona anche senza AI. Il flusso corrente è **Trascrivi + AI**, poi **Rispondi** o **Ctrl+Caps Lock** quando vuoi elaborare la domanda. La prima scelta conferma l'acquisizione e abilita il permesso AI; non avvia Coach, worker AI, server o invii di trascrizione. La chat desktop non deve restare in esecuzione attiva. NotchLite non legge credenziali e non usa un'API key come ripiego.
 
 ## Confine della domanda e ascolto continuo
 

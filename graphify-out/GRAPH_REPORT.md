@@ -5,7 +5,7 @@ Local AST only. No application code, LLM backend or network command was run by t
 # Graph Report - src  (2026-11-30)
 
 ## Corpus Check
-- 51 files · ~85,604 words
+- 51 files · ~85,620 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary

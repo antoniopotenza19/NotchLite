@@ -7,7 +7,7 @@ La preview 0.1.16 conserva il selettore della lingua introdotto nella 0.1.15 e a
 3. Nel menu accanto alla sorgente scegli **EN · English** per la nuova sessione.
 4. Se utile, importa un TXT/Markdown UTF-8 tramite **Importa**, poi controlla l'anteprima. Massimo 2048 byte. `docs/cpp/CPP-CALL-CONTEXT.txt` contiene un promemoria C++ in inglese senza dati personali.
 5. Premi **Trascrivi + AI**. Questo conferma l'acquisizione e abilita il permesso AI; non avvia ancora worker AI, server o invii. **Trascrivi** da solo lascia l'AI disattivata.
-6. Lascia finire la domanda, poi premi **Rispondi** o **Ctrl+Alt+Spazio**. Il controller raccoglie i campioni già consegnati ad `AudioMonitor`, sigilla la porzione e attende che tutti i suoi segmenti ASR siano completati prima di inviarla all'AI. Il confine non è una misura dell'istante hardware del tasto.
+6. Lascia finire la domanda, poi premi **Rispondi** o **Ctrl+Caps Lock**. Il controller raccoglie i campioni già consegnati ad `AudioMonitor`, sigilla la porzione e attende che tutti i suoi segmenti ASR siano completati prima di inviarla all'AI. Il confine non è una misura dell'istante hardware del tasto.
 7. Leggi **Question reviewed:** e **Suggested answer:**. L'AI deve correggere prudentemente soltanto errori evidenti; può proporre un chiarimento se il testo è ambiguo. L'originale resta nella trascrizione. Le frasi nuove continuano ad accumularsi per il prossimo invio anche durante la generazione.
 8. Un secondo invio durante il lavoro viene ignorato. Se compare un errore, premi di nuovo **Rispondi** per riprovare la stessa domanda sigillata. **Stop** annulla audio e richieste; per cambiare lingua o sorgente conferma una nuova sessione dopo Stop. Chiudere il pannello interrompe il lavoro.
 

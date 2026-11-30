@@ -35,7 +35,7 @@
     "compiler": "rustc 1.100.0 x86_64-pc-windows-gnu",
     "previous_build_app_run": false,
     "previous_build_performance_measured": false,
-    "review_validation": "docs/loops/manual17/VALIDATION.json",
+    "review_validation": "docs/loops/manual17/HOTKEY-VALIDATION.json",
     "last_gui_observed_version": "0.1.2",
     "last_performance_measured_version": "0.1.13",
     "historical_performance_report": "docs/PERFORMANCE-0.1.2.md",
@@ -74,7 +74,8 @@
     "call_microphone_capture_enabled": false,
     "windows_hotkey_interaction_tested": false,
     "historical_automatic_ai_evidence": "docs/review/iteration-10/VALIDATION.json",
-    "historical_active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json"
+    "historical_active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json",
+    "shortcut_current": "Ctrl+Caps Lock or Rispondi button"
   },
   "modified_upstream_files": [
     ".github/workflows/ci.yml",
@@ -138,7 +139,7 @@
     "tools/set_icon.py"
   ],
   "binary": {
-    "sha256": "fd260e699f853eebf501007023f394ad4d70b849cbd16b5946cc21aa07b3f370",
+    "sha256": "8195eec39002e70550476f8a9bb004176e2c8e5b2b1e4661066a1a680dd714da",
     "bytes": 2544640
   },
   "new_source_files": [

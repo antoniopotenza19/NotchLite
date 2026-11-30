@@ -1,5 +1,9 @@
 # Trascrizione continua, risposta su richiesta — 0.1.16
 
+Aggiornamento successivo: la scorciatoia corrente è **Ctrl+Caps Lock**,
+con il pulsante **Rispondi** come alternativa mouse. [Verifica](HOTKEY.md).
+Il record seguente descrive il freeze originale con Ctrl+Alt+Spazio.
+
 Branch `agent/manual-call-review`, base `agent/cpp-call-ready` (0.1.15).
 L'app installata e il profilo Whisper non sono stati sostituiti.
 

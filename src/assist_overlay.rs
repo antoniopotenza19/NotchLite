@@ -11,7 +11,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_SPACE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT, VK_CAPITAL};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::assist_layout::{self, Monitor, PlacementError, ScreenRect};
@@ -907,13 +907,13 @@ fn review_action(view:&CallView,panel_visible:bool)->Option<OverlayAction> {
 }
 fn review_hotkey_message(id:usize,packed:usize,registered:bool)->bool {
     let modifiers=packed as u32&0xffff;
-    registered&&id==REVIEW_HOTKEY_ID as usize&&(packed as u32>>16)==u32::from(VK_SPACE.0)
-        && modifiers&0x0f==(MOD_ALT|MOD_CONTROL).0
+    registered&&id==REVIEW_HOTKEY_ID as usize&&(packed as u32>>16)==u32::from(VK_CAPITAL.0)
+        && modifiers&0x0f==MOD_CONTROL.0
 }
 fn review_panel_visible(hwnd:HWND)->bool {unsafe{IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()}}
 fn review_caption(state:&WindowState) {
     set_text(state.control(CALL_SUGGESTION_LABEL),match state.review_hotkey.get(){
-        ReviewHotkey::Registered=>"Risposta AI · Ctrl+Alt+Spazio",
+        ReviewHotkey::Registered=>"Risposta AI · Ctrl+Caps Lock",
         ReviewHotkey::Unavailable=>"Risposta AI · usa Rispondi",
         ReviewHotkey::Inactive=>"Risposta AI",
     });
@@ -930,9 +930,9 @@ fn sync_review_hotkey(hwnd:HWND,state:&WindowState,view:&CallView) {
     match hotkey_change(previous,eligible){
         HotkeyChange::Keep=>{},HotkeyChange::Reset=>reset_review_hotkey(hwnd,state),
         HotkeyChange::Register=>{
-            let registered=unsafe{RegisterHotKey(hwnd,REVIEW_HOTKEY_ID,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,u32::from(VK_SPACE.0))}.is_ok();
+            let registered=unsafe{RegisterHotKey(hwnd,REVIEW_HOTKEY_ID,MOD_CONTROL|MOD_NOREPEAT,u32::from(VK_CAPITAL.0))}.is_ok();
             state.review_hotkey.set(if registered{ReviewHotkey::Registered}else{ReviewHotkey::Unavailable});
-            if !registered{state.queue.push(OverlayAction::CallToolNotice("Ctrl+Alt+Spazio non disponibile: usa il pulsante Rispondi. La trascrizione continua.".into()));}
+            if !registered{state.queue.push(OverlayAction::CallToolNotice("Ctrl+Caps Lock non disponibile: usa il pulsante Rispondi. La trascrizione continua.".into()));}
         },
     }
     if previous!=state.review_hotkey.get()&&state.kind==Kind::Call&&!state.destroyed.get(){review_caption(state);}
@@ -1320,8 +1320,10 @@ mod tests {
         assert_eq!(hotkey_change(ReviewHotkey::Registered,false),HotkeyChange::Reset);
         assert_eq!(hotkey_change(ReviewHotkey::Unavailable,false),HotkeyChange::Reset);
         assert_eq!(hotkey_change(ReviewHotkey::Inactive,false),HotkeyChange::Keep);
-        let chord=usize::from(VK_SPACE.0)<<16|(MOD_CONTROL|MOD_ALT).0 as usize;
+        let chord=usize::from(VK_CAPITAL.0)<<16|MOD_CONTROL.0 as usize;
         assert!(review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord,true));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,usize::from(VK_CAPITAL.0)<<16,true));
+        assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,(0x20usize<<16)|0x3,true)); // Former Ctrl+Alt+Space is no longer bound.
         assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord,false));
         assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize+1,chord,true));
         assert!(!review_hotkey_message(REVIEW_HOTKEY_ID as usize,chord|4,true));

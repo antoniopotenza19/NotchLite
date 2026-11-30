@@ -603,7 +603,7 @@ impl Assistant {
                     if !session.ack_review(owner.boundary){self.cancel_text_task();return;}
                     session.suggestion=text.clone();self.call_suggestion=text;
                     self.call_ai_diagnostics=text_job_status(&snapshot);
-                    self.call_notice=Some("Domanda riletta e risposta pronta. L'ascolto continua; Ctrl+Alt+Spazio invia la prossima domanda.".into());
+                    self.call_notice=Some("Domanda riletta e risposta pronta. L'ascolto continua; Ctrl+Caps Lock invia la prossima domanda.".into());
                 }else{
                     match kind{
                         crate::call_ai::TextTask::Summarize=>self.recap=text,

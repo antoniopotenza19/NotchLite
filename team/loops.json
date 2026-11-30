@@ -64,7 +64,7 @@
     ],
     "reviewMaxBytes": 16384,
     "reviewMaxUnits": 256,
-    "reviewTrigger": "Explicit Rispondi or Ctrl+Alt+Space",
+    "reviewTrigger": "Explicit Rispondi or Ctrl+Caps Lock",
     "transcriptionContinuesDuringReview": true,
     "microphoneCapture": false
   },

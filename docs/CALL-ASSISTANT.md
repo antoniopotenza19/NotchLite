@@ -4,7 +4,7 @@ Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
 secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
 **Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
 
-**Trascrivi** acquisisce l'audio riprodotto dall'app selezionata e lo trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Alt+Spazio**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
+**Trascrivi** acquisisce l'audio riprodotto dall'app selezionata e lo trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
 ## Uso
 
 1. Prepara il motore locale con `tools/Setup-CallTranscription.ps1`.
@@ -12,7 +12,7 @@ secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
    Se manca il rilevamento puoi scegliere manualmente un'app con audio in
    uscita. Il campo obiettivo è facoltativo e serve alla modalità AI.
 3. Scegli la lingua della nuova sessione: **EN · English** per una call in inglese, **IT · Italiano**, **Auto** o **Profilo**. Poi premi **Trascrivi** oppure **Trascrivi + AI**. L'indicatore rosso resta visibile durante avvio, ascolto e arresto; Stop rimane disponibile.
-4. Il testo compare per frasi successive, dopo una pausa o un segmento di circa sei secondi. Il riconoscimento può commettere errori. In modalità AI, lascia terminare la domanda e premi **Rispondi** oppure **Ctrl+Alt+Spazio**.
+4. Il testo compare per frasi successive, dopo una pausa o un segmento di circa sei secondi. Il riconoscimento può commettere errori. In modalità AI, lascia terminare la domanda e premi **Rispondi** oppure **Ctrl+Caps Lock**.
 5. Il comando raccoglie i campioni già consegnati ad `AudioMonitor` e sigilla la porzione corrente; non misura l'istante hardware esatto del tasto. Prima dell'invio AI attende tutti i risultati ASR fino a quel confine, anche la coda finale della domanda.
 6. Il pannello mostra **Domanda riletta:** e **Risposta suggerita:** (in EN: **Question reviewed:** e **Suggested answer:**). Il testo ASR originale resta separato. La revisione corregge prudentemente soltanto errori evidenti e può chiedere un chiarimento; non rende certa una trascrizione dubbia.
 7. La trascrizione continua per la domanda successiva anche durante la generazione AI. Un doppio invio durante il lavoro viene ignorato. Dopo un errore, **Rispondi** riprova esplicitamente la stessa domanda sigillata senza aggiungervi le frasi nuove; non parte un nuovo tentativo automaticamente.

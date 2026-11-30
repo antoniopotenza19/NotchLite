@@ -304,7 +304,7 @@ impl CallSession {
                 Some(ReviewPhase::Waiting)=>"Completo la trascrizione fino al tasto; l'ascolto continua…",
                 Some(ReviewPhase::InFlight)=>"Domanda inviata: l'ascolto continua per la prossima richiesta.",
                 Some(ReviewPhase::Failed)=>"Richiesta non completata: premi Rispondi per riprovare la stessa domanda.",
-                None=>"Trascrivo senza invio automatico. Premi Rispondi o Ctrl+Alt+Spazio.",
+                None=>"Trascrivo senza invio automatico. Premi Rispondi o Ctrl+Caps Lock.",
             }.into()
         })
     }

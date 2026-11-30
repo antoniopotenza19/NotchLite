@@ -2,11 +2,11 @@
 
 NotchLite è una versione derivata di [Ada Notch](https://github.com/Yemresalcan/ada-notch), con un profilo essenziale e correzioni di affidabilità e validazione. Gran parte del codice resta quello originale: non è una riscrittura integrale. Nome e identità grafica sono provvisori.
 
-Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prendendo le funzioni pubblicamente descritte da NotchPixel come riferimento. [Prova la preview portatile](https://github.com/antoniopotenza19/NotchLite/releases) oppure leggi [le istruzioni](docs/TRY-IT.md).
+Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prendendo le funzioni pubblicamente descritte da NotchPixel come riferimento. [Preview e build portatile](https://github.com/antoniopotenza19/NotchLite/pull/6) oppure leggi [le istruzioni](docs/TRY-IT.md).
 
 ## Stato reale
 
-La preview di questo branch è **0.1.16**: la trascrizione prosegue mentre scegli quando chiedere una risposta. **Trascrivi + AI** abilita il permesso; **Rispondi** o **Ctrl+Alt+Spazio** invia la domanda accumulata dopo averne completato la trascrizione. Nessun worker AI, server o invio viene avviato dal percorso call prima di quel comando. Le nuove frasi restano per la richiesta successiva, anche durante la generazione. [Uso](docs/CALL-ASSISTANT.md), [call C++ in inglese](docs/CPP-CALL.md), [stato e verifiche 0.1.16](docs/loops/manual17/STATUS.md). La scelta EN e il modello Turbo configurato restano invariati; il [confronto ASR precedente](docs/loops/cpp16/STATUS.md) è un record distinto.
+La preview di questo branch è **0.1.16**: la trascrizione prosegue mentre scegli quando chiedere una risposta. **Trascrivi + AI** abilita il permesso; **Rispondi** o **Ctrl+Caps Lock** invia la domanda accumulata dopo averne completato la trascrizione. Nessun worker AI, server o invio viene avviato dal percorso call prima di quel comando. Le nuove frasi restano per la richiesta successiva, anche durante la generazione. [Uso](docs/CALL-ASSISTANT.md), [call C++ in inglese](docs/CPP-CALL.md), [stato e verifiche 0.1.16](docs/loops/manual17/STATUS.md). La scelta EN e il modello Turbo configurato restano invariati; il [confronto ASR precedente](docs/loops/cpp16/STATUS.md) è un record distinto.
 
 Il precedente ciclo di integrazione **0.1.14** per Windows x64 Rust ha aggiunto un ciclo di sviluppo su branch separati per trascrizione, rapidità AI e strumenti testuali. [Registro e verifiche](docs/loops/STATUS.md), [organizzazione dei loop](docs/loops/README.md). La preparazione del branch non sostituisce il pacchetto già installato. Le companion telefono della 0.1.6 restano distinte: [build precedenti](docs/review/iteration-6/CI.json).
 
