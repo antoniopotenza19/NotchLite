@@ -1074,7 +1074,7 @@ unsafe fn draw_call_button(state: &WindowState, item: &DRAWITEMSTRUCT) {
     let paint = state.paint.borrow();
     let disabled = item.itemState.0 & ODS_DISABLED.0 != 0;
     let selected = item.itemState.0 & ODS_SELECTED.0 != 0;
-    let primary = item.CtlID == CONFIRM_AI as u32;
+    let primary = item.CtlID == CONFIRM_AI as u32 || item.CtlID == CALL_REVIEW as u32;
     let filled = !disabled && (primary || selected);
     let fill = if filled { paint.accent } else { paint.input_bg };
     SelectObject(item.hDC, GetStockObject(DC_BRUSH)); SetDCBrushColor(item.hDC, fill);
