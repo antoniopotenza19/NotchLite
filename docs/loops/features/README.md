@@ -10,6 +10,8 @@ In **Controlli**, **Importa** opens a native file picker for a local regular TXT
 
 **Esporta** opens the native save dialog with overwrite confirmation and writes UTF-8 TXT only to the chosen local regular file. It includes retained transcript and displayed text results. Nothing is persisted automatically. The native read-only text panes also support ordinary selection and Ctrl+C.
 
+The provider diagnostics in Controlli use a native read-only multiline edit with vertical scrolling and keyboard focus. Provider changes preserve the reader's scroll position; this source change has not been checked through rendered desktop interaction.
+
 The reader retains the graphite/glass rendering and resizing. A compact three-button text toolbar and explicit export share the existing native layout. Pure geometry tests cover minimum 300×480 DIP with conservative borders at multiple DPIs; file/limit/result tests do not open dialogs, access real call audio, create network requests, or require desktop interaction. Actual rendered readability and real call accuracy remain manual checks.
 
 Integration prerequisite: the `call_ai::TextTask` / `Worker::start_task` backend must be integrated before compiling this branch. Baseline Graphify source hashes did not match this isolated worktree; relevant coordinator, overlay, geometry and worker callers were traced directly. Root runs the combined locked test/release checks and independent review.
