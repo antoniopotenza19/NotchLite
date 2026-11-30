@@ -11,26 +11,25 @@ use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
 
 const MAX_WIRE: usize = 512 * 1024;
 const WRITE_DEADLINE: u64 = 5_000;
-const MAX_TEXT_SAMPLE: usize = 131_072;
-const MAX_WRITE_BUFFER: usize = 262_144;
+const MAX_TEXT_SAMPLE: usize = 4000;
+const MAX_WRITE_BUFFER: usize = 65536;
 
 fn encode_outgoing(value:&serde_json::Value,text_sample:bool)->Result<String,String>{
     if text_sample{
         let params=&value["params"];
         let bounded_id=|value:&serde_json::Value,max:usize|value.as_str().is_some_and(|id|!id.is_empty()&&id.len()<=max);
-        // A dedicated allowance for intercepted, tool-free text samples only.
+        // The pinned server bounds the decoded prompt itself, not just wire JSON.
         // Exact envelopes reject extra tools, approvals, environments or RPC fields.
         if !value.as_object().is_some_and(|map|map.len()==3)||value["method"]!="thread/sample"||!bounded_id(&value["id"],64)
             ||!params.as_object().is_some_and(|map|map.len()==6)
             ||!bounded_id(&params["threadId"],128)||!bounded_id(&params["expectedTurnId"],128)
-            ||!params["prompt"].as_str().is_some_and(|prompt|!prompt.is_empty()&&prompt.len()<=114_688)
+            ||!params["prompt"].as_str().is_some_and(|prompt|!prompt.is_empty()&&prompt.len()<=MAX_TEXT_SAMPLE)
             ||params["disableMcp"]!=true||params["interruptOnCancel"]!=true||params["effort"]!="low"{
             return Err("Campione Codex non conforme al percorso testuale sicuro".into());
         }
     }
     let encoded=serde_json::to_string(value).map_err(|_|"Richiesta Codex non valida")?;
-    let limit=if text_sample{MAX_TEXT_SAMPLE}else{32768};
-    if encoded.len()>limit{return Err("Richiesta troppo grande per il pannello".into());}
+    if encoded.len()>32768{return Err("Richiesta troppo grande per il pannello".into());}
     Ok(encoded)
 }
 
@@ -53,29 +52,27 @@ fn canonical_local(path: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
     fn escaped_sample()->serde_json::Value{
-        let data=serde_json::json!({"trascrizione":"\0".repeat(16384),"contesto":"\0".repeat(2048)});
         serde_json::json!({"id":"notchlite-call-100","method":"thread/sample","params":{
-            "threadId":"x".repeat(128),"expectedTurnId":"x".repeat(128),"prompt":format!("{}\n{data}","Static instructions. ".repeat(40)),
+            "threadId":"x".repeat(128),"expectedTurnId":"x".repeat(128),"prompt":"\0".repeat(4000),
             "disableMcp":true,"interruptOnCancel":true,"effort":"low"}})
     }
     #[test]
-    fn dedicated_sample_budget_preserves_escaped_16k_transcript_and_2k_context(){
+    fn sample_budget_bounds_decoded_prompt_and_preserves_escaped_wire_json(){
         let request=escaped_sample();let encoded=encode_outgoing(&request,true).unwrap();
-        assert!(encoded.len()>32768);assert!(encoded.len()<=MAX_TEXT_SAMPLE);
-        assert!(encode_outgoing(&request,false).is_err());
+        assert!(encoded.len()>MAX_TEXT_SAMPLE);assert!(encoded.len()<=32768);
+        assert!(encode_outgoing(&request,false).is_ok());
         let decoded:serde_json::Value=serde_json::from_str(&encoded).unwrap();assert_eq!(decoded,request);
-        let data:serde_json::Value=serde_json::from_str(decoded["params"]["prompt"].as_str().unwrap().lines().last().unwrap()).unwrap();
-        assert_eq!(data["trascrizione"].as_str().unwrap().len(),16384);assert_eq!(data["contesto"].as_str().unwrap().len(),2048);
+        assert_eq!(decoded["params"]["prompt"].as_str().unwrap().len(),4000);
     }
     #[test]
-    fn larger_budget_rejects_other_methods_extra_fields_and_oversized_samples(){
+    fn sample_sender_rejects_other_methods_extra_fields_and_oversized_prompts(){
         let request=escaped_sample();
         for method in ["turn/start","thread/start","thread/sample/cancel"]{let mut invalid=request.clone();invalid["method"]=method.into();assert!(encode_outgoing(&invalid,true).is_err());}
         let mut invalid=request.clone();invalid["params"]["tools"]=serde_json::json!([]);assert!(encode_outgoing(&invalid,true).is_err());
         for key in ["disableMcp","interruptOnCancel"]{let mut invalid=request.clone();invalid["params"][key]=false.into();assert!(encode_outgoing(&invalid,true).is_err());}
         let mut invalid=request.clone();invalid["params"]["effort"]="high".into();assert!(encode_outgoing(&invalid,true).is_err());
-        let mut invalid=request.clone();invalid["params"]["prompt"]="\0".repeat(30000).into();assert!(encode_outgoing(&invalid,true).is_err());
-        let mut invalid=request;invalid["params"]["prompt"]="x".repeat(114689).into();assert!(encode_outgoing(&invalid,true).is_err());
+        let mut invalid=request.clone();invalid["params"]["prompt"]="x".repeat(4001).into();assert!(encode_outgoing(&invalid,true).is_err());
+        let mut invalid=request;invalid["params"]["prompt"]="è".repeat(2001).into();assert!(encode_outgoing(&invalid,true).is_err());
         assert!(encode_outgoing(&serde_json::json!({"text":"x".repeat(32768)}),false).is_err());
     }
     struct BlockOnce { blocked:bool, bytes:Vec<u8> }
