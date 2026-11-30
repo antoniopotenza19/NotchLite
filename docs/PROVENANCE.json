@@ -28,14 +28,14 @@
     "performance_measured": false,
     "package_integrity_checked": true,
     "measurement_script_smoke_test": "passed on PowerShell process; not an app benchmark",
-    "rust_tests_passed": 174,
+    "rust_tests_passed": 199,
     "visual_interaction_tested": false,
-    "visual_test_limitation": "No desktop input or screenshots. Reader/configuration split and optional DWM glass frame reviewed in source and pure geometry tests; native metadata recorded separately.",
+    "visual_test_limitation": "No desktop input, screenshots or native dialogs. New task controls reviewed in source, file fixtures and pure geometry tests; no current normal GUI startup.",
     "performance_report": "docs/PERFORMANCE-0.1.13.md",
     "compiler": "rustc 1.100.0 x86_64-pc-windows-gnu",
     "previous_build_app_run": false,
     "previous_build_performance_measured": false,
-    "review_validation": "docs/review/iteration-14/VALIDATION.json",
+    "review_validation": "docs/loops/validation/INTEGRATION.json",
     "last_gui_observed_version": "0.1.2",
     "last_performance_measured_version": "0.1.13",
     "historical_performance_report": "docs/PERFORMANCE-0.1.2.md",
@@ -60,10 +60,13 @@
     "installed_windows_metadata_tested": false,
     "active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json",
     "call_resize_implemented": true,
-    "call_backend_evidence": "docs/review/iteration-14/VALIDATION.json",
-    "performance_scope": "Installed native UI, main notch and 640x900 DIP call panel visible, fresh restart, no transcription started. Listening-off status checked after sample. Excludes Whisper, Codex daemon, other processes and GPU memory.",
+    "call_backend_evidence": "docs/loops/validation/INTEGRATION.json",
+    "performance_scope": "Current resource samples cover headless diagnostics only; no current GUI, live capture, Whisper, Codex daemon/proxy or GPU measurement.",
     "installed_binary_verified": false,
-    "preview_scope": "Coordinated branch changes; previous installed preview remains 0.1.13. Current release tests and diagnostics are recorded under docs/loops."
+    "preview_scope": "Coordinated branch changes; previous installed preview remains 0.1.13. Current release tests and diagnostics are recorded under docs/loops.",
+    "headless_text_tasks_synthetic_tested": true,
+    "headless_text_resource_report": "docs/loops/validation/INTEGRATION.json",
+    "historical_ui_performance_scope": "Installed native UI, main notch and 640x900 DIP call panel visible, fresh restart, no transcription started. Listening-off status checked after sample. Excludes Whisper, Codex daemon, other processes and GPU memory."
   },
   "modified_upstream_files": [
     ".github/workflows/ci.yml",
@@ -181,11 +184,12 @@
   },
   "external_call_transcription": {
     "project": "https://github.com/ggml-org/whisper.cpp",
-    "version": "1.9.2",
-    "model": "ggml-base-q5_1.bin (quality default); tiny-q5_1 optional",
+    "version": "CPU upstream v1.9.2; optional Vulkan Subtitle Edit whispercpp-195 (1.9.5-dev)",
+    "model": "Small Q5_1 CPU default; Turbo Q5_0 optional Vulkan; Base/Tiny optional legacy",
     "license": "MIT",
     "runtime_or_model_redistributed_in_portable": false,
     "setup": "tools/Setup-CallTranscription.ps1",
-    "vad": "ggml-silero-v6.2.0.bin; optional setup download, MIT"
+    "vad": "ggml-silero-v6.2.0.bin; optional setup download, MIT",
+    "gpu_no_flash_attention": true
   }
 }
