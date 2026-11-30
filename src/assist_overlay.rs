@@ -63,6 +63,7 @@ const CALL_TRANSLATE_IT: i32 = 217;
 const CALL_TRANSLATE_EN: i32 = 218;
 const CALL_IMPORT: i32 = 219;
 const CALL_EXPORT: i32 = 220;
+const CALL_LANGUAGE: i32 = 221;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OverlayConfig {
@@ -85,6 +86,16 @@ pub struct DashboardView {
     pub question: Option<QuestionForm>, pub can_followup: bool, pub approval_notice: Option<String>,
     pub workspace: String, pub can_start_server: bool, pub can_create_thread: bool, pub can_answer: bool,
 }
+/// Trusted per-call override; Profile leaves the installed ASR profile unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CallLanguage { #[default] Profile, Italian, English, Automatic }
+impl CallLanguage {
+    pub const ALL: [Self;4] = [Self::Profile,Self::Italian,Self::English,Self::Automatic];
+    fn from_index(index:isize)->Option<Self>{usize::try_from(index).ok().and_then(|index|Self::ALL.get(index)).copied()}
+    pub fn stt_code(self)->Option<&'static str> {match self {Self::Profile=>None,Self::Italian=>Some("it"),Self::English=>Some("en"),Self::Automatic=>Some("auto")}}
+    pub fn label(self)->&'static str {match self {Self::Profile=>"Profilo",Self::Italian=>"IT · Italiano",Self::English=>"EN · English",Self::Automatic=>"Auto"}}
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CallTarget { pub key: u64, pub label: String }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -92,6 +103,7 @@ pub struct CallView {
     pub visible: bool, pub status: String, pub scope: String, pub provider: String,
     pub transcript: String, pub suggestion: String, pub candidates: Vec<CallTarget>,
     pub candidate_key: Option<u64>, pub can_listen: bool, pub listening: bool,
+    pub language: CallLanguage,
     pub task_busy: bool, pub can_summarize: bool, pub can_translate: bool,
     pub context_revision: u64, pub context_text: String, pub export_text: String,
 }
@@ -101,8 +113,8 @@ pub enum OverlayAction {
     AnswerQuestion { key: AnswerKey, answers: BTreeMap<String, Vec<String>> },
     OpenCodex { thread_id: String }, Refresh, ShowCallPanel,
     StartSharedServer, CreateThread { workspace: String },
-    ConfirmCall { candidate_key: u64, context: String, with_ai: bool }, DeclineCall { candidate_key: u64 }, StopCall,
-    SelectCallTarget { target_key: u64 }, CloseDashboard, CloseCall,
+    ConfirmCall { candidate_key: u64, context: String, with_ai: bool, language: CallLanguage }, DeclineCall { candidate_key: u64 }, StopCall,
+    SelectCallTarget { target_key: u64 }, SelectCallLanguage { language: CallLanguage }, CloseDashboard, CloseCall,
     SummarizeCall { context: String }, TranslateCall { english: bool, context: String },
     ImportCallContext { text: String }, CallToolNotice(String),
 }
@@ -151,7 +163,7 @@ impl ActionQueue {
         let Ok(mut actions) = self.actions.try_borrow_mut() else { return false };
         let critical = matches!(action, OverlayAction::StopCall | OverlayAction::CloseCall | OverlayAction::CloseDashboard);
         if matches!(action, OverlayAction::StopCall) {
-            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::StopCall | OverlayAction::SummarizeCall { .. } | OverlayAction::TranslateCall { .. }));
+            actions.retain(|a| !matches!(a, OverlayAction::ConfirmCall { .. } | OverlayAction::DeclineCall { .. } | OverlayAction::SelectCallTarget { .. } | OverlayAction::SelectCallLanguage { .. } | OverlayAction::StopCall | OverlayAction::SummarizeCall { .. } | OverlayAction::TranslateCall { .. }));
         }
         if actions.len() >= MAX_ACTIONS { if critical { actions.pop_back(); } else { return false; } }
         if matches!(action, OverlayAction::StopCall) { actions.push_front(action); } else { actions.push_back(action); }
@@ -595,6 +607,7 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         for id in [CALL_STATUS, CALL_SCOPE] { child(id, w!("STATIC"), "", 0, false)?; }
         child(CALL_PROVIDER, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
+        child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_SUMMARY, w!("BUTTON"), "Riepilogo", 0, true)?;
         child(CALL_TRANSLATE_IT, w!("BUTTON"), "Traduci IT", 0, true)?;
         child(CALL_TRANSLATE_EN, w!("BUTTON"), "Traduci EN", 0, true)?;
@@ -673,15 +686,18 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         place(CALL_CONTROLS,client.right-margin-px(154),margin,px(92),px(24));
         set_text(state.control(CALL_CONTROLS),if controls {"Lettura"}else{"Controlli"});
         set_text(state.control(99),if controls {"Controlli"}else{"Call"});
-        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE,CALL_IMPORT] {visible(state.control(id),controls);}
+        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE,CALL_IMPORT] {visible(state.control(id),controls);}
         for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN] {visible(state.control(id),!controls);}
         let position=|id,rect:ScreenRect|place(id,rect.left,rect.top,rect.width(),rect.height());
         let text_rects=if controls {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
             for (id, rect) in [CALL_STATUS, CALL_SCOPE, CALL_PROVIDER, CALL_TARGET, CALL_CONTEXT_LABEL, CALL_CONTEXT].into_iter().zip(body.information) {
                 // Combo height includes its native dropdown, while the closed row stays compact.
-                position(id, if id == CALL_TARGET { ScreenRect { bottom: rect.top + px(220), ..rect } } else { rect });
+                if id!=CALL_TARGET {position(id,rect);}
             }
+            position(CALL_TARGET,ScreenRect{bottom:body.target.top+px(220),..body.target});
+            position(CALL_LANGUAGE,ScreenRect{bottom:body.language.top+px(160),..body.language});
+            unsafe { SendMessageW(state.control(CALL_TARGET), CB_SETDROPPEDWIDTH, WPARAM(body.information[3].width() as usize), LPARAM(0)); }
             position(CALL_RESIZE,body.resize);position(CALL_IMPORT,body.import);position(CALL_EXPORT,body.export);
             for (id,rect) in [CONFIRM,CONFIRM_AI,DECLINE,STOP].into_iter().zip(body.buttons){position(id,rect);}
             None
@@ -820,7 +836,11 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     if previous.candidates != view.candidates || previous.candidate_key != view.candidate_key {
         combo_items(state.control(CALL_TARGET), view.candidates.iter().map(|v| v.label.clone()), view.candidates.iter().position(|v| Some(v.key) == view.candidate_key));
     }
-    enabled(state.control(CALL_TARGET), !view.listening && !view.candidates.is_empty());
+    enabled(state.control(CALL_TARGET), !view.listening && !view.task_busy && !view.candidates.is_empty());
+    if !state.initialized.get() || previous.language!=view.language {
+        combo_items(state.control(CALL_LANGUAGE),CallLanguage::ALL.iter().map(|language|language.label().into()),CallLanguage::ALL.iter().position(|language|*language==view.language));
+    }
+    enabled(state.control(CALL_LANGUAGE), !view.listening && !view.task_busy);
     enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy);
     enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy);
     enabled(state.control(CALL_EXPORT), !view.export_text.is_empty());
@@ -833,8 +853,8 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     }
     if previous.transcript != view.transcript { readonly_text(state.control(CALL_TRANSCRIPT), &view.transcript, true); }
     if previous.suggestion != view.suggestion { readonly_text(state.control(CALL_SUGGESTION), &view.suggestion, true); }
-    enabled(state.control(CONFIRM), view.can_listen && !view.listening && view.candidate_key.is_some());
-    enabled(state.control(CONFIRM_AI), view.can_listen && !view.listening && view.candidate_key.is_some());
+    enabled(state.control(CONFIRM), view.can_listen && !view.listening && !view.task_busy && view.candidate_key.is_some());
+    enabled(state.control(CONFIRM_AI), view.can_listen && !view.listening && !view.task_busy && view.candidate_key.is_some());
     enabled(state.control(DECLINE), !view.listening && view.candidate_key.is_some());
     enabled(state.control(STOP),view.listening || view.task_busy);
     state.content.replace(Content::Call(view.clone()));
@@ -854,9 +874,19 @@ fn context_needs_update(initialized:bool,previous:&CallView,next:&CallView)->boo
     !initialized || previous.context_revision!=next.context_revision || previous.context_text!=next.context_text
 }
 
+fn language_action(view:&CallView,controls:bool,index:isize)->Option<OverlayAction> {
+    if !controls || view.listening || view.task_busy {return None;}
+    CallLanguage::from_index(index).map(|language|OverlayAction::SelectCallLanguage{language})
+}
+
+fn selected_call_options(view:&CallView,target_index:isize,language_index:isize)->Option<(u64,CallLanguage)> {
+    let target=usize::try_from(target_index).ok().and_then(|index|view.candidates.get(index))?;
+    Some((target.key,CallLanguage::from_index(language_index)?))
+}
+
 fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
     match id {
-        CONFIRM | CONFIRM_AI if view.can_listen && !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI }),
+        CONFIRM | CONFIRM_AI if view.can_listen && !view.listening && !view.task_busy => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI, language: view.language }),
         DECLINE if !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::DeclineCall { candidate_key }),
         CALL_SUMMARY if view.can_summarize && !view.task_busy => Some(OverlayAction::SummarizeCall { context: String::new() }),
         CALL_TRANSLATE_IT | CALL_TRANSLATE_EN if view.can_translate && !view.task_busy => Some(OverlayAction::TranslateCall { english: id==CALL_TRANSLATE_EN, context: String::new() }),
@@ -925,15 +955,26 @@ fn command(state: &WindowState, id: i32, notification: u32) {
             }
         }
         Content::Call(view) => {
-            if matches!(id,CONFIRM|CONFIRM_AI|DECLINE|CALL_TARGET) && !state.call_controls.get(){return;}
+            if matches!(id,CONFIRM|CONFIRM_AI|DECLINE|CALL_TARGET|CALL_LANGUAGE) && !state.call_controls.get(){return;}
             if id==CALL_CONTEXT && notification==EN_CHANGE {
                 if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",value.len()));}
                 return;
             }
-            if id == CALL_TARGET && notification == CBN_SELCHANGE && !view.listening {
+            if id==CALL_LANGUAGE && notification==CBN_SELCHANGE {
+                let index=unsafe{SendMessageW(state.control(CALL_LANGUAGE),CB_GETCURSEL,WPARAM(0),LPARAM(0)).0};
+                if let Some(action)=language_action(view,state.call_controls.get(),index){state.queue.push(action);}
+            } else if id == CALL_TARGET && notification == CBN_SELCHANGE && !view.listening && !view.task_busy {
                 let index = unsafe { SendMessageW(state.control(CALL_TARGET), CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
                 if let Some(target) = usize::try_from(index).ok().and_then(|i| view.candidates.get(i)) { state.queue.push(OverlayAction::SelectCallTarget { target_key: target.key }); }
             } else if notification == BN_CLICKED { if let Some(mut action) = call_action(view, id) {
+                if let OverlayAction::ConfirmCall { candidate_key, language, .. } = &mut action {
+                    // A fast Confirm can precede the coordinator's next snapshot.
+                    // Capture both current native choices, never a stale source.
+                    let target_index=unsafe{SendMessageW(state.control(CALL_TARGET),CB_GETCURSEL,WPARAM(0),LPARAM(0)).0};
+                    let language_index=unsafe{SendMessageW(state.control(CALL_LANGUAGE),CB_GETCURSEL,WPARAM(0),LPARAM(0)).0};
+                    let Some((target,selected))=selected_call_options(view,target_index,language_index) else {return};
+                    *candidate_key=target;*language=selected;
+                }
                 if let OverlayAction::ConfirmCall { context, .. } | OverlayAction::SummarizeCall { context } | OverlayAction::TranslateCall { context, .. } = &mut action {
                     let Some(value) = text(state.control(CALL_CONTEXT), 2048) else { return; };
                     *context = value;
@@ -1173,7 +1214,7 @@ mod tests {
     #[test]
     fn stop_is_never_dropped_and_removes_queued_call_start_actions() {
         let queue = ActionQueue { actions: RefCell::new(VecDeque::new()), wake: Cell::new(HWND::default()) };
-        queue.push(OverlayAction::ConfirmCall { candidate_key: 1, context: String::new(), with_ai: true });
+        queue.push(OverlayAction::ConfirmCall { candidate_key: 1, context: String::new(), with_ai: true, language: CallLanguage::Profile });
         while queue.actions.borrow().len() < MAX_ACTIONS { queue.push(OverlayAction::Refresh); }
         assert!(!queue.push(OverlayAction::SelectThread("overflow".into())));
         assert!(queue.push(OverlayAction::StopCall));
@@ -1197,11 +1238,37 @@ mod tests {
         let mut view = CallView { candidate_key: Some(42), ..Default::default() };
         assert!(call_action(&view, CONFIRM).is_none());
         view.can_listen = true;
-        assert_eq!(call_action(&view, CONFIRM), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: false }));
-        assert_eq!(call_action(&view, CONFIRM_AI), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: true }));
+        assert_eq!(call_action(&view, CONFIRM), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: false, language: CallLanguage::Profile }));
+        assert_eq!(call_action(&view, CONFIRM_AI), Some(OverlayAction::ConfirmCall { candidate_key: 42, context: String::new(), with_ai: true, language: CallLanguage::Profile }));
         view.listening = true; assert!(call_action(&view, CONFIRM).is_none());
         assert_eq!(call_action(&view, STOP), Some(OverlayAction::StopCall));
     }
+    #[test]
+    fn call_language_is_a_bounded_trusted_choice_and_is_frozen_while_busy() {
+        assert_eq!(CallLanguage::default(),CallLanguage::Profile);
+        assert_eq!(CallLanguage::Profile.stt_code(),None);
+        assert_eq!(CallLanguage::English.stt_code(),Some("en"));
+        assert_eq!(CallLanguage::Italian.stt_code(),Some("it"));
+        assert_eq!(CallLanguage::Automatic.stt_code(),Some("auto"));
+        let mut view=CallView{can_listen:true,candidate_key:Some(7),language:CallLanguage::English,..Default::default()};
+        assert_eq!(language_action(&view,true,2),Some(OverlayAction::SelectCallLanguage{language:CallLanguage::English}));
+        assert!(language_action(&view,false,2).is_none());
+        for index in [-1,4,isize::MAX]{assert!(language_action(&view,true,index).is_none());}
+        assert!(matches!(call_action(&view,CONFIRM_AI),Some(OverlayAction::ConfirmCall{language:CallLanguage::English,..})));
+        view.task_busy=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
+        view.task_busy=false;view.listening=true;assert!(language_action(&view,true,1).is_none());assert!(call_action(&view,CONFIRM_AI).is_none());
+        let queue=ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())};
+        queue.push(OverlayAction::SelectCallLanguage{language:CallLanguage::English});queue.push(OverlayAction::StopCall);
+        assert_eq!(queue.actions.borrow().len(),1);assert!(matches!(queue.actions.borrow().front(),Some(OverlayAction::StopCall)));
+    }
+
+    #[test]
+    fn confirmation_uses_current_native_choices_before_selection_snapshot_catches_up() {
+        let view=CallView{candidate_key:Some(1),candidates:vec![CallTarget{key:1,label:"App A".into()},CallTarget{key:2,label:"App B".into()}],..Default::default()};
+        assert_eq!(selected_call_options(&view,1,2),Some((2,CallLanguage::English)));
+        for (target,language) in [(-1,2),(2,2),(1,-1),(1,4)]{assert_eq!(selected_call_options(&view,target,language),None);}
+    }
+
     #[test]
     fn recreated_context_is_restored_without_overwriting_ordinary_user_edits() {
         let default=CallView::default();

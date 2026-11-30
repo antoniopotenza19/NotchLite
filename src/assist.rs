@@ -79,6 +79,7 @@ pub struct Assistant {
     selected_thread: Option<String>,
     observed_created_thread: Option<String>,
     selected_target: Option<u64>,
+    call_language: CallLanguage,
     attention: BTreeMap<String, Attention>,
     manual_call: bool,
     dismissed_call: Option<u64>,
@@ -100,7 +101,7 @@ impl Assistant {
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None,
             text_task: None, task_epoch: 0, translation: String::new(), recap: String::new(),
             call_context: String::new(), context_revision: 0,
-            selected_thread: None, selected_target: None, attention: BTreeMap::new(), manual_call: false,
+            selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
             dismissed_call: None, note: None,
             capture_exclusion: true,
@@ -325,14 +326,20 @@ impl Assistant {
                 self.start_text_task(if english { crate::call_ai::TextTask::TranslateEnglish } else { crate::call_ai::TextTask::TranslateItalian }, input, context)?;
             }
             OverlayAction::ShowCallPanel => { self.manual_call = true; self.dismissed_call = None; }
+            OverlayAction::SelectCallLanguage { language } => {
+                if self.call_session.is_some() || self.text_task.is_some() || self.audio.as_ref().is_some_and(|audio|audio.capture.is_some()) {
+                    return Err("Premi Stop prima di cambiare lingua della call.".into());
+                }
+                self.call_language=language;
+            }
             OverlayAction::SelectCallTarget { target_key } => {
                 if !self.audio.as_ref().is_some_and(|s| s.candidates.iter().any(|c| c.key == target_key)) {
                     return Err("La sessione audio selezionata non è più disponibile".into());
                 }
                 self.selected_target = Some(target_key); self.manual_call = true;
             }
-            OverlayAction::ConfirmCall { candidate_key, context, with_ai } => {
-                if let Err(error) = self.start_call(candidate_key, context, with_ai) {
+            OverlayAction::ConfirmCall { candidate_key, context, with_ai, language } => {
+                if let Err(error) = self.start_call(candidate_key, context, with_ai, language) {
                     self.call_notice = Some(error.clone()); return Err(error);
                 }
             }
@@ -450,7 +457,7 @@ impl Assistant {
         let mut view = CallView { visible: self.config.call_panel && (capture.is_some() || self.manual_call || (suggested.is_some() && suggested != self.dismissed_call)),
             provider: "Scegli Trascrivi oppure Trascrivi + AI · audio elaborato localmente".into(),
             can_listen: self.monitor.is_some() && capture.is_none() && self.call_session.is_none(),
-            listening: capture.is_some(), candidate_key: candidate.map(|c| c.key), ..Default::default() };
+            listening: capture.is_some(), language: self.call_language, candidate_key: candidate.map(|c| c.key), ..Default::default() };
         view.status = if suggested.is_some() { "Possibile chiamata · apri Controlli per avviare" } else { "In attesa · apri Controlli per avviare" }.into();
         view.scope = candidate.map(|c| format!("{} (PID {}) · audio dell'app e processi figli, non una singola scheda.", c.label, c.pid))
             .unwrap_or_else(|| "Nessun ascolto: la rilevazione usa soltanto metadati delle sessioni audio.".into());
@@ -539,7 +546,7 @@ impl Assistant {
                     crate::call_ai::TextTask::Summarize=>self.recap=text,
                     crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("TRADUZIONE IT · ultima frase completata\r\n{text}"),
                     crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("TRADUZIONE EN · ultima frase completata\r\n{text}"),
-                    crate::call_ai::TextTask::Reply=>{},
+                    crate::call_ai::TextTask::Reply | crate::call_ai::TextTask::ReplyEnglish | crate::call_ai::TextTask::ReplyAuto=>{},
                 }
                 self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
                 self.cancel_text_task();
@@ -550,11 +557,12 @@ impl Assistant {
         }
     }
 
-    fn start_call(&mut self, key: u64, context: String, with_ai: bool) -> Result<(), String> {
+    fn start_call(&mut self, key: u64, context: String, with_ai: bool, language: CallLanguage) -> Result<(), String> {
         if self.call_session.is_some() { return Err("Ascolto già in corso".into()); }
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
         self.cancel_text_task();
-        let config = crate::call_stt::Configuration::discover()?;
+        let mut config = crate::call_stt::Configuration::discover()?;
+        if let Some(code)=language.stt_code(){config.language=code.into();}
         let monitor = self.monitor.as_ref().ok_or("Rilevamento sessioni audio non disponibile")?;
         monitor.confirm(key)?;
         let capture = match monitor.snapshot().capture {
@@ -565,7 +573,7 @@ impl Assistant {
             Ok(session) => session,
             Err(error) => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err(error); }
         };
-        self.call_context=context; self.translation.clear(); self.recap.clear();
+        self.call_context=context; self.call_language=language; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());
         self.call_transcript.clear(); self.call_suggestion.clear(); self.call_notice = None;
@@ -628,6 +636,17 @@ mod tests {
     fn thread(status: Status, message: &str, completed: bool) -> codex_bridge::ThreadView {
         codex_bridge::ThreadView { id: "synthetic".into(), title: "Test".into(), status, last_message: message.into(), questions: vec![], approvals: vec![], token_usage: None, completed, subscription_eligible: true, subscription_ready: true, subscription_error: None }
     }
+    #[test]
+    fn language_selection_is_local_and_does_not_start_audio_or_erase_text() {
+        let mut assistant=Assistant::new();assistant.call_transcript="Question about C++".into();
+        assert_eq!(assistant.call_view().language,CallLanguage::Profile);
+        assistant.action(OverlayAction::SelectCallLanguage{language:CallLanguage::English}).unwrap();
+        let view=assistant.call_view();assert_eq!(view.language,CallLanguage::English);
+        assert!(!view.listening && !view.task_busy);assert!(assistant.call_session.is_none());
+        assert_eq!(view.transcript,"Question about C++");
+        assistant.stop_call();assert_eq!(assistant.call_view().language,CallLanguage::English);
+    }
+
     #[test]
     fn text_outputs_preserve_original_suggestion_and_stop_retains_text() {
         let mut assistant=Assistant::new();assistant.call_transcript="Una frase.".into();assistant.call_suggestion="Risposta live".into();
