@@ -45,7 +45,10 @@
       "ReplyAuto",
       "TranslateItalian",
       "TranslateEnglish",
-      "Summarize"
+      "Summarize",
+      "ReviewReply",
+      "ReviewReplyEnglish",
+      "ReviewReplyAuto"
     ],
     "replyAndTranslationMaxBytes": 2500,
     "summaryMaxBytes": 16384,
@@ -58,7 +61,12 @@
       "Italian",
       "English",
       "Automatic"
-    ]
+    ],
+    "reviewMaxBytes": 16384,
+    "reviewMaxUnits": 256,
+    "reviewTrigger": "Explicit Rispondi or Ctrl+Alt+Space",
+    "transcriptionContinuesDuringReview": true,
+    "microphoneCapture": false
   },
   "promotion": [
     "scope-complete",
@@ -67,7 +75,7 @@
     "integrated-checks-pass",
     "documented-limitations"
   ],
-  "currentCycle": 16,
+  "currentCycle": 17,
   "cycle16": {
     "branches": {
       "agent/asr-models": "Whisper full/Turbo and matched glossary experiment",
@@ -75,6 +83,20 @@
       "agent/cpp-call-ready": "English call UI/backend, cumulative C++ probe and integration"
     },
     "record": "docs/loops/cpp16/STATUS.md",
+    "installedRuntimeChanged": false,
+    "desktopUsed": false,
+    "realCallAudioUsed": false
+  },
+  "cycle17": {
+    "branch": "agent/manual-call-review",
+    "base": "agent/cpp-call-ready",
+    "roles": [
+      "manual UI/hotkey",
+      "ASR barrier and FIFO",
+      "coordinator/finite AI integration and validation",
+      "independent review"
+    ],
+    "record": "docs/loops/manual17/STATUS.md",
     "installedRuntimeChanged": false,
     "desktopUsed": false,
     "realCallAudioUsed": false
