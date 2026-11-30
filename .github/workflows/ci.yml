@@ -40,6 +40,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile/review | Out-Null
           Copy-Item docs/review/iteration-13 artifact/NotchLite-portatile/review -Recurse
           Copy-Item docs/review/iteration-14 artifact/NotchLite-portatile/review -Recurse
+          Copy-Item docs/loops artifact/NotchLite-portatile/loops -Recurse
           Copy-Item docs/TEAMS-DIAGNOSTICS.md artifact/NotchLite-portatile
           New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile/research | Out-Null
           Copy-Item docs/research/EXTERNAL-CHAT-OPTIONS.md artifact/NotchLite-portatile/research

@@ -70,6 +70,12 @@ pub struct Assistant {
     call_transcript: String,
     call_suggestion: String,
     call_notice: Option<String>,
+    text_task: Option<(crate::call_ai::Worker, crate::call_ai::TextTask, u64, Instant)>,
+    task_epoch: u64,
+    translation: String,
+    recap: String,
+    call_context: String,
+    context_revision: u64,
     selected_thread: Option<String>,
     observed_created_thread: Option<String>,
     selected_target: Option<u64>,
@@ -92,6 +98,8 @@ impl Assistant {
             codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None,
+            text_task: None, task_epoch: 0, translation: String::new(), recap: String::new(),
+            call_context: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
             dismissed_call: None, note: None,
@@ -231,6 +239,7 @@ impl Assistant {
         if let Some(monitor) = &self.monitor { self.audio = Some(monitor.snapshot()); }
         if self.audio.as_ref().is_some_and(|audio| audio.suggested.is_none()) { self.dismissed_call = None; }
         self.tick_call();
+        self.tick_text_task();
         if !self.selected_target.is_some_and(|key| self.audio.as_ref().is_some_and(|s| s.candidates.iter().any(|c| c.key == key))) {
             self.selected_target = None;
         }
@@ -255,7 +264,7 @@ impl Assistant {
         if crate::assist_overlay::take_topology_dirty() { self.display_changed(); }
         for action in self.overlays.drain_actions() {
             let result = self.action(action);
-            if let Err(error) = result { self.note = Some(error); }
+            if let Err(error) = result { self.call_notice = Some(error.clone()); self.note = Some(error); }
         }
         self.render();
     }
@@ -298,6 +307,22 @@ impl Assistant {
                 let uri: Vec<u16> = uri.encode_utf16().chain(Some(0)).collect();
                 let result = unsafe { ShellExecuteW(HWND::default(), None, PCWSTR(uri.as_ptr()), None, None, SW_SHOWNORMAL) };
                 if result.0 as usize <= 32 { return Err("Impossibile aprire il collegamento nell'app Codex".into()); }
+            }
+            OverlayAction::ImportCallContext { text } => {
+                if self.call_session.is_some() || self.text_task.is_some() { return Err("Ferma il lavoro corrente prima di cambiare contesto.".into()); }
+                self.call_context = crate::call_tasks::context(text.as_bytes())?;
+                self.context_revision = self.context_revision.wrapping_add(1);
+                self.call_notice = Some(format!("Contesto importato: {} / 2048 byte. Anteprima in Controlli; nessun invio automatico.", self.call_context.len()));
+            }
+            OverlayAction::CallToolNotice(message) => self.call_notice = Some(message),
+            OverlayAction::SummarizeCall { context } => {
+                if self.call_session.is_some() || self.audio.as_ref().is_some_and(|s|s.capture.is_some()) { return Err("Premi Stop prima del riepilogo.".into()); }
+                let input = crate::call_tasks::summary(&self.call_transcript)?;
+                self.start_text_task(crate::call_ai::TextTask::Summarize, input, context)?;
+            }
+            OverlayAction::TranslateCall { english, context } => {
+                let input=crate::call_tasks::last_phrase(&self.call_transcript)?;
+                self.start_text_task(if english { crate::call_ai::TextTask::TranslateEnglish } else { crate::call_ai::TextTask::TranslateItalian }, input, context)?;
             }
             OverlayAction::ShowCallPanel => { self.manual_call = true; self.dismissed_call = None; }
             OverlayAction::SelectCallTarget { target_key } => {
@@ -470,12 +495,65 @@ impl Assistant {
                 self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
             } else { "Suggerimenti AI disattivati".into() }
         } else { self.call_suggestion.clone() };
+        view.task_busy = self.text_task.is_some();
+        view.can_summarize = !view.listening && self.call_session.is_none() && !view.task_busy && crate::call_tasks::summary(&self.call_transcript).is_ok();
+        view.can_translate = !view.task_busy && crate::call_tasks::last_phrase(&self.call_transcript).is_ok();
+        view.context_revision = self.context_revision;
+        view.context_text = self.call_context.clone();
+        if !self.translation.is_empty() { view.suggestion.push_str("\r\n\r\n"); view.suggestion.push_str(&self.translation); }
+        if !self.recap.is_empty() { view.suggestion.push_str("\r\n\r\nRIEPILOGO · solo testo conservato (massimo 16 KiB)\r\n"); view.suggestion.push_str(&self.recap); }
+        view.export_text = if self.call_transcript.is_empty() { String::new() } else {
+            format!("TRASCRIZIONE · testo conservato\r\n{}\r\n\r\n{}",self.call_transcript,view.suggestion)
+        };
+        if let Some((worker,_,_,_))=&self.text_task { view.status.push_str(" · Elaborazione testo: ");view.status.push_str(&worker.snapshot().status); }
         view
+    }
+
+    fn start_text_task(&mut self, kind: crate::call_ai::TextTask, input: String, context: String) -> Result<(),String> {
+        if self.text_task.is_some() { return Err("Un lavoro testuale è già in corso; premi Stop per annullarlo.".into()); }
+        if context.len()>2048 { return Err("Il contesto supera 2048 byte; accorcialo in Controlli.".into()); }
+        self.task_epoch=self.task_epoch.wrapping_add(1);
+        let worker=crate::call_ai::Worker::start_task(self.task_epoch,context,kind)?;
+        worker.submit(self.task_epoch,&input)?;
+        self.text_task=Some((worker,kind,self.task_epoch,Instant::now()));
+        self.call_notice=Some("Richiesta AI testuale esplicita · Stop annulla. L'audio non viene avviato.".into());
+        Ok(())
+    }
+
+    fn cancel_text_task(&mut self) {
+        self.task_epoch=self.task_epoch.wrapping_add(1);
+        if let Some((mut worker,_,_,_))=self.text_task.take() {worker.stop();}
+    }
+
+    fn tick_text_task(&mut self) {
+        let Some((worker,kind,epoch,started))=&self.text_task else {return};
+        let snapshot=worker.snapshot();
+        let kind=*kind; let epoch=*epoch;
+        let expired=started.elapsed()>Duration::from_secs(90);
+        if expired {
+            self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata.".into());self.cancel_text_task();return;
+        }
+        if let Some((sequence,text))=snapshot.suggestion {
+            if crate::call_tasks::current_result(self.task_epoch,epoch,sequence) {
+                match kind {
+                    crate::call_ai::TextTask::Summarize=>self.recap=text,
+                    crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("TRADUZIONE IT · ultima frase completata\r\n{text}"),
+                    crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("TRADUZIONE EN · ultima frase completata\r\n{text}"),
+                    crate::call_ai::TextTask::Reply=>{},
+                }
+                self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
+                self.cancel_text_task();
+            }
+        } else if let Some(error)=snapshot.last_error {
+            self.call_notice=Some(error);self.cancel_text_task();
+
+        }
     }
 
     fn start_call(&mut self, key: u64, context: String, with_ai: bool) -> Result<(), String> {
         if self.call_session.is_some() { return Err("Ascolto già in corso".into()); }
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
+        self.cancel_text_task();
         let config = crate::call_stt::Configuration::discover()?;
         let monitor = self.monitor.as_ref().ok_or("Rilevamento sessioni audio non disponibile")?;
         monitor.confirm(key)?;
@@ -483,10 +561,11 @@ impl Assistant {
             Some(capture) => capture,
             None => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err("Conferma audio non disponibile".into()); }
         };
-        let session = match crate::call_session::CallSession::new(capture.generation, config, context, with_ai) {
+        let session = match crate::call_session::CallSession::new(capture.generation, config, context.clone(), with_ai) {
             Ok(session) => session,
             Err(error) => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err(error); }
         };
+        self.call_context=context; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());
         self.call_transcript.clear(); self.call_suggestion.clear(); self.call_notice = None;
@@ -513,6 +592,7 @@ impl Assistant {
     fn stop_call(&mut self) {
         // Revoke audio first, before waiting for IPC/STT cleanup.
         if let Some(monitor) = &self.monitor { monitor.stop_capture(); }
+        self.cancel_text_task();
         if let Some(mut session) = self.call_session.take() {
             session.stop(); self.call_transcript = std::mem::take(&mut session.transcript);
             self.call_suggestion = std::mem::take(&mut session.suggestion);
@@ -548,6 +628,16 @@ mod tests {
     fn thread(status: Status, message: &str, completed: bool) -> codex_bridge::ThreadView {
         codex_bridge::ThreadView { id: "synthetic".into(), title: "Test".into(), status, last_message: message.into(), questions: vec![], approvals: vec![], token_usage: None, completed, subscription_eligible: true, subscription_ready: true, subscription_error: None }
     }
+    #[test]
+    fn text_outputs_preserve_original_suggestion_and_stop_retains_text() {
+        let mut assistant=Assistant::new();assistant.call_transcript="Una frase.".into();assistant.call_suggestion="Risposta live".into();
+        assistant.translation="TRADUZIONE EN: A sentence.".into();assistant.recap="Punto principale".into();
+        let before=assistant.task_epoch;assistant.stop_call();assert_ne!(before,assistant.task_epoch);
+        let view=assistant.call_view();assert!(!view.listening && !view.task_busy);assert!(view.can_summarize && view.can_translate);
+        assert_eq!(view.transcript,"Una frase.");assert!(view.suggestion.contains("Risposta live")&&view.suggestion.contains("TRADUZIONE EN")&&view.suggestion.contains("RIEPILOGO"));
+        assert!(view.export_text.contains("Una frase."));
+    }
+
     #[test]
     fn initial_inventory_is_not_a_fake_new_message_or_completion() {
         let mut attention = Attention::default(); let now = Instant::now();

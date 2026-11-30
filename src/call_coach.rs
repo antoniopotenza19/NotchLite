@@ -164,6 +164,7 @@ impl Coach {
     pub fn take_suggestion(&self)->Option<String>{
         if self.shared.stop.load(Ordering::Acquire){return None;}
         let mut state=self.shared.lock();
+        if self.shared.stop.load(Ordering::Acquire){return None;}
         if let Some(ai)=&self.ai{if let Some((sequence,text))=ai.snapshot().suggestion{if sequence>state.last_answer{let _=state.automatic_suggestion(sequence,&text);}}}
         state.suggestion.take()
     }
