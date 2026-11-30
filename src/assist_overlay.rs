@@ -826,7 +826,10 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy);
     enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy);
-    if previous.context_revision != view.context_revision { set_text(state.control(CALL_CONTEXT), &view.context_text); }
+    if previous.context_revision != view.context_revision {
+        set_text(state.control(CALL_CONTEXT), &view.context_text);
+        set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
+    }
     if previous.transcript != view.transcript { readonly_text(state.control(CALL_TRANSCRIPT), &view.transcript, true); }
     if previous.suggestion != view.suggestion { readonly_text(state.control(CALL_SUGGESTION), &view.suggestion, true); }
     enabled(state.control(CONFIRM), view.can_listen && !view.listening && view.candidate_key.is_some());
