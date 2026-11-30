@@ -49,6 +49,15 @@ fn update_attention(previous: &mut Attention, thread: &codex_bridge::ThreadView,
     previous.completed = thread.completed;
 }
 
+fn audio_diagnostics(audio:&AudioSnapshot)->String {
+    let Some(capture)=audio.capture.as_ref() else{return String::new()};
+    let capture_pid=capture.teams_root.map_or(capture.pid,|root|root.0);
+    let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"non disponibile".into());
+    let health=audio.input_health;
+    format!("Diagnosi audio · processo sessione {} · processo catturato {}\nMassimi dal consenso: sessione {} / 32768 (campionata ogni 2 s), PCM {} / 32768\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
+        capture.pid,capture_pid,meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
+}
+
 #[derive(Clone, Copy)]
 struct ReviewOwner { generation:u64, boundary:u64 }
 struct TextJob { worker:crate::call_ai::Worker, kind:crate::call_ai::TextTask, epoch:u64, started:Instant, review:Option<ReviewOwner> }
@@ -83,6 +92,7 @@ pub struct Assistant {
     call_notice: Option<String>,
     text_task: Option<TextJob>,
     call_ai_diagnostics:String,
+    last_audio_diagnostics:String,
     task_epoch: u64,
     translation: String,
     recap: String,
@@ -111,7 +121,7 @@ impl Assistant {
             codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None,
-            text_task: None, call_ai_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
+            text_task: None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
             call_context: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
@@ -250,6 +260,7 @@ impl Assistant {
             if let Some(snapshot) = metrics.poll() { self.resources = snapshot; }
         }
         if let Some(monitor) = &self.monitor { self.audio = Some(monitor.snapshot()); }
+        if let Some(audio)=&self.audio {if audio.capture.is_some()&&audio.input_health.packets>0 {self.last_audio_diagnostics=audio_diagnostics(audio);}}
         if self.audio.as_ref().is_some_and(|audio| audio.suggested.is_none()) { self.dismissed_call = None; }
         self.tick_call();
         self.tick_review();
@@ -473,10 +484,10 @@ impl Assistant {
             can_listen: self.monitor.is_some() && capture.is_none() && self.call_session.is_none(),
             listening: capture.is_some(), language: self.call_language, candidate_key: candidate.map(|c| c.key), ..Default::default() };
         view.status = if suggested.is_some() { "Possibile chiamata · apri Controlli per avviare" } else { "In attesa · apri Controlli per avviare" }.into();
-        view.scope = candidate.map(|c| format!("{} (PID {}) · audio dell'app e processi figli, non una singola scheda.", c.label, c.pid))
+        view.scope = candidate.map(|c| if let Some((pid,_))=c.teams_root {format!("{} · Teams e processi figli dal PID {}. Può includere altri contenuti riprodotti dai figli. Microfono escluso.",c.label,pid)}else{format!("{} (PID {}) · audio del processo e figli. Microfono escluso.", c.label, c.pid)})
             .unwrap_or_else(|| "Nessun ascolto: la rilevazione usa soltanto metadati delle sessioni audio.".into());
         if let Some(audio) = &self.audio {
-            view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: c.label.clone() }).collect();
+            view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: format!("{} · PID {}",c.label,c.teams_root.map_or(c.pid,|root|root.0)) }).collect();
             if let Some(error) = &audio.last_error { view.status = error.clone(); }
         }
         if let Some(capture) = capture {
@@ -485,7 +496,7 @@ impl Assistant {
                 crate::call_audio::CapturePhase::Listening => "Trascrizione attiva",
                 crate::call_audio::CapturePhase::Stopping => "Arresto in corso…",
             }.into();
-            view.scope = format!("{} · audio dell'app e processi figli; può includere più schede.", capture.label);
+            view.scope = format!("{} · processo {} e figli; può includere altri contenuti riprodotti dai figli. Microfono escluso.", capture.label,capture.teams_root.map_or(capture.pid,|root|root.0));
             let profile=self.call_session.as_ref().map(|s|s.profile_label()).unwrap_or("Trascrizione locale");
             view.provider = if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
                 self.call_session.as_ref().and_then(|s|s.ai_status())
@@ -499,6 +510,8 @@ impl Assistant {
                 view.status.push_str(" · ");view.status.push_str(warning);
             }
         }
+        if let Some(audio)=&self.audio {if audio.capture.is_some(){view.provider.push('\n');view.provider.push_str(&audio_diagnostics(audio));}}
+        if capture.is_none()&&!self.last_audio_diagnostics.is_empty(){view.provider.push_str("\nUltima acquisizione (fermata): ");view.provider.push_str(&self.last_audio_diagnostics);}
         if let Some(notice) = &self.call_notice { view.status.push_str(" · "); view.status.push_str(notice); }
         if let Some(error)=&self.monitor_error {view.status.push_str(" · ");view.status.push_str(error);}
         view.transcript = if self.call_transcript.is_empty() {
@@ -637,7 +650,7 @@ impl Assistant {
             Ok(session) => session,
             Err(error) => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err(error); }
         };
-        self.call_ai_diagnostics.clear();
+        self.call_ai_diagnostics.clear();self.last_audio_diagnostics.clear();
         self.call_context=context; self.call_language=language; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());
@@ -663,6 +676,10 @@ impl Assistant {
     }
 
     fn stop_call(&mut self) {
+        // Retain numeric diagnostics only, before Stop clears the monitor.
+        if let Some(audio)=&self.audio {
+            if audio.capture.is_some()&&audio.input_health.packets>0 {self.last_audio_diagnostics=audio_diagnostics(audio);}
+        }
         // Revoke audio first, before waiting for IPC/STT cleanup.
         if let Some(monitor) = &self.monitor { monitor.stop_capture(); }
         self.cancel_text_task();
@@ -745,12 +762,25 @@ mod tests {
         assert!(assistant.bridge.is_none()); assert!(assistant.monitor.is_none());
     }
     #[test]
+    fn stopping_preserves_numeric_audio_diagnostics_without_call_content() {
+        let mut assistant=Assistant::new();assistant.config.call_panel=true;
+        assistant.call_transcript="PRIVATE SPOKEN WORDS".into();
+        assistant.audio=Some(AudioSnapshot{capture:Some(crate::call_audio::CaptureStatus{
+            generation:1,key:2,label:"PRIVATE WINDOW LABEL".into(),pid:30,teams_root:Some((10,20)),state:crate::call_audio::CapturePhase::Listening,
+        }),input_health:crate::call_audio::InputHealth{packets:10,peak_max:123,silent_packets:4,..Default::default()},session_peak_max:Some(456),..Default::default()});
+        let info=audio_diagnostics(assistant.audio.as_ref().unwrap());
+        assert!(info.contains("sessione 30")&&info.contains("catturato 10"));
+        assert!(info.contains("PCM 123")&&info.contains("sessione 456"));assert!(!info.contains("PRIVATE"));
+        assistant.stop_call();assistant.audio=None;
+        assert_eq!(assistant.last_audio_diagnostics,info);assert!(assistant.call_view().provider.contains(&info));
+    }
+    #[test]
     fn every_capture_phase_keeps_the_indicator_visible_even_without_candidates() {
         let mut assistant = Assistant::new(); assistant.config.call_panel = true;
         assistant.manual_call = false;
         for phase in [crate::call_audio::CapturePhase::Starting, crate::call_audio::CapturePhase::Listening, crate::call_audio::CapturePhase::Stopping] {
             assistant.audio = Some(AudioSnapshot { capture: Some(crate::call_audio::CaptureStatus {
-                generation: 1, key: 2, label: "Synthetic call".into(), pid: 42, state: phase,
+                generation: 1, key: 2, label: "Synthetic call".into(), pid: 42, teams_root:None, state: phase,
             }), ..Default::default() });
             let view = assistant.call_view();
             assert!(view.visible); assert!(view.listening); assert!(!view.can_listen);

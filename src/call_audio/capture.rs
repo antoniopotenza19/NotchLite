@@ -88,11 +88,13 @@ impl Drop for Packet<'_> { fn drop(&mut self) { unsafe { let _ = self.capture.Re
 #[derive(Default)]
 struct SignalWatch { health:InputHealth, last_packet:Option<Duration>, last_signal:Option<Duration> }
 impl SignalWatch {
-    fn packet(&mut self,elapsed:Duration,samples:&[i16]) {
+    fn packet(&mut self,elapsed:Duration,samples:&[i16],silent:bool) {
         if samples.is_empty(){return;}
         self.health.packets=self.health.packets.saturating_add(1);
         self.health.samples=self.health.samples.saturating_add(samples.len() as u64);
         self.health.peak=samples.iter().map(|sample|sample.unsigned_abs()).max().unwrap_or(0);
+        self.health.peak_max=self.health.peak_max.max(self.health.peak);
+        if silent{self.health.silent_packets=self.health.silent_packets.saturating_add(1);}
         self.last_packet=Some(elapsed);
         if self.health.peak>2 {self.last_signal=Some(elapsed);}
     }
@@ -110,6 +112,7 @@ pub(super) struct Capture {
     pub(super) generation: u64,
     // A held handle plus creation time prevents following a reused PID.
     process: windows::Process,
+    tree_process: Option<windows::Process>,
     activation: Option<Activation>,
     stream: Option<Stream>,
 }
@@ -119,17 +122,24 @@ impl Capture {
         check_windows()?;
         let process = windows::Process::open(target.pid).ok_or("The selected call process is no longer available")?;
         if process.started != target.process_started { return Err("The selected call process has changed".into()); }
+        let tree_process=if let Some((pid,started))=target.teams_root {
+            let root=windows::Process::open(pid).ok_or("The selected Teams ancestor is no longer available")?;
+            if root.started!=started{return Err("The selected Teams ancestor has changed".into());}
+            Some(root)
+        }else{None};
+        let capture_pid=target.teams_root.map_or(target.pid,|root|root.0);
         let ticket = Ticket::acquire()?;
         let signal = Arc::new(ActivationSignal { complete: AtomicBool::new(false), shared: Arc::clone(shared),
-            params: activation_params(target.pid)?, _ticket: ticket });
+            params: activation_params(capture_pid)?, _ticket: ticket });
         let callback: IActivateAudioInterfaceCompletionHandler = Completion { signal: Arc::clone(&signal) }.into();
         let operation = unsafe { ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
             &IAudioClient::IID, Some(&signal.params), &callback) }.map_err(|e| format!("Cannot activate process loopback: {e}"))?;
-        Ok(Self { target, generation, process, activation: Some(Activation { operation, signal, began: Instant::now() }), stream: None })
+        Ok(Self { target, generation, process, tree_process, activation: Some(Activation { operation, signal, began: Instant::now() }), stream: None })
     }
     pub(super) fn poll(&mut self, shared: &Arc<Shared>) -> Result<(), String> {
         if shared.wanted_generation.load(Ordering::Acquire) != self.generation { return Ok(()); }
         if !self.process.alive() { return Err("The selected call process has ended".into()); }
+        if self.tree_process.as_ref().is_some_and(|process|!process.alive()){return Err("The selected Teams ancestor has ended".into());}
         if let Some(pending) = &self.activation {
             if !pending.signal.complete.load(Ordering::Acquire) {
                 if pending.began.elapsed() > ACTIVATION_TIMEOUT { return Err("Windows audio activation timed out".into()); }
@@ -176,7 +186,7 @@ impl Capture {
             stream.first_packet = false;
             let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0;
             let samples = unsafe { decode_pcm(data, frames as usize, silent) }?;
-            stream.input.packet(stream.began.elapsed(),&samples);
+            stream.input.packet(stream.began.elapsed(),&samples,silent);
             shared.state().accept_pcm(self.generation, &samples)?;
         }
         let mut state=shared.state();
@@ -220,15 +230,17 @@ mod tests {
         let mut watch=SignalWatch::default();
         assert_eq!(watch.snapshot(Duration::from_secs(1)).signal,InputSignal::Waiting);
         assert_eq!(watch.snapshot(Duration::from_secs(12)).signal,InputSignal::NoPackets);
-        watch.packet(Duration::from_secs(12),&[0,0,0]);
+        watch.packet(Duration::from_secs(12),&[0,0,0],true);
         let silent=watch.snapshot(Duration::from_secs(12));
         assert_eq!(silent.signal,InputSignal::Silent);assert_eq!(silent.samples,3);assert!(silent.warning().is_some());
-        watch.packet(Duration::from_secs(13),&[0,i16::MIN,4]);
+        watch.packet(Duration::from_secs(13),&[0,i16::MIN,4],false);
         let receiving=watch.snapshot(Duration::from_secs(13));
+        assert_eq!(receiving.peak_max,32768);assert_eq!(receiving.silent_packets,1);
         assert_eq!(receiving.signal,InputSignal::Receiving);assert_eq!(receiving.peak,32768);assert_eq!(receiving.packets,2);assert!(receiving.warning().is_none());
         assert_eq!(watch.snapshot(Duration::from_secs(25)).signal,InputSignal::NoPackets);
-        watch.packet(Duration::from_secs(25),&[0,0]);
-        assert_eq!(watch.snapshot(Duration::from_secs(25)).signal,InputSignal::Silent);
+        watch.packet(Duration::from_secs(25),&[0,0],false);
+        let ended=watch.snapshot(Duration::from_secs(25));
+        assert_eq!(ended.signal,InputSignal::Silent);assert_eq!(ended.peak,0);assert_eq!(ended.peak_max,32768);assert_eq!(ended.silent_packets,1);
         assert_eq!(watch.snapshot(Duration::from_secs(1)).signal,InputSignal::Receiving,"Saturating elapsed arithmetic cannot wrap");
     }
 }

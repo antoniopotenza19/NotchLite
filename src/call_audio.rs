@@ -22,17 +22,19 @@ pub struct AudioTarget {
     pub process_started: u64,
     pub session_id: String,
     pub broad_capture: bool,
+    pub teams_root: Option<(u32,u64)>,
+    pub source_peak: Option<u16>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapturePhase { Starting, Listening, Stopping }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputSignal { #[default] Waiting, Receiving, Silent, NoPackets }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct InputHealth { pub packets:u64, pub samples:u64, pub peak:u16, pub signal:InputSignal }
+pub struct InputHealth { pub packets:u64, pub samples:u64, pub peak:u16, pub peak_max:u16, pub silent_packets:u64, pub signal:InputSignal }
 impl InputHealth {
     pub fn warning(self)->Option<&'static str> {match self.signal {
-        InputSignal::NoPackets=>Some("Nessun audio ricevuto dall'app selezionata. Verifica la sorgente Teams nei controlli; Stop e nuova conferma per cambiarla."),
-        InputSignal::Silent=>Some("Audio ricevuto ma silenzioso da 12 secondi. Può essere una pausa; se l'altra persona parla, verifica sorgente e uscita audio Teams."),
+        InputSignal::NoPackets=>Some("Nessun audio ricevuto dall'app selezionata. Verifica la sorgente nei Controlli; Stop e nuova conferma per cambiarla."),
+        InputSignal::Silent=>Some("Campioni audio silenziosi da almeno 12 secondi. Se senti la voce, verifica i livelli nei Controlli. Per Teams puoi provare la sorgente intera app dopo Stop e nuova conferma."),
         _=>None,
     }}
 }
@@ -42,6 +44,7 @@ pub struct CaptureStatus {
     pub key: u64,
     pub label: String,
     pub pid: u32,
+    pub teams_root: Option<(u32,u64)>,
     pub state: CapturePhase,
 }
 #[derive(Clone, Debug, Default)]
@@ -52,6 +55,7 @@ pub struct AudioSnapshot {
     pub last_error: Option<String>,
     pub input_health: InputHealth,
     pub teams_render_sessions: usize,
+    pub session_peak_max: Option<u16>,
 }
 #[derive(Debug)]
 pub struct AudioChunk { pub generation: u64, pub pcm: Vec<i16>, pub sample_rate: u32 }
@@ -65,7 +69,8 @@ struct State {
 impl State {
     fn catalog(&mut self, mut targets: Vec<AudioTarget>, communication_ids: &HashSet<String>) -> Result<(), String> {
         let mut seen = HashSet::new();
-        targets.retain(|target| seen.insert((target.pid, target.process_started, target.session_id.clone())));
+        targets.sort_by_key(|target|target.teams_root.is_some());
+        targets.retain(|target| seen.insert((target.pid, target.process_started, target.session_id.clone(), target.teams_root)));
         targets.truncate(MAX_TARGETS);
         for target in &mut targets {
             target.key = match self.snapshot.candidates.iter().find(|old| same_identity(old, target)) {
@@ -76,8 +81,15 @@ impl State {
         // Ignore belongs to this communications occurrence, not indefinitely to
         // a browser/Teams process that keeps the same active render session.
         self.declined.retain(|key| targets.iter().any(|t| t.key == *key && communication_ids.contains(&t.session_id)));
-        self.snapshot.suggested = targets.iter().find(|t| communication_ids.contains(&t.session_id)
+        self.snapshot.suggested = targets.iter().find(|t| t.teams_root.is_none() && communication_ids.contains(&t.session_id)
             && !self.declined.contains(&t.key)).map(|t| t.key);
+        if let Some(capture)=&self.snapshot.capture {
+            if capture.state==CapturePhase::Listening {
+                if let Some(peak)=targets.iter().find(|target|target.key==capture.key).and_then(|target|target.source_peak){
+                    self.snapshot.session_peak_max=Some(self.snapshot.session_peak_max.unwrap_or(0).max(peak));
+                }
+            }
+        }
         self.snapshot.candidates = targets;
         Ok(())
     }
@@ -91,9 +103,9 @@ impl State {
             .ok_or("The selected audio session is no longer available")?;
         self.generation = self.generation.checked_add(1).ok_or("Audio generations exhausted")?;
         self.pcm.clear(); self.partial.clear(); self.snapshot.last_error = None;
-        self.snapshot.input_health=InputHealth::default();
+        self.snapshot.input_health=InputHealth::default();self.snapshot.session_peak_max=None;
         self.snapshot.capture = Some(CaptureStatus { generation: self.generation, key,
-            label: target.label.clone(), pid: target.pid, state: CapturePhase::Starting });
+            label: target.label.clone(), pid: target.pid, teams_root:target.teams_root, state: CapturePhase::Starting });
         self.pending = Some(target);
         Ok(self.generation)
     }
@@ -103,13 +115,13 @@ impl State {
             status.state = CapturePhase::Stopping;
         }
         self.pending = None; self.pcm.clear(); self.partial.clear();
-        self.snapshot.input_health=InputHealth::default();
+        self.snapshot.input_health=InputHealth::default();self.snapshot.session_peak_max=None;
         if let Some(error) = error { self.snapshot.last_error = Some(error); }
     }
     fn finish_capture(&mut self, generation: u64) {
         if self.snapshot.capture.as_ref().is_some_and(|s| s.generation == generation) {
             self.snapshot.capture = None; self.pending = None; self.pcm.clear(); self.partial.clear();
-            self.snapshot.input_health=InputHealth::default();
+            self.snapshot.input_health=InputHealth::default();self.snapshot.session_peak_max=None;
         }
     }
     fn listening(&mut self, generation: u64) -> bool {
@@ -146,7 +158,7 @@ impl State {
     }
 }
 fn same_identity(a: &AudioTarget, b: &AudioTarget) -> bool {
-    a.pid == b.pid && a.process_started == b.process_started && a.session_id == b.session_id
+    a.pid == b.pid && a.process_started == b.process_started && a.session_id == b.session_id && a.teams_root == b.teams_root
 }
 struct Shared { state: Mutex<State>, stop: AtomicBool, wanted_generation: AtomicU64, wake: windows::Wake }
 impl Shared {
@@ -229,7 +241,9 @@ pub fn run_diagnostic()->Result<bool,String> {
     thread::sleep(Duration::from_millis(2200));
     let snapshot=monitor.snapshot();
     // Counts only: no process IDs, endpoint/session identities or window titles.
-    println!("{}",serde_json::json!({"activeRenderSessions":snapshot.candidates.len(),
+    println!("{}",serde_json::json!({"activeRenderSessions":snapshot.candidates.iter().filter(|target|target.teams_root.is_none()).count(),
+        "selectableSources":snapshot.candidates.len(),
+        "teamsTreeOptions":snapshot.candidates.iter().filter(|target|target.teams_root.is_some()).count(),
         "teamsRenderSessions":snapshot.teams_render_sessions,
         "hasSuggestedCandidate":snapshot.suggested.is_some(),"metadataError":snapshot.last_error,
         "audioCapture":false,"microphoneOpened":false,"guiOpened":false,
@@ -240,7 +254,35 @@ pub fn run_diagnostic()->Result<bool,String> {
 mod tests {
     use super::*;
     fn target(pid: u32, started: u64, session: &str) -> AudioTarget {
-        AudioTarget { key: 0, label: "Synthetic".into(), pid, process_started: started, session_id: session.into(), broad_capture: false }
+        AudioTarget { key: 0, label: "Synthetic".into(), pid, process_started: started, session_id: session.into(), broad_capture: false, teams_root:None,source_peak:None }
+    }
+    #[test]
+    fn teams_tree_is_a_distinct_explicit_choice_and_levels_never_rebind_it() {
+        let exact=target(20,200,"call");
+        let tree=AudioTarget{teams_root:Some((10,100)),..exact.clone()};
+        let ids=HashSet::from(["call".into()]);let mut state=State::default();
+        state.catalog(vec![tree.clone(),exact.clone()],&ids).unwrap();
+        let exact_key=state.snapshot.candidates[0].key;let tree_key=state.snapshot.candidates[1].key;
+        assert_ne!(exact_key,tree_key);assert_eq!(state.snapshot.suggested,Some(exact_key));
+        state.decline(exact_key);state.catalog(vec![tree.clone(),exact],&ids).unwrap();
+        assert_eq!(state.snapshot.suggested,None,"Ignoring exact never proposes broader capture");
+        state.begin_capture(tree_key).unwrap();let generation=state.generation;state.listening(generation);
+        state.catalog(vec![AudioTarget{source_peak:Some(900),..tree.clone()}],&ids).unwrap();
+        assert_eq!(state.snapshot.candidates[0].key,tree_key);assert_eq!(state.snapshot.session_peak_max,Some(900));
+        state.catalog(vec![AudioTarget{source_peak:Some(3),..tree.clone()}],&ids).unwrap();
+        assert_eq!(state.snapshot.session_peak_max,Some(900));
+        assert_eq!(state.snapshot.capture.as_ref().unwrap().teams_root,Some((10,100)));
+        let reused=AudioTarget{teams_root:Some((10,101)),..tree};
+        state.catalog(vec![reused],&ids).unwrap();assert_ne!(state.snapshot.candidates[0].key,tree_key);
+        state.request_stop(None);assert_eq!(state.snapshot.session_peak_max,None);
+    }
+    #[test]
+    fn optional_teams_trees_do_not_evict_exact_targets_at_the_catalog_bound() {
+        let mut rows:Vec<_>=(1..=MAX_TARGETS as u32).map(|id|AudioTarget{teams_root:Some((999,99)),..target(id,10,&format!("tree-{id}"))}).collect();
+        rows.extend((1..=MAX_TARGETS as u32).map(|id|target(id,10,&format!("exact-{id}"))));
+        let mut state=State::default();state.catalog(rows,&HashSet::new()).unwrap();
+        assert_eq!(state.snapshot.candidates.len(),MAX_TARGETS);
+        assert!(state.snapshot.candidates.iter().all(|target|target.teams_root.is_none()));
     }
     #[test]
     fn metadata_never_creates_capture_and_pid_reuse_gets_a_new_key() {
@@ -335,7 +377,7 @@ mod tests {
     fn request_boundary_drains_partial_frame_without_stopping_or_losing_following_samples(){
         let mut state=State::default();state.catalog(vec![target(5,10,"a")],&HashSet::new()).unwrap();
         let generation=state.begin_capture(state.snapshot.candidates[0].key).unwrap();assert!(state.listening(generation));
-        state.snapshot.input_health=InputHealth{packets:7,samples:1603,peak:99,signal:InputSignal::Receiving};let health=state.snapshot.input_health;
+        state.snapshot.input_health=InputHealth{packets:7,samples:1603,peak:99,signal:InputSignal::Receiving,..Default::default()};let health=state.snapshot.input_health;
         let before:Vec<i16>=(0..CHUNK_SAMPLES+3).map(|n|n as i16).collect();state.accept_pcm(generation,&before).unwrap();
         let cut=state.take_boundary_audio(generation);assert_eq!(cut.len(),2);assert_eq!(cut[1].pcm.len(),3);
         assert!(cut.iter().all(|chunk|chunk.generation==generation&&chunk.sample_rate==SAMPLE_RATE));

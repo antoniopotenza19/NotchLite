@@ -1,7 +1,7 @@
 # Modified for NotchLite: package identity and license metadata.
 [package]
 name = "notchlite"
-version = "0.1.16"
+version = "0.1.17"
 edition = "2021"
 license = "Apache-2.0"
 description = "A native Windows notch, derived from Ada, with an opt-in feature profile"
@@ -22,6 +22,7 @@ features = [
     "implement",
     "Foundation",
     "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
