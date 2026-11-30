@@ -6,6 +6,8 @@ Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prenden
 
 ## Stato reale
 
+Il nuovo branch prepara la **0.1.15** per call C++ in inglese: [attivazione](docs/CPP-CALL.md), [confronto di quattro profili ASR e verifiche](docs/loops/cpp16/STATUS.md). La scelta EN modifica solo la nuova sessione; il modello Turbo configurato resta invariato.
+
 Il branch di integrazione prepara la preview **0.1.14** per Windows x64 Rust. Aggiunge un ciclo di sviluppo su branch separati per trascrizione, rapidità AI e strumenti testuali. [Registro e verifiche](docs/loops/STATUS.md), [organizzazione dei loop](docs/loops/README.md). La release installata precedente resta 0.1.13 finché non viene sostituita esplicitamente. Le companion telefono della 0.1.6 restano distinte: [build precedenti](docs/review/iteration-6/CI.json).
 
 **Collegamento alle chat:** verificato su un server Codex locale condiviso con accesso ChatGPT: due client hanno osservato la stessa chat, risposta, completamento e token. Nel pannello, **Nuova chat** crea una sessione in sola lettura nella cartella scelta; **Send** invia esplicitamente il messaggio. **Avvia server locale** richiama il gestore ufficiale, senza fermarlo quando il pannello si chiude. [Preparazione del server](docs/CODEX-SHARED-SERVER.md). Le chat già aperte nel server incorporato di Codex Desktop **restano separate**: non sono migrate o controllate da questo collegamento.
