@@ -1,6 +1,6 @@
 // Original NotchLite module. SPDX-License-Identifier: Apache-2.0
 //! Monitor-relative call-panel position. No windows, settings reload or audio I/O.
-use crate::assist_layout::ScreenRect;
+use crate::assist_layout::{Monitor, ScreenRect};
 use std::io::{self, Read};
 
 const FILE: &str = "call-panel-position.json";
@@ -89,6 +89,34 @@ pub fn clamp_rect(work: ScreenRect, rect: ScreenRect) -> Option<ScreenRect> {
     })
 }
 
+/// Fit a cross-display drag before Windows delivers the destination DPI. This
+/// transient rectangle may shrink in physical pixels; logical sizing is applied
+/// at WM_DPICHANGED / move completion, never saved as this temporary proposal.
+pub fn drag_rect(work: ScreenRect, rect: ScreenRect) -> Option<ScreenRect> {
+    let width=(i64::from(rect.right)-i64::from(rect.left)).min(i64::from(work.right)-i64::from(work.left));
+    let height=(i64::from(rect.bottom)-i64::from(rect.top)).min(i64::from(work.bottom)-i64::from(work.top));
+    clamp_rect(work,ScreenRect{left:rect.left,top:rect.top,
+        right:(i64::from(rect.left)+width).try_into().ok()?,bottom:(i64::from(rect.top)+height).try_into().ok()?})
+}
+
+/// An explicit drag selects the display under its handle, including primary.
+/// A cursor in a topology gap does not request any automatic fallback.
+pub fn monitor_at(monitors: &[Monitor], x: i32, y: i32) -> Option<&Monitor> {
+    monitors.iter().find(|monitor| x >= monitor.work.left && x < monitor.work.right
+        && y >= monitor.work.top && y < monitor.work.bottom)
+}
+
+/// Resolve an actually placed panel after a native move/cancel. Select by the
+/// greatest physical overlap, not by an automatically relocated HWND identity.
+pub fn monitor_for_rect(monitors: &[Monitor], rect: ScreenRect) -> Option<&Monitor> {
+    monitors.iter().filter_map(|monitor| {
+        let width=(i64::from(rect.right.min(monitor.work.right))-i64::from(rect.left.max(monitor.work.left))).max(0);
+        let height=(i64::from(rect.bottom.min(monitor.work.bottom))-i64::from(rect.top.max(monitor.work.top))).max(0);
+        let area=i128::from(width)*i128::from(height);
+        (area>0).then_some((monitor,area))
+    }).max_by_key(|(_,area)|*area).map(|(monitor,_)|monitor)
+}
+
 /// Restore the same monitor's DIP offset, clamping after work-area/size changes.
 /// `width` and `height` are already physical pixels for the current monitor DPI.
 pub fn place(saved: &PositionDip, device: &str, work: ScreenRect, dpi: u32,
@@ -168,6 +196,39 @@ mod tests {
             let restored=from_rect("DISPLAY2",work(),dpi,placed).unwrap();
             assert_eq!(restored,original);
         }
+    }
+    #[test]
+    fn explicit_drag_selects_primary_secondary_and_never_a_topology_gap() {
+        let monitors=vec![
+            Monitor{device:"SECONDARY".into(),primary:false,work:work()},
+            Monitor{device:"PRIMARY".into(),primary:true,work:ScreenRect{left:0,top:0,right:1920,bottom:1040}},
+        ];
+        assert_eq!(monitor_at(&monitors,-1,-1).unwrap().device,"SECONDARY");
+        assert_eq!(monitor_at(&monitors,0,0).unwrap().device,"PRIMARY");
+        assert!(monitor_at(&monitors,-1,50).is_none());
+        assert!(monitor_at(&monitors,1920,500).is_none());
+        let primary=ScreenRect{left:100,top:200,right:730,bottom:920};
+        let saved=from_rect("PRIMARY",monitors[1].work,144,primary).unwrap();
+        let restored=place(&saved,"PRIMARY",monitors[1].work,144,630,720).unwrap();
+        assert!((restored.left-primary.left).abs()<=1&&(restored.top-primary.top).abs()<=1,"DIP round-trip permits one physical pixel at 150% scaling");
+        assert_eq!((restored.width(),restored.height()),(primary.width(),primary.height()));
+        assert_eq!(monitor_for_rect(&monitors,primary).unwrap().device,"PRIMARY");
+        // A missing explicitly chosen display cannot become an implicit primary selection.
+        assert!(monitors.iter().find(|m|m.device=="UNPLUGGED").is_none());
+        assert!(monitor_for_rect(&monitors,ScreenRect{left:3000,top:0,right:3400,bottom:720}).is_none());
+    }
+    #[test]
+    fn mixed_dpi_crossing_is_not_blocked_by_source_physical_dimensions() {
+        let destination=ScreenRect{left:0,top:0,right:1280,bottom:800};
+        let old_pixels=ScreenRect{left:100,top:20,right:730,bottom:1100};
+        assert!(clamp_rect(destination,old_pixels).is_none());
+        let transition=drag_rect(destination,old_pixels).unwrap();
+        assert_eq!(transition.height(),800);
+        assert_eq!(transition.width(),630);
+        let logical_fit=crate::assist_layout::overlay_rects_sized(destination,96,false,true,
+            crate::call_panel_size::SizeDip::COMPACT).unwrap().call.unwrap();
+        assert_eq!(logical_fit.height(),720);
+        assert!(clamp_rect(destination,logical_fit).is_some());
     }
     #[test]
     fn invalid_or_overflowing_geometry_never_becomes_a_saved_position() {

@@ -1,6 +1,6 @@
 // Modified for NotchLite: isolated identity, opt-in mascot timer, 16 ms transitions,
 // reentrant shutdown, Unicode input, page-edit lifecycle, fullscreen rendering suspension
-// and explicit opening of the real panel from the executable or tray menu.
+// explicit opening of the real panel, and idle collapse after hover/keyboard use.
 //! The notch window: geometry and animation, header, page navigation, input
 //! routing, file drops and the tray icon.
 
@@ -39,6 +39,9 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const TIMER_ANIM: usize = 1;
 const TIMER_TICK: usize = 2;
 const TIMER_COLLAPSE: usize = 3;
+const COLLAPSE_LEAVE_MS: u32 = 250;
+const COLLAPSE_OPEN_MS: u32 = 3_000;
+const COLLAPSE_KEYBOARD_MS: u32 = 5_000;
 const TIMER_MASCOT: usize = 4;
 const TIMER_PEEK: usize = 5;
 const MENU_STARTUP: usize = 1;
@@ -242,7 +245,7 @@ impl App {
                 while self.peeks.len() > 1 {
                     self.peeks.pop_front();
                 }
-                if !self.explicit_panel && !self.hovering && !self.keyboard && !self.dragging && !self.cursor_inside() {
+                if !self.hovering && !self.keyboard && !self.dragging && !self.cursor_inside() {
                     self.set_expanded(false);
                 }
             }
@@ -479,6 +482,15 @@ impl App {
     }
 
     fn set_expanded(&mut self, expanded: bool) {
+        // Opening from the executable/tray is focusable, but is not a permanent
+        // pin. A one-shot check also covers opening while the cursor is elsewhere.
+        unsafe {
+            if expanded {
+                SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_OPEN_MS, None);
+            } else {
+                let _ = KillTimer(self.hwnd, TIMER_COLLAPSE);
+            }
+        }
         if !expanded {
             self.nav_hover = None;
         }
@@ -827,7 +839,7 @@ impl App {
         let nav_changed = self.nav_hover.take().is_some();
         let redraw = self.page_mouse(Mouse::Leave) || nav_changed;
         unsafe {
-            SetTimer(self.hwnd, TIMER_COLLAPSE, 250, None);
+            SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_LEAVE_MS, None);
         }
         if redraw && !self.animating {
             self.redraw();
@@ -841,13 +853,22 @@ impl App {
         if self.cursor_inside() {
             self.hovering = true;
             self.track_leave();
-        } else if !self.explicit_panel && !self.keyboard && !self.dragging && !self.pinned && !self.pages[self.current].editing() {
-            self.set_expanded(false);
+        } else {
+            self.hovering = false;
+            if !self.keyboard && !self.dragging && !self.pinned && !self.pages[self.current].editing() {
+                self.set_expanded(false);
+            }
         }
     }
 
     fn on_button(&mut self, pt: Point, down: bool, double: bool) {
         if !self.is_expanded() {
+            if down {
+                self.hovering = true;
+                self.track_leave();
+                self.set_expanded(true);
+            }
+            // Opening must not also activate a control at the new layout.
             return;
         }
         if down {
@@ -888,7 +909,7 @@ impl App {
     fn on_drag_leave(&mut self) {
         self.dragging = false;
         unsafe {
-            SetTimer(self.hwnd, TIMER_COLLAPSE, 250, None);
+            SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_LEAVE_MS, None);
         }
     }
 
@@ -970,7 +991,7 @@ impl App {
             return;
         }
         self.finish_page_edit();
-        if !self.explicit_panel && !self.hovering && !self.pinned {
+        if !self.dragging && !self.pinned && !self.cursor_inside() {
             self.set_expanded(false);
         }
         if !self.animating {
@@ -985,6 +1006,11 @@ impl App {
     }
 
     fn on_key(&mut self, vk: u16) {
+        // Keep keyboard navigation usable when the pointer is outside. Each key
+        // renews a brief grace; an active editor remains protected independently.
+        if self.is_expanded() {
+            unsafe { SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_KEYBOARD_MS, None); }
+        }
         if !self.keyboard && !self.pages[self.current].editing() && self.is_expanded() {
             let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
             let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
@@ -1492,6 +1518,9 @@ pub fn run(open_panel: bool) -> Result<()> {
             }
         }
         SetTimer(hwnd, TIMER_TICK, 1000, None);
+        if open_panel {
+            SetTimer(hwnd, TIMER_COLLAPSE, COLLAPSE_OPEN_MS, None);
+        }
         // Development aid: `NOTCHLITE_TEST_PEEK=1` shows a sample peek at startup.
         if std::env::var_os("NOTCHLITE_TEST_PEEK").is_some() {
             worker::peek(Peek {
