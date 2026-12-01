@@ -1,6 +1,8 @@
 # Preparare una call tecnica C++ in inglese
 
-La preview 0.1.17 conserva lingua e risposta su comando della 0.1.16 e aggiunge una scelta Teams più ampia, esplicita, con diagnosi dei livelli. Il modello ASR installato e il provider AI non vengono sostituiti da questo flusso.
+Per acquisire ciò che senti, puoi scegliere **Uscita audio · nome** in Controlli: include tutte le app su quel dispositivo, senza microfono. [Uso e prova dei livelli](loops/output19/STATUS.md).
+
+La preview 0.1.18 conserva lingua e risposta su comando della 0.1.16 e aggiunge una scelta Teams più ampia, esplicita, con diagnosi dei livelli. Il modello ASR installato e il provider AI non vengono sostituiti da questo flusso.
 
 1. Abilita **Settings > Call assistant** e apri **Controlli**.
 2. Scegli l'app della chiamata. Il menu elenca le app con una sessione audio disponibile; il rilevamento non avvia l'ascolto. Teams e Discord usano lo stesso percorso process-loopback: la comparsa del pannello da sola non prova che arrivino campioni audio.

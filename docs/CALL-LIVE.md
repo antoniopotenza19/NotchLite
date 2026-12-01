@@ -1,4 +1,4 @@
-# Risposte AI su comando — preview 0.1.16
+# Risposte AI su comando — preview 0.1.18
 
 La trascrizione locale funziona anche senza AI. Il flusso corrente è **Trascrivi + AI**, poi **Rispondi** o **Ctrl+Caps Lock** quando vuoi elaborare la domanda. La prima scelta conferma l'acquisizione e abilita il permesso AI; non avvia Coach, worker AI, server o invii di trascrizione. La chat desktop non deve restare in esecuzione attiva. NotchLite non legge credenziali e non usa un'API key come ripiego.
 
@@ -12,11 +12,11 @@ La risposta richiede due sezioni: **Domanda riletta:** e **Risposta suggerita:**
 
 La scorciatoia è registrata con pannello visibile e sessione **Trascrivi + AI** confermata; non sposta il focus. Durante un lavoro resta riservata ma non invia duplicati. Se la registrazione fallisce, un avviso indica il pulsante **Rispondi**, che rimane disponibile. Nascondere o minimizzare il pannello, Stop o chiuderlo ritira la scorciatoia. Cambi monitor/DPI o impostazioni interrompono il lavoro e richiedono una nuova conferma.
 
-Il percorso audio acquisisce solo l'uscita dell'app selezionata e dei suoi figli, senza microfono e senza ripiego sul mix di tutto Windows. Non identifica chi parla: un tuo audio riprodotto dall'app o un'eco remota possono comparire, così come altre schede di un browser. [Uso e sorgente](CALL-ASSISTANT.md), [call C++ in inglese](CPP-CALL.md).
+Il percorso audio rispetta la sorgente confermata: processo e figli oppure **Uscita audio · nome dispositivo**. La modalità di uscita, richiesta esplicitamente dall'utente il 1 dicembre 2026, acquisisce il mix di tutte le app riprodotte su quel dispositivo. Il microfono resta escluso. Non è un ripiego automatico da una sorgente per app: richiede scelta e nuovo consenso. Notifiche, altre schede, un tuo audio riprodotto o un'eco remota possono comparire; non c'è separazione dei parlanti. L'uscita è legata all'ID esatto, non segue un altro predefinito e si ferma se viene rimossa o invalidata. NotchLite non cambia il routing audio o le impostazioni di Windows. [Uso e sorgente](CALL-ASSISTANT.md), [call C++ in inglese](CPP-CALL.md).
 
 ## Connessione e limiti
 
-Solo dopo il comando, completata la barriera ASR, il lavoro AI controlla o avvia il daemon canonico tramite il gestore ufficiale già usato dalla dashboard. Il daemon può essere già in esecuzione per altri client; il percorso call non lo avvia alla sola conferma. Usa un proprio proxy e non modifica le chat esistenti. Provider e protocollo restano invariati: il server verificato è `0.171.0-alpha.13.2`; versioni/metodi incompatibili producono un errore visibile. Il modello effettivo segue la configurazione del server ed è mostrato quando restituito: la 0.1.16 non sceglie un nuovo modello.
+Solo dopo il comando, completata la barriera ASR, il lavoro AI controlla o avvia il daemon canonico tramite il gestore ufficiale già usato dalla dashboard. Il daemon può essere già in esecuzione per altri client; il percorso call non lo avvia alla sola conferma. Usa un proprio proxy e non modifica le chat esistenti. Provider e protocollo restano invariati: il server verificato è `0.171.0-alpha.13.2`; versioni/metodi incompatibili producono un errore visibile. Il modello effettivo segue la configurazione del server ed è mostrato quando restituito: la scelta della sorgente audio nella 0.1.18 non cambia il modello.
 
 Ogni lavoro crea una chat tecnica persistente con sole istruzioni statiche e un turno di preparazione `PRONTO`. Domanda e contesto vengono inviati a `thread/sample`: un fork temporaneo intercetta una risposta prima dell'esecuzione degli strumenti e viene rimosso. Risposte non testuali vengono scartate; `disableMcp`, ambiente, hook e ricerca web disabilitati restano parte della policy. I dati della call non vengono inoltrati a `turn/start`.
 
@@ -28,11 +28,11 @@ In Controlli compaiono preparazione, modello restituito, richieste (incluso il t
 
 **Stop** cancella acquisizione, porzione sigillata, coda nuova e lavoro AI, lasciando il testo già visibile. Risultati tardivi non vengono pubblicati. Il worker richiede cancellazione del proprio campione, interruzione dell'eventuale turno tecnico e archiviazione della propria chat; non arresta il daemon condiviso. La UI attende al massimo circa 900 ms il worker AI; la pulizia remota può proseguire con timeout. Una conferma del server non prova l'interruzione immediata di ogni elaborazione e l'archiviazione non è cancellazione permanente.
 
-Stato della build e verifiche correnti: [manual17/STATUS.md](loops/manual17/STATUS.md). I record precedenti rimangono storici. Test e replay sintetici non provano accuratezza, latenza o resa del pannello durante una call reale Teams/Discord.
+Stato della build e verifiche correnti: [output19/STATUS.md](loops/output19/STATUS.md). Il flusso di invio manuale e il replay C++ della 0.1.16 restano nel [record storico](loops/manual17/STATUS.md). I record precedenti rimangono storici. Test e replay sintetici non provano accuratezza, latenza o resa del pannello durante una call reale Teams/Discord. Nel controllo reale di 12 secondi sull'uscita scelta dall'utente, il coordinatore ha osservato PCM con segnale e completamento senza errore; i campioni sono stati scartati, senza aprire microfono, ASR, AI o GUI. È una verifica del percorso audio, non della risposta AI, di cuffie o di una call Teams. [Report dei livelli](loops/output19/OUTPUT-LEVEL.json).
 
 ## Diagnostiche legacy: worker continuo e fixture IPC
 
-I comandi seguenti sono mantenuti per verificare i componenti storici. L'attuale `CallSession` **non avvia `Coach::start` né il listener IPC manuale**: `--call-await` e `--call-suggest` non leggono o aggiornano la sessione di produzione 0.1.16. Non usarli per collegare una chat desktop alla call corrente.
+I comandi seguenti sono mantenuti per verificare i componenti storici. L'attuale `CallSession` **non avvia `Coach::start` né il listener IPC manuale**: `--call-await` e `--call-suggest` non leggono o aggiornano la sessione di produzione 0.1.18. Non usarli per collegare una chat desktop alla call corrente.
 
 ```powershell
 .\notchlite.exe --call-ai-check

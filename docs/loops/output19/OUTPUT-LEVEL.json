@@ -1,0 +1,19 @@
+{
+  "aboveDigitalSilence": true,
+  "aiInvoked": false,
+  "audioCapture": true,
+  "audioSaved": false,
+  "completed": true,
+  "elapsedMillis": 12016,
+  "error": null,
+  "guiOpened": false,
+  "listeningObserved": true,
+  "microphoneOpened": false,
+  "packets": 1198,
+  "peakPcm": 3977,
+  "requestedSeconds": 12,
+  "samples": 191649,
+  "silentPackets": 0,
+  "transcriptionInvoked": false,
+  "selectedOutput": "user-selected render endpoint (label and ID omitted)"
+}
