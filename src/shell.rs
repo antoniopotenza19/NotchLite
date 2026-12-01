@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -61,6 +61,30 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 struct Battery {
     percent: Option<u8>,
     plugged: bool,
+}
+
+/// Timer notifications can outlive KillTimer or a reset of the same timer ID.
+/// Only the latest monotonic deadline may trigger the idle decision.
+#[derive(Default)]
+struct CollapseTimer { deadline: Option<Instant> }
+
+#[derive(Debug, PartialEq, Eq)]
+enum CollapseEvent { Inactive, Wait(u32), Due }
+
+impl CollapseTimer {
+    fn arm(&mut self, now: Instant, delay_ms: u32) {
+        self.deadline = Some(now + Duration::from_millis(u64::from(delay_ms)));
+    }
+    fn cancel(&mut self) { self.deadline = None; }
+    fn fired(&mut self, now: Instant) -> CollapseEvent {
+        let Some(deadline) = self.deadline else { return CollapseEvent::Inactive; };
+        if let Some(remaining) = deadline.checked_duration_since(now).filter(|time| !time.is_zero()) {
+            let milliseconds = remaining.as_nanos().div_ceil(1_000_000).min(u128::from(u32::MAX)) as u32;
+            return CollapseEvent::Wait(milliseconds);
+        }
+        self.deadline = None;
+        CollapseEvent::Due
+    }
 }
 
 /// WM_CHAR carries UTF-16 code units, not Unicode scalar values.
@@ -137,6 +161,7 @@ struct App {
     capture_error: Option<i32>,
     notch_monitor: Option<String>,
     hovering: bool,
+    collapse_timer: CollapseTimer,
     keyboard: bool,
     input_utf16: Utf16Input,
     pages: Vec<Box<dyn Page>>,
@@ -484,13 +509,8 @@ impl App {
     fn set_expanded(&mut self, expanded: bool) {
         // Opening from the executable/tray is focusable, but is not a permanent
         // pin. A one-shot check also covers opening while the cursor is elsewhere.
-        unsafe {
-            if expanded {
-                SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_OPEN_MS, None);
-            } else {
-                let _ = KillTimer(self.hwnd, TIMER_COLLAPSE);
-            }
-        }
+        if expanded { self.arm_collapse(COLLAPSE_OPEN_MS); }
+        else { self.cancel_collapse(); }
         if !expanded {
             self.nav_hover = None;
         }
@@ -815,9 +835,7 @@ impl App {
         if !self.hovering {
             self.hovering = true;
             self.track_leave();
-            unsafe {
-                let _ = KillTimer(self.hwnd, TIMER_COLLAPSE);
-            }
+            self.cancel_collapse();
             self.set_expanded(true);
         }
         if self.is_expanded() {
@@ -838,15 +856,36 @@ impl App {
         self.hovering = false;
         let nav_changed = self.nav_hover.take().is_some();
         let redraw = self.page_mouse(Mouse::Leave) || nav_changed;
-        unsafe {
-            SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_LEAVE_MS, None);
-        }
+        self.arm_collapse(COLLAPSE_LEAVE_MS);
         if redraw && !self.animating {
             self.redraw();
         }
     }
 
+    fn arm_collapse(&mut self, delay_ms: u32) {
+        self.collapse_timer.arm(Instant::now(), delay_ms);
+        unsafe { SetTimer(self.hwnd, TIMER_COLLAPSE, delay_ms, None); }
+    }
+
+    fn cancel_collapse(&mut self) {
+        self.collapse_timer.cancel();
+        unsafe { let _ = KillTimer(self.hwnd, TIMER_COLLAPSE); }
+    }
+
     fn on_collapse_timer(&mut self) {
+        match self.collapse_timer.fired(Instant::now()) {
+            CollapseEvent::Wait(milliseconds) => {
+                // A notification from an earlier schedule must not cancel the
+                // new timer or bypass its executable/keyboard grace period.
+                unsafe { SetTimer(self.hwnd, TIMER_COLLAPSE, milliseconds, None); }
+                return;
+            }
+            CollapseEvent::Inactive => {
+                self.cancel_collapse();
+                return;
+            }
+            CollapseEvent::Due => {}
+        }
         unsafe {
             let _ = KillTimer(self.hwnd, TIMER_COLLAPSE);
         }
@@ -908,9 +947,7 @@ impl App {
 
     fn on_drag_leave(&mut self) {
         self.dragging = false;
-        unsafe {
-            SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_LEAVE_MS, None);
-        }
+        self.arm_collapse(COLLAPSE_LEAVE_MS);
     }
 
     fn on_drop_data(&mut self, data: DropData) {
@@ -1009,7 +1046,7 @@ impl App {
         // Keep keyboard navigation usable when the pointer is outside. Each key
         // renews a brief grace; an active editor remains protected independently.
         if self.is_expanded() {
-            unsafe { SetTimer(self.hwnd, TIMER_COLLAPSE, COLLAPSE_KEYBOARD_MS, None); }
+            self.arm_collapse(COLLAPSE_KEYBOARD_MS);
         }
         if !self.keyboard && !self.pages[self.current].editing() && self.is_expanded() {
             let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
@@ -1470,6 +1507,7 @@ pub fn run(open_panel: bool) -> Result<()> {
             capture_error: initial_capture_error,
             notch_monitor,
             hovering: false,
+            collapse_timer: CollapseTimer::default(),
             keyboard: false,
             input_utf16: Utf16Input::default(),
             pages: Vec::new(),
@@ -1519,7 +1557,7 @@ pub fn run(open_panel: bool) -> Result<()> {
         }
         SetTimer(hwnd, TIMER_TICK, 1000, None);
         if open_panel {
-            SetTimer(hwnd, TIMER_COLLAPSE, COLLAPSE_OPEN_MS, None);
+            with_app(|app| app.arm_collapse(COLLAPSE_OPEN_MS));
         }
         // Development aid: `NOTCHLITE_TEST_PEEK=1` shows a sample peek at startup.
         if std::env::var_os("NOTCHLITE_TEST_PEEK").is_some() {
@@ -1550,7 +1588,33 @@ pub fn run(open_panel: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::Utf16Input;
+    use super::{CollapseEvent, CollapseTimer, Utf16Input};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn queued_collapse_event_cannot_cut_short_a_new_open_or_keyboard_grace() {
+        let start = Instant::now();
+        let mut timer = CollapseTimer::default();
+        timer.arm(start, 250);
+        timer.arm(start + Duration::from_millis(240), 3_000);
+        assert_eq!(timer.fired(start + Duration::from_millis(250)), CollapseEvent::Wait(2_990));
+        timer.arm(start + Duration::from_millis(3_200), 5_000);
+        assert_eq!(timer.fired(start + Duration::from_millis(3_240)), CollapseEvent::Wait(4_960));
+        assert_eq!(timer.fired(start + Duration::from_millis(8_200)), CollapseEvent::Due);
+        assert_eq!(timer.fired(start + Duration::from_millis(8_201)), CollapseEvent::Inactive);
+    }
+
+    #[test]
+    fn canceled_collapse_ignores_queued_events_and_submillisecond_wait_never_fires_early() {
+        let start = Instant::now();
+        let mut timer = CollapseTimer::default();
+        timer.arm(start, 250);
+        timer.cancel();
+        assert_eq!(timer.fired(start + Duration::from_secs(1)), CollapseEvent::Inactive);
+        timer.arm(start + Duration::from_secs(1), 250);
+        assert_eq!(timer.fired(start + Duration::from_micros(1_249_999)), CollapseEvent::Wait(1));
+        assert_eq!(timer.fired(start + Duration::from_millis(1_250)), CollapseEvent::Due);
+    }
 
     #[test]
     fn wm_char_decodes_bmp_and_supplementary_text() {

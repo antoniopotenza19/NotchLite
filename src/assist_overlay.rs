@@ -9,7 +9,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT};
+use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_GETSEL, EM_SETSEL, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT, VK_CAPITAL};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -453,20 +453,55 @@ fn bounded_call(mut view: CallView) -> CallView {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind { Dashboard, Call }
 enum Content { Dashboard(DashboardView), Call(CallView) }
+#[derive(Clone)]
+struct CallGesture {
+    rect: ScreenRect, work: ScreenRect, device: String, preferred: SizeDip,
+    position: Option<PositionDip>, changed: bool, position_changed: bool,
+    dashboard: Option<(HWND,ScreenRect)>,
+}
+impl CallGesture {
+    fn dashboard_to_restore(&self,current:Option<HWND>)->Option<(HWND,ScreenRect)> {
+        self.dashboard.filter(|(peer,_)|Some(*peer)==current)
+    }
+}
 struct CallResizeState {
     preferred: Cell<SizeDip>, work: Cell<ScreenRect>, dashboard: Cell<HWND>,
     sizing: Cell<bool>, changed: Cell<bool>, save_failed: Cell<bool>,
     position: RefCell<Option<PositionDip>>, device: RefCell<String>, moving:Cell<bool>,
-    position_changed:Cell<bool>, position_failed:Cell<bool>, gesture_start:Cell<Option<ScreenRect>>,
+    position_changed:Cell<bool>, position_failed:Cell<bool>,
     monitors:RefCell<Vec<Monitor>>, anchor:RefCell<Option<Monitor>>, placing:Cell<bool>,
-    gesture_position:RefCell<Option<PositionDip>>,
+    gesture:RefCell<Option<CallGesture>>,
 }
 impl CallResizeState {
     fn new(preferred: SizeDip, work: ScreenRect) -> Self {
         Self { preferred: Cell::new(preferred), work: Cell::new(work), dashboard: Cell::new(HWND::default()),
             sizing: Cell::new(false), changed: Cell::new(false), save_failed: Cell::new(false),
-            position:RefCell::new(None),device:RefCell::new(String::new()),moving:Cell::new(false),position_changed:Cell::new(false),position_failed:Cell::new(false),gesture_start:Cell::new(None),
-            monitors:RefCell::new(Vec::new()),anchor:RefCell::new(None),placing:Cell::new(false),gesture_position:RefCell::new(None) }
+            position:RefCell::new(None),device:RefCell::new(String::new()),moving:Cell::new(false),position_changed:Cell::new(false),position_failed:Cell::new(false),
+            monitors:RefCell::new(Vec::new()),anchor:RefCell::new(None),placing:Cell::new(false),gesture:RefCell::new(None) }
+    }
+    fn snapshot(&self, rect:ScreenRect,dashboard:Option<(HWND,ScreenRect)>)->CallGesture {
+        CallGesture { rect,work:self.work.get(),device:self.device.borrow().clone(),preferred:self.preferred.get(),
+            position:self.position.borrow().clone(),changed:self.changed.get(),position_changed:self.position_changed.get(),dashboard }
+    }
+    fn restore(&self,gesture:&CallGesture) {
+        self.work.set(gesture.work);self.device.replace(gesture.device.clone());self.preferred.set(gesture.preferred);
+        self.position.replace(gesture.position.clone());self.changed.set(gesture.changed);self.position_changed.set(gesture.position_changed);
+    }
+    fn begin_gesture(&self,rect:ScreenRect,dashboard:Option<(HWND,ScreenRect)>) {
+        self.gesture.replace(Some(self.snapshot(rect,dashboard)));self.sizing.set(true);self.moving.set(false);
+    }
+    fn take_gesture(&self)->Option<CallGesture> {
+        let active=self.sizing.replace(false);self.moving.set(false);
+        let gesture=self.gesture.borrow_mut().take();if active {gesture}else{None}
+    }
+    fn cancel_gesture(&self) {
+        if let Some(gesture)=self.take_gesture(){self.restore(&gesture);}
+    }
+    fn restore_if_unchanged(&self,gesture:&CallGesture,actual:ScreenRect)->bool {
+        if actual!=gesture.rect{return false;}
+        // Native Escape restores the physical rectangle. Preserve the desired
+        // logical size too: the initial rectangle may already be monitor-fitted.
+        self.restore(gesture);true
     }
     fn manual(&self)->bool {self.position.borrow().as_ref().is_some_and(|position|position.device==*self.device.borrow())}
     fn place(&self,rect:ScreenRect,dpi:u32)->ScreenRect {
@@ -855,6 +890,15 @@ fn resize_call(hwnd: HWND, state: &WindowState, requested: SizeDip, drag: Option
     Ok(())
 }
 
+unsafe fn restore_gesture_dashboard(size:&CallResizeState,gesture:&CallGesture)->Result<()> {
+    // The peer may have closed during the native loop. Its handle is only used
+    // after the existing registry/PID/kind guard confirms the same current peer.
+    if let Some((peer,rect))=gesture.dashboard_to_restore(size.dashboard_window()) {
+        SetWindowPos(peer,None,rect.left,rect.top,rect.width(),rect.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;
+    }
+    Ok(())
+}
+
 fn combo_items(hwnd: HWND, values: impl IntoIterator<Item = String>, selected: Option<usize>) {
     unsafe {
         SendMessageW(hwnd, CB_RESETCONTENT, WPARAM(0), LPARAM(0));
@@ -864,13 +908,28 @@ fn combo_items(hwnd: HWND, values: impl IntoIterator<Item = String>, selected: O
 }
 
 fn readonly_text(hwnd: HWND, value: &str, follow_tail: bool) {
-    let previous = unsafe { SendMessageW(hwnd, EM_GETFIRSTVISIBLELINE, WPARAM(0), LPARAM(0)).0 };
+    if hwnd.is_invalid() { return; }
+    let previous = unsafe { SendMessageW(hwnd, EM_GETFIRSTVISIBLELINE, WPARAM(0), LPARAM(0)).0.max(0) };
+    let (mut start, mut end) = (0u32, 0u32);
+    unsafe { SendMessageW(hwnd, EM_GETSEL, WPARAM((&mut start as *mut u32) as usize), LPARAM((&mut end as *mut u32) as isize)); }
+    let selected = start != end;
+    let next = crate::assist_text::payload(value);
+    // Read old text only for a selection. Call views fit <=131072 EDIT units;
+    // a larger composed dashboard detail exceeds this cap and clears its
+    // selection safely instead of allocating more history.
+    let restore_selection = selected && text(hwnd, 131_072).is_some_and(|old| {
+        crate::assist_text::retains_selection(&old.encode_utf16().collect::<Vec<_>>(), &next[..next.len()-1], start, end)
+    });
     let mut scroll = SCROLLINFO { cbSize: std::mem::size_of::<SCROLLINFO>() as u32, fMask: SIF_RANGE | SIF_PAGE | SIF_POS, ..Default::default() };
-    let follow_end = follow_tail && unsafe { GetScrollInfo(hwnd, SB_VERT, &mut scroll) }.is_ok()
+    let follow_end = follow_tail && !selected && unsafe { GetScrollInfo(hwnd, SB_VERT, &mut scroll) }.is_ok()
         && assist_layout::scroll_is_at_end(scroll.nMin, scroll.nMax, scroll.nPage, scroll.nPos);
-    set_text(hwnd, value);
+    if unsafe { SetWindowTextW(hwnd, PCWSTR(next.as_ptr())) }.is_err() { return; }
+    if restore_selection { unsafe { SendMessageW(hwnd, EM_SETSEL, WPARAM(start as usize), LPARAM(end as isize)); } }
     if follow_end { unsafe { SendMessageW(hwnd, WM_VSCROLL, WPARAM(SB_BOTTOM.0 as usize), LPARAM(0)); } }
-    else if previous > 0 { unsafe { SendMessageW(hwnd, EM_LINESCROLL, WPARAM(0), LPARAM(previous)); } }
+    else {
+        let current = unsafe { SendMessageW(hwnd, EM_GETFIRSTVISIBLELINE, WPARAM(0), LPARAM(0)).0.max(0) };
+        if current != previous { unsafe { SendMessageW(hwnd, EM_LINESCROLL, WPARAM(0), LPARAM(previous - current)); } }
+    }
 }
 
 fn apply_dashboard(hwnd: HWND, state: &WindowState, view: &DashboardView) {
@@ -932,6 +991,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     if state.initialized.get() && previous == *view { sync_review_hotkey(hwnd,state,view); return; }
     let was_controls=state.call_controls.get();
     state.call_controls.set(call_controls_after_update(was_controls,previous.listening,view.listening));
+    let layout_changed = !state.initialized.get() || was_controls != state.call_controls.get();
     state.updating.set(true);
     set_text(state.control(CALL_STATUS), &format!("{} · {}", if view.listening { "ASCOLTO" } else { "Ascolto spento" }, view.status));
     set_text(state.control(CALL_SCOPE), &view.scope);
@@ -964,7 +1024,9 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     state.content.replace(Content::Call(view.clone()));
     state.initialized.set(true);
     sync_review_hotkey(hwnd,state,view);
-    layout_controls(hwnd, state);
+    // Text/counter snapshots do not change geometry. Size/DPI callbacks and the
+    // controls/reader transition already own native child placement.
+    if layout_changed { layout_controls(hwnd, state); }
     state.updating.set(false);
     if was_controls && !state.call_controls.get() && unsafe{GetForegroundWindow()}==hwnd {unsafe{let _=SetFocus(state.control(STOP));}}
     unsafe { let _ = InvalidateRect(hwnd, None, false); }
@@ -1233,6 +1295,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
     let Some(state) = pointer.as_ref() else { return DefWindowProcW(hwnd, message, wparam, lparam) };
     match message {
         WM_NCDESTROY => {
+            if let Some(size)=&state.resize {size.cancel_gesture();}
             state.destroyed.set(true);
             reset_review_hotkey(hwnd,state);
             crate::window_policy::unregister(hwnd);
@@ -1303,8 +1366,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         }
         WM_ENTERSIZEMOVE if state.kind == Kind::Call => {
             if let Some(size)=&state.resize{
-                size.sizing.set(true);size.moving.set(false);size.gesture_position.replace(size.position.borrow().clone());let mut rect=RECT::default();
-                size.gesture_start.set(GetWindowRect(hwnd,&mut rect).ok().map(|_|ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom}));
+                let mut rect=RECT::default();
+                let peer=size.dashboard_window().map(|peer|{
+                    let mut bounds=RECT::default();GetWindowRect(peer,&mut bounds)
+                        .map(|_|(peer,ScreenRect{left:bounds.left,top:bounds.top,right:bounds.right,bottom:bounds.bottom}))
+                }).transpose();
+                if GetWindowRect(hwnd,&mut rect).is_ok()&&peer.is_ok(){
+                    size.begin_gesture(ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom},peer.unwrap());
+                }else{
+                    size.cancel_gesture();reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
+                }
             }return LRESULT(0);
         }
         WM_MOVING if state.kind==Kind::Call=>{
@@ -1367,30 +1438,45 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         }
         WM_EXITSIZEMOVE if state.kind == Kind::Call => {
             if let Some(size) = &state.resize {
-                size.sizing.set(false);
+                let moving=size.moving.get();
+                // A topology/resource transition may already have revoked this
+                // gesture. Its later exit must not restore an obsolete monitor.
+                let Some(start)=size.take_gesture() else{return LRESULT(0);};
                 let mut actual = RECT::default();
                 if GetWindowRect(hwnd, &mut actual).is_ok() {
                     let final_rect=ScreenRect{left:actual.left,top:actual.top,right:actual.right,bottom:actual.bottom};
-                    let start=size.gesture_start.take();
-                    let moved=size.moving.replace(false)&&start.is_some_and(|start|start.left!=actual.left||start.top!=actual.top);
+                    if size.restore_if_unchanged(&start,final_rect){
+                        size.placing.set(true);
+                        if restore_gesture_dashboard(size,&start).is_err(){
+                            reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
+                        }
+                        size.placing.set(false);resize_label(state);return LRESULT(0);
+                    }
+                    let moved=moving&&(start.rect.left!=actual.left||start.rect.top!=actual.top);
                     if let Some(monitor)=call_panel_position::monitor_for_rect(&size.monitors.borrow(),final_rect).cloned() {
                         size.work.set(monitor.work);*size.device.borrow_mut()=monitor.device;
                     }
                     if moved {size.remember(final_rect,state.dpi.get());}
                     let requested=if moved {Some(size.preferred.get())} else {SizeDip::from_pixels(actual.right.saturating_sub(actual.left),actual.bottom.saturating_sub(actual.top),state.dpi.get())};
-                    if let Some(requested)=requested {
-                        size.placing.set(true);
-                        let result=resize_call(hwnd,state,requested,None);
-                        if result.is_ok() {size.persist(hwnd);} else if let Some(start)=start {
-                            // A destination too small at its actual DPI cannot
-                            // leave a clipped, unreachable or newly saved panel.
-                            size.position.replace(size.gesture_position.borrow().clone());
-                            if let Some(monitor)=call_panel_position::monitor_for_rect(&size.monitors.borrow(),start).cloned(){size.work.set(monitor.work);size.device.replace(monitor.device);}
-                            let _=SetWindowPos(hwnd,None,start.left,start.top,start.width(),start.height(),SWP_NOZORDER|SWP_NOACTIVATE);
-                            state.queue.push(OverlayAction::CallToolNotice("Il pannello non entra in questo monitor. Prova a ridurlo prima di spostarlo.".into()));
+                    size.placing.set(true);
+                    let result=requested.ok_or_else(||Error::new(E_FAIL,"Invalid call panel dimensions"))
+                        .and_then(|requested|resize_call(hwnd,state,requested,None));
+                    if result.is_ok() {size.persist(hwnd);} else {
+                        // Roll back the complete gesture, including a desired
+                        // size that was larger than its original physical fit.
+                        size.restore(&start);
+                        let rect=start.rect;
+                        let peer_result=restore_gesture_dashboard(size,&start);
+                        let call_result=SetWindowPos(hwnd,None,rect.left,rect.top,rect.width(),rect.height(),SWP_NOZORDER|SWP_NOACTIVATE);
+                        if peer_result.is_err()||call_result.is_err(){
+                            reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
                         }
-                        size.placing.set(false);
+                        state.queue.push(OverlayAction::CallToolNotice("Il pannello non entra in questo monitor. Prova a ridurlo prima di spostarlo.".into()));
                     }
+                    size.placing.set(false);
+                }else{
+                    size.restore(&start);let _=restore_gesture_dashboard(size,&start);
+                    reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
                 }
                 resize_label(state);
             }
@@ -1425,13 +1511,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             }
             // Resource failure is handled by the same fail-closed transition as
             // an actual topology change, never by leaving stale DPI resources.
-            if let Some(size)=&state.resize {size.sizing.set(false);size.moving.set(false);}
+            if let Some(size)=&state.resize {size.cancel_gesture();}
             reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => {
             reset_review_hotkey(hwnd,state);
             if message==WM_SETTINGCHANGE && state.kind==Kind::Call {let _=update_resources(hwnd,state,state.dpi.get());}
-            if let Some(size) = &state.resize { size.sizing.set(false); }
+            if let Some(size) = &state.resize { size.cancel_gesture(); }
             let _ = ShowWindow(hwnd, SW_HIDE);
             mark_topology_dirty(&state.queue); return LRESULT(0);
         }
@@ -1523,6 +1609,65 @@ mod tests {
         // The already selected primary keeps its DIP offset after a DPI change.
         let resized=ScreenRect{left:0,top:0,right:525,bottom:600};
         assert_eq!(size.place(resized,120),ScreenRect{left:250,top:325,right:775,bottom:925});
+    }
+    #[test]
+    fn canceled_native_gesture_preserves_unfitted_preference_and_pending_saves() {
+        let work=ScreenRect{left:0,top:0,right:1920,bottom:800};
+        let original=assist_layout::overlay_rects_sized(work,96,false,true,SizeDip::EXPANDED).unwrap().call.unwrap();
+        assert_eq!(original.height(),768);
+        for pending in [false,true] {
+            let size=CallResizeState::new(SizeDip::EXPANDED,work);
+            size.device.replace("PRIMARY".into());size.remember(original,96);
+            let position=size.position.borrow().clone();
+            size.changed.set(pending);size.position_changed.set(pending);
+            size.save_failed.set(true);size.position_failed.set(true);
+            size.begin_gesture(original,None);
+            // WM_SIZING and an intermediate move update transient state.
+            size.preferred.set(SizeDip::COMPACT);size.changed.set(true);
+            size.work.set(ScreenRect{left:2000,top:0,right:3920,bottom:1080});
+            size.position.replace(Some(PositionDip{device:"SECONDARY".into(),x:20,y:40}));
+            size.device.replace("SECONDARY".into());size.position_changed.set(true);size.moving.set(true);
+            let start=size.take_gesture().unwrap();
+            assert!(size.restore_if_unchanged(&start,original));
+            assert_eq!(size.preferred.get(),SizeDip::EXPANDED,"Escape must not save the clipped768DIP as the desired900DIP");
+            assert_eq!(*size.position.borrow(),position);
+            assert_eq!(*size.device.borrow(),"PRIMARY");assert_eq!(size.work.get(),work);
+            assert_eq!(size.changed.get(),pending);assert_eq!(size.position_changed.get(),pending);
+            assert!(size.save_failed.get()&&size.position_failed.get());
+            assert!(!size.sizing.get()&&!size.moving.get());
+        }
+    }
+    #[test]
+    fn revoked_gesture_cannot_commit_a_late_exit_or_restore_an_old_monitor() {
+        let work=ScreenRect{left:-1920,top:0,right:0,bottom:1080};
+        let original=ScreenRect{left:-1000,top:100,right:-360,bottom:1000};
+        let size=CallResizeState::new(SizeDip::EXPANDED,work);size.device.replace("SECONDARY".into());
+        size.begin_gesture(original,None);size.device.replace("PRIMARY".into());size.preferred.set(SizeDip::COMPACT);
+        size.cancel_gesture();
+        assert_eq!(*size.device.borrow(),"SECONDARY");assert_eq!(size.preferred.get(),SizeDip::EXPANDED);
+        // A genuine topology refresh may now choose fresh bounds. A delayed
+        // WM_EXITSIZEMOVE must not reapply the cancelled snapshot afterwards.
+        size.device.replace("FRESH".into());
+        assert!(size.take_gesture().is_none());assert_eq!(*size.device.borrow(),"FRESH");
+        size.begin_gesture(original,None);let start=size.take_gesture().unwrap();
+        let moved=ScreenRect{left:original.left+20,right:original.right+20,..original};
+        assert!(!size.restore_if_unchanged(&start,moved),"A completed move still follows ordinary layout and persistence");
+    }
+    #[test]
+    fn canceled_anchored_resize_restores_original_owned_dashboard_bounds() {
+        let work=ScreenRect{left:0,top:0,right:1200,bottom:1000};
+        let original=assist_layout::overlay_rects_sized(work,96,true,true,SizeDip::COMPACT).unwrap();
+        let enlarged=assist_layout::overlay_rects_sized(work,96,true,true,SizeDip{width:800,height:720}).unwrap();
+        let dashboard=original.dashboard.unwrap();
+        assert_eq!(dashboard.width(),480);assert_eq!(enlarged.dashboard.unwrap().width(),352);
+        let peer=HWND(0x1234usize as *mut core::ffi::c_void);
+        let size=CallResizeState::new(SizeDip::COMPACT,work);
+        size.begin_gesture(original.call.unwrap(),Some((peer,dashboard)));
+        let start=size.take_gesture().unwrap();
+        assert!(size.restore_if_unchanged(&start,original.call.unwrap()));
+        assert_eq!(start.dashboard_to_restore(Some(peer)),Some((peer,dashboard)),"Native rollback must restore480px, not retain the transient352px");
+        assert!(start.dashboard_to_restore(None).is_none(),"Do not restore a closed peer");
+        assert!(start.dashboard_to_restore(Some(HWND(0x5678usize as *mut core::ffi::c_void))).is_none(),"Do not apply another window's saved bounds");
     }
     #[test]
     fn explicit_monitor_selection_recovers_missing_position_but_refresh_does_not() {
