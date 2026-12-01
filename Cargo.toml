@@ -1,7 +1,7 @@
 # Modified for NotchLite: package identity and license metadata.
 [package]
 name = "notchlite"
-version = "0.1.24"
+version = "0.1.25"
 edition = "2021"
 license = "Apache-2.0"
 description = "A native Windows notch, derived from Ada, with an opt-in feature profile"
@@ -68,6 +68,7 @@ features = [
     "Win32_System_WinRT",
     "Win32_UI_HiDpi",
     "Win32_UI_Controls",
+    "Win32_UI_Controls_RichEdit",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

@@ -2,7 +2,7 @@
 param(
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
     [Parameter(Mandatory=$true)][string]$EvidenceDirectory,
-    [ValidateSet('test','release','all')][string]$Checks = 'all',
+    [ValidateSet('test','debug','release','all')][string]$Checks = 'all',
     [string]$RustToolchainRoot,
     [string]$NativeToolsRoot,
     [string]$CargoCache,
@@ -22,6 +22,10 @@ $oldLocation=Get-Location
 function Read-Inputs {
     $result=[ordered]@{}
     $files=@(Get-ChildItem -LiteralPath (Join-Path $repo 'src') -Filter '*.rs' -File -Recurse)+@((Get-Item -LiteralPath (Join-Path $repo 'Cargo.toml')),(Get-Item -LiteralPath (Join-Path $repo 'Cargo.lock')))
+    # These are embedded by include_bytes!/include_str!, so they are build inputs too.
+    foreach($embedded in @('assets/icon/ada_16.png','assets/icon/ada_32.png','assets/waving_hand_96.png','docs/design/call-capsule23/tokens.json')){
+        $files+=Get-Item -LiteralPath (Join-Path $repo $embedded)
+    }
     foreach($file in $files | Sort-Object FullName){
         $relative=[IO.Path]::GetRelativePath($repo,$file.FullName).Replace('\','/')
         $result[$relative]=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -55,15 +59,19 @@ try {
         & $cargo test --locked --offline 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'unit-tests.log')
         if($LASTEXITCODE -ne 0){throw 'Unit tests failed'}
     }
+    if($Checks -eq 'debug'){
+        & $cargo build --locked --offline 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'debug-build.log')
+        if($LASTEXITCODE -ne 0){throw 'Debug build failed'}
+    }
     if($Checks -in @('release','all')){
         & $cargo build --release --locked --offline 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'release-build.log')
         if($LASTEXITCODE -ne 0){throw 'Release build failed'}
     }
     $after=Read-Inputs
     if(($after | ConvertTo-Json -Depth 5 -Compress) -ne $snapshot){throw 'Build inputs changed during validation; rerun after freeze'}
-    $binary=Join-Path $env:CARGO_TARGET_DIR 'release\notchlite.exe'
+    $binary=Join-Path $env:CARGO_TARGET_DIR $(if($Checks -eq 'debug'){'debug\notchlite.exe'}else{'release\notchlite.exe'})
     $report=[ordered]@{checks=$Checks;inputs=$after;audioCapture=$false;desktopAutomation=$false;normalAppStarted=$false}
-    if($Checks -in @('release','all')){
+    if($Checks -in @('debug','release','all')){
         $report['binary']=[ordered]@{sha256=(Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $binary).Length}
     }
     $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'VALIDATION.json')

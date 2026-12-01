@@ -1,0 +1,28 @@
+{
+  "kind": "Real native memory renders with synthetic public text, not desktop screenshots",
+  "approvedConceptSha256": "8e7268b25453c3733e182295eb140733cc85646ef305b3e908170a7edc2ebe1b",
+  "images": [
+    {
+      "file": "reference-native.png",
+      "sha256": "5a53d748630fa384ca0a4f24b10135e66792dfb6d96b2eb581fd30931f55f764",
+      "sourceBmpSha256": "226be71d346b6520095368cfe38e2f1f20d8376bd9369ed6739ce2dfbe99f21c",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "controls-native.png",
+      "sha256": "3eb85c2cc4c7c312d33a383c2b1978db340ac2794ac60a3880a9b06e2d433d07",
+      "sourceBmpSha256": "b0e82ecb45ebff3fbaa873c196b264381f1b7db519f95d781e5660f791863820",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "details-native.png",
+      "sha256": "89af710f049d3a900c7a91da8138a09e7de7759bf18238243d94d963f9136a52",
+      "sourceBmpSha256": "86fc14385ba38913f6aeb600c6ad80b953845e852991546813cd36ccc4509705",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    }
+  ],
+  "dwmShadowInvented": false
+}

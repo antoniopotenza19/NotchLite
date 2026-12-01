@@ -484,7 +484,9 @@ impl Assistant {
             can_listen: self.monitor.is_some() && capture.is_none() && self.call_session.is_none(),
             listening: capture.is_some(), language: self.call_language, candidate_key: candidate.map(|c| c.key), ..Default::default() };
         view.status = if suggested.is_some() { "Possibile chiamata · apri Controlli per avviare" } else { "In attesa · apri Controlli per avviare" }.into();
-        view.scope = candidate.map(|c| if c.output.is_some(){"Audio di tutte le app su questa uscita. Microfono escluso.".into()}else if let Some((pid,_))=c.teams_root {format!("{} · Teams e processi figli dal PID {}. Può includere altri contenuti riprodotti dai figli. Microfono escluso.",c.label,pid)}else{format!("{} (PID {}) · audio del processo e figli. Microfono escluso.", c.label, c.pid)})
+        // Exact identity stays in the source selector. Keep the scope warning
+        // short enough to read before consent in the compact setup surface.
+        view.scope = candidate.map(|c| if c.output.is_some(){"Microfono escluso. Audio di tutte le app su questa uscita.".into()}else{"Microfono escluso. Processo e figli: può includere altri contenuti riprodotti dai figli.".into()})
             .unwrap_or_else(|| "Nessun ascolto: la rilevazione usa soltanto metadati delle sessioni audio.".into());
         if let Some(audio) = &self.audio {
             view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: if c.output.is_some(){c.label.clone()}else{format!("{} · PID {}",c.label,c.teams_root.map_or(c.pid,|root|root.0))} }).collect();
@@ -496,7 +498,7 @@ impl Assistant {
                 crate::call_audio::CapturePhase::Listening => "Trascrizione attiva",
                 crate::call_audio::CapturePhase::Stopping => "Arresto in corso…",
             }.into();
-            view.scope = if capture.output.is_some(){"Audio di tutte le app su questa uscita. Microfono escluso.".into()}else{format!("{} · processo {} e figli; può includere altri contenuti riprodotti dai figli. Microfono escluso.", capture.label,capture.teams_root.map_or(capture.pid,|root|root.0))};
+            view.scope = if capture.output.is_some(){"Microfono escluso. Audio di tutte le app su questa uscita.".into()}else{"Microfono escluso. Processo e figli: può includere altri contenuti riprodotti dai figli.".into()};
             let profile=self.call_session.as_ref().map(|s|s.profile_label()).unwrap_or("Trascrizione locale");
             view.provider = if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
                 self.call_session.as_ref().and_then(|s|s.ai_status())

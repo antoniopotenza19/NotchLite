@@ -3,7 +3,9 @@
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::COLORREF;
 
-pub const BODY_DIP:i32=16;
+// Native text metrics differ from the authored bitmap; this size is calibrated
+// against the reference's actual ink and wrapping, rather than its font number.
+pub const BODY_DIP:i32=17;
 pub const UI_DIP:i32=14;
 pub const TITLE_DIP:i32=14;
 pub const LABEL_DIP:i32=12;
@@ -21,10 +23,13 @@ const fn rgb(value:u32)->COLORREF {
 pub const BODY:COLORREF=rgb(0x14171B);
 pub const SURFACE:COLORREF=rgb(0x20242B);
 pub const TEXT:COLORREF=rgb(0xF0F3F6);
+pub const TRANSCRIPT:COLORREF=rgb(0xD3DAE3);
+pub const DIVIDER:COLORREF=rgb(0x30353D);
+pub const LISTENING:COLORREF=rgb(0xF48B8B);
+pub const OUTER_EDGE:COLORREF=rgb(0x49515B);
 pub const SECONDARY:COLORREF=rgb(0xADB6C1);
 pub const BORDER:COLORREF=rgb(0x3B4654);
 pub const ACCENT:COLORREF=rgb(0xACC6DA);
-pub const FRAME_EDGE:COLORREF=rgb(0x59636F);
 
 #[cfg(test)]
 mod tests {
@@ -43,7 +48,7 @@ mod tests {
     #[test]
     fn reader_and_secondary_text_keep_aa_contrast_on_opaque_surfaces() {
         for surface in [BODY,SURFACE] {
-            for ink in [TEXT,SECONDARY,ACCENT] {
+            for ink in [TEXT,TRANSCRIPT,SECONDARY,ACCENT] {
                 assert!(contrast(ink,surface)>=4.5,"Text must remain readable without a backdrop");
             }
         }
