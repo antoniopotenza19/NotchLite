@@ -28,14 +28,14 @@
     "performance_measured": false,
     "package_integrity_checked": true,
     "measurement_script_smoke_test": "passed on PowerShell process; not an app benchmark",
-    "rust_tests_passed": 237,
+    "rust_tests_passed": 246,
     "visual_interaction_tested": false,
     "visual_test_limitation": "No desktop input, screenshots or native dialogs. New task controls reviewed in source, file fixtures and pure geometry tests; no current normal GUI startup.",
     "performance_report": "docs/PERFORMANCE-0.1.13.md",
     "compiler": "rustc 1.100.0 x86_64-pc-windows-gnu",
     "previous_build_app_run": false,
     "previous_build_performance_measured": false,
-    "review_validation": "docs/loops/float21/VALIDATION.json",
+    "review_validation": "docs/loops/polish22/VALIDATION.json",
     "last_gui_observed_version": "0.1.2",
     "last_performance_measured_version": "0.1.13",
     "historical_performance_report": "docs/PERFORMANCE-0.1.2.md",
@@ -61,9 +61,9 @@
     "active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json",
     "call_resize_implemented": true,
     "call_backend_evidence": "docs/loops/output19/VALIDATION.json",
-    "performance_scope": "No 0.1.20 GUI or resource benchmark; pure geometry tests and memoryDC font metadata only.",
+    "performance_scope": "No 0.1.21 GUI/resource benchmark; timer, gesture rollback and UTF16 selection regressions only.",
     "installed_binary_verified": true,
-    "preview_scope": "Auto-collapsing notch, explicit cross-monitor call panel, shared typography/graphite. Native interactions, rendering and sharing untested.",
+    "preview_scope": "Idle timer deadlines, canceled gesture/peer rollback, selected live text and reduced child placement. Native interactions/rendering/sharing untested.",
     "headless_text_tasks_synthetic_tested": true,
     "headless_text_resource_report": "docs/loops/validation/INTEGRATION.json",
     "historical_ui_performance_scope": "Installed native UI, main notch and 640x900 DIP call panel visible, fresh restart, no transcription started. Listening-off status checked after sample. Excludes Whisper, Codex daemon, other processes and GPU memory.",
@@ -146,8 +146,8 @@
     "tools/set_icon.py"
   ],
   "binary": {
-    "sha256": "0f9d796382357f49a3c6761deaf96dfef2633011f9e460a0a5b885a37c27cd5e",
-    "bytes": 2593792
+    "sha256": "eb088a3252bf479fd746970e0c4b8fa7593cf4b6ec80403a3d1a8373c5c290ff",
+    "bytes": 2597376
   },
   "new_source_files": [
     "src/assist.rs",
@@ -180,14 +180,15 @@
     "src/call_tasks.rs",
     "examples/manual_review_replay.rs",
     "src/assist_style.rs",
-    "src/call_panel_position.rs"
+    "src/call_panel_position.rs",
+    "src/assist_text.rs"
   ],
   "review_methods": [
     "project-local Graphify AST workflow",
     "project-local Ponytail implementation and review guidance with MIT provenance",
     "three-agent review with independent verification"
   ],
-  "version": "0.1.20",
+  "version": "0.1.21",
   "visual_reference": {
     "url": "https://www.instagram.com/p/DgEXHeggzMe/",
     "product": "Noci Share",

@@ -1,4 +1,4 @@
-# Assistente chiamate — preview 0.1.20
+# Assistente chiamate — preview 0.1.21
 
 Abilita **Settings > Call assistant**. Il pannello parte in alto a destra sul
 secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
@@ -130,7 +130,7 @@ del solo Whisper. La RAM della GUI durante una call reale non è misurata.
 
 ## Verifiche
 
-La 0.1.20 ha **237 test locali e build release passati** su sorgenti congelati. Impronte e limiti sono nel [registro float21](loops/float21/STATUS.md). Il controllo GDI su DC in memoria conferma la famiglia richiesta senza creare finestre; non prova la resa visiva. Desktop, trascinamento reale, DPI nativo, tempi della notch, hotkey, condivisione e RAM della nuova UI restano da collaudare. La misura di uscita audio qui sotto resta storica della 0.1.18.
+La 0.1.21 ha **246 test locali e build release passati** su sorgenti congelati. Impronte e limiti sono nel [registro polish22](loops/polish22/STATUS.md). Il controllo GDI storico della 0.1.20 su DC in memoria conferma la famiglia richiesta senza creare finestre; non prova la resa visiva. Desktop, trascinamento reale, DPI nativo, tempi della notch, hotkey, condivisione e RAM della nuova UI restano da collaudare. La misura di uscita audio qui sotto resta storica della 0.1.18.
 
 I test di layout e segmentazione sono distinti dalle prove su file audio e dalla cattura reale. Stato, build e misure effettive della preview **0.1.18** sono in [output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato 226 test locali e build GNU su sorgenti fermi, più la lettura di sette uscite e una sessione nativa senza cattura.
 
@@ -164,3 +164,7 @@ Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/e
 Nella 0.1.13 il pannello parte in Lettura. Controlli contiene sorgente, contesto, profilo e contatori audio/ASR. La cattura confermata riporta alla lettura; Stop resta visibile. Avvisi distinguono nessun pacchetto, silenzio, input sotto soglia e motore in elaborazione. Gli errori di avvio monitor sono visibili anche con dashboard spenta. [Teams e diagnosi](TEAMS-DIAGNOSTICS.md). Il problema della call segnalata non è stato riprodotto.
 
 Nella 0.1.14 **Riepilogo** è un'azione esplicita dopo Stop sul testo conservato; **Traduci IT/EN** usa l'ultima frase completata. Contesto da TXT/Markdown locale UTF-8, anteprima e salvataggio testo sono manuali. La richiesta testuale ha Stop e un limite di durata, senza accendere l'indicatore di ascolto. I lavori lunghi possono usare più campioni testuali e quota. [Funzioni e confini](loops/features/README.md), [prove e stato dei loop](loops/STATUS.md). Il campo diagnostico in Controlli è scorrevole, anche da tastiera. La resa grafica dei nuovi controlli non è stata osservata sul desktop.
+
+## Lettura continua — 0.1.21
+
+La selezione per copiare trascrizione/risposta viene conservata all’arrivo di nuove parole quando il prefisso del testo resta uguale. La selezione sospende il segui-coda; testo sostituito o tagliato dalla cronologia limitata può cancellarla. I soli aggiornamenti testuali non rifanno il layout di tutti i controlli. **Esc** nel gesto nativo ripristina anche dimensione desiderata e dashboard. [Evidenza e limiti delle interazioni](loops/polish22/STATUS.md).

@@ -30,3 +30,5 @@ automatico sostituisce la tua scelta. Ricaricare le impostazioni o cambiare
 realmente la configurazione degli schermi interrompe l’ascolto; per riprenderlo
 serve una nuova conferma. Le impostazioni tray e
 cattura sono descritte in [SCREEN-PRIVACY.md](SCREEN-PRIVACY.md).
+
+La 0.1.21 conserva uno snapshot del gesto: **Esc** ripristina dimensioni desiderate e rettangolo della dashboard collegata, oltre alla posizione call. Una revoca di topologia elimina lo snapshot: un evento tardivo di fine gesto non riapplica la disposizione precedente. Eventi/DPI nativi restano da collaudare: [registro corrente](loops/polish22/STATUS.md).

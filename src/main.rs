@@ -5,6 +5,7 @@ mod anim;
 mod assist;
 mod assist_glass;
 mod assist_style;
+mod assist_text;
 mod assist_layout;
 mod assist_metrics;
 mod assist_overlay;
