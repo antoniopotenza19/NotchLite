@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.20:** la notch torna compatta quando esce il mouse e si espande al passaggio o al clic; editor e trascinamento restano protetti. Il pannello call si trascina dal titolo anche fra primo e secondo monitor, ricordando la scelta. Caratteri e colori Graphite condivisi, titolo più discreto, corpo16DIP. **237 test e release passati**; movimento, tempi Windows e resa visiva restano da verificare senza usare il desktop. [Uso e aspetto](docs/APPEARANCE.md), [verifiche](docs/loops/float21/STATUS.md).
+
 NotchLite è una versione derivata di [Ada Notch](https://github.com/Yemresalcan/ada-notch), con un profilo essenziale e correzioni di affidabilità e validazione. Gran parte del codice resta quello originale: non è una riscrittura integrale. Nome e identità grafica sono provvisori.
 
 Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prendendo le funzioni pubblicamente descritte da NotchPixel come riferimento. [Build portatili](https://github.com/antoniopotenza19/NotchLite/actions) oppure leggi [le istruzioni](docs/TRY-IT.md).

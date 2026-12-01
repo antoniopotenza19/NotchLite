@@ -1,0 +1,82 @@
+{
+  "windowsCreated": false,
+  "memoryDCOnly": true,
+  "visualRenderingTested": false,
+  "directWriteRasterizationCompared": false,
+  "fontCreationAndSelectionOnly": true,
+  "method": "ctypes GDI CreateFontW/GetTextFaceW with current assist_style roles and ClearType quality; owned handles restored/deleted",
+  "roles": [
+    {
+      "role": "body",
+      "dpi": 96,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "ui",
+      "dpi": 96,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "title",
+      "dpi": 96,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "label",
+      "dpi": 96,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "body",
+      "dpi": 144,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "ui",
+      "dpi": 144,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "title",
+      "dpi": 144,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "label",
+      "dpi": 144,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "body",
+      "dpi": 192,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "ui",
+      "dpi": 192,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "title",
+      "dpi": 192,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    },
+    {
+      "role": "label",
+      "dpi": 192,
+      "selected": "Segoe UI Variable Text",
+      "requestedFamilySelected": true
+    }
+  ]
+}

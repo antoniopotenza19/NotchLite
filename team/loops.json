@@ -152,5 +152,20 @@
     "windowsCreated": false,
     "screenSharingTested": false,
     "installedBinaryUpdated": true
+  },
+  "cycle21": {
+    "branch": "agent/cross-monitor-panel",
+    "base": "agent/graphite-floating-panel",
+    "record": "docs/loops/float21/STATUS.md",
+    "roles": [
+      "main-notch collapse",
+      "call-panel monitors and DPI",
+      "coordinator typography/integration",
+      "independent static review"
+    ],
+    "desktopUsed": false,
+    "nativeInteractionTested": false,
+    "screenSharingTested": false,
+    "installedBinaryUpdated": true
   }
 }
