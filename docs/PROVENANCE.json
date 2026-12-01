@@ -28,14 +28,14 @@
     "performance_measured": false,
     "package_integrity_checked": true,
     "measurement_script_smoke_test": "passed on PowerShell process; not an app benchmark",
-    "rust_tests_passed": 246,
+    "rust_tests_passed": 256,
     "visual_interaction_tested": false,
     "visual_test_limitation": "No desktop input, screenshots or native dialogs. New task controls reviewed in source, file fixtures and pure geometry tests; no current normal GUI startup.",
     "performance_report": "docs/PERFORMANCE-0.1.13.md",
     "compiler": "rustc 1.100.0 x86_64-pc-windows-gnu",
     "previous_build_app_run": false,
     "previous_build_performance_measured": false,
-    "review_validation": "docs/loops/polish22/VALIDATION.json",
+    "review_validation": "docs/loops/capsule23/VALIDATION.json",
     "last_gui_observed_version": "0.1.2",
     "last_performance_measured_version": "0.1.13",
     "historical_performance_report": "docs/PERFORMANCE-0.1.2.md",
@@ -61,9 +61,9 @@
     "active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json",
     "call_resize_implemented": true,
     "call_backend_evidence": "docs/loops/output19/VALIDATION.json",
-    "performance_scope": "No 0.1.21 GUI/resource benchmark; timer, gesture rollback and UTF16 selection regressions only.",
+    "performance_scope": "No 0.1.24 GUI/RAM/CPU benchmark. Numericrenderoutput probes and onepublicquietASRfixture only.",
     "installed_binary_verified": true,
-    "preview_scope": "Idle timer deadlines, canceled gesture/peer rollback, selected live text and reduced child placement. Native interactions/rendering/sharing untested.",
+    "preview_scope": "Approved560x360nativecallcapsule, onlymanualAIreply/Stop, scheduling/bufferfix and boundedquietPCM normalization. Nativevisual/sharing/realcallASRunverified.",
     "headless_text_tasks_synthetic_tested": true,
     "headless_text_resource_report": "docs/loops/validation/INTEGRATION.json",
     "historical_ui_performance_scope": "Installed native UI, main notch and 640x900 DIP call panel visible, fresh restart, no transcription started. Listening-off status checked after sample. Excludes Whisper, Codex daemon, other processes and GPU memory.",
@@ -146,8 +146,8 @@
     "tools/set_icon.py"
   ],
   "binary": {
-    "sha256": "eb088a3252bf479fd746970e0c4b8fa7593cf4b6ec80403a3d1a8373c5c290ff",
-    "bytes": 2597376
+    "sha256": "82aa237bd96fe383ebd1c656003374da376311c1ebb2e1506d7ece959ea7f96a",
+    "bytes": 2599936
   },
   "new_source_files": [
     "src/assist.rs",
@@ -188,7 +188,7 @@
     "project-local Ponytail implementation and review guidance with MIT provenance",
     "three-agent review with independent verification"
   ],
-  "version": "0.1.21",
+  "version": "0.1.24",
   "visual_reference": {
     "url": "https://www.instagram.com/p/DgEXHeggzMe/",
     "product": "Noci Share",

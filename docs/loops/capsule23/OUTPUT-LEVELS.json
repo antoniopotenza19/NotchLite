@@ -1,0 +1,102 @@
+{
+  "tests": [
+    {
+      "version": "0.1.21",
+      "sameExplicitEndpoint": "Realtek speakers",
+      "diagnostic": {
+        "aboveDigitalSilence": false,
+        "aiInvoked": false,
+        "audioCapture": true,
+        "audioSaved": false,
+        "completed": false,
+        "elapsedMillis": 5079,
+        "error": "Audio discontinuity: capture stopped; confirm again to resume",
+        "guiOpened": false,
+        "listeningObserved": true,
+        "microphoneOpened": false,
+        "packets": 0,
+        "peakPcm": 0,
+        "requestedSeconds": 12,
+        "samples": 0,
+        "silentPackets": 0,
+        "transcriptionInvoked": false
+      }
+    },
+    {
+      "version": "0.1.22",
+      "sameExplicitEndpoint": "Realtek speakers",
+      "diagnostic": {
+        "aboveDigitalSilence": false,
+        "aiInvoked": false,
+        "audioCapture": true,
+        "audioSaved": false,
+        "completed": true,
+        "elapsedMillis": 12020,
+        "error": null,
+        "guiOpened": false,
+        "listeningObserved": true,
+        "microphoneOpened": false,
+        "packets": 1199,
+        "peakPcm": 1,
+        "requestedSeconds": 12,
+        "samples": 191809,
+        "silentPackets": 0,
+        "transcriptionInvoked": false
+      }
+    },
+    {
+      "version": "0.1.23",
+      "sameExplicitEndpoint": "Realtek speakers",
+      "diagnostic": {
+        "aboveDigitalSilence": false,
+        "aiInvoked": false,
+        "audioCapture": true,
+        "audioSaved": false,
+        "completed": true,
+        "elapsedMillis": 12009,
+        "error": null,
+        "guiOpened": false,
+        "listeningObserved": true,
+        "microphoneOpened": false,
+        "packets": 1197,
+        "peakPcm": 1,
+        "requestedSeconds": 12,
+        "samples": 191489,
+        "silentPackets": 0,
+        "transcriptionInvoked": false
+      }
+    }
+  ],
+  "simultaneousMeterAndPcm": {
+    "sameEndpoint": "Realtek speakers",
+    "sourceMeterMax32768": 39,
+    "sourceMeterSamples": 272,
+    "meterStartedAfter2_5SecondsToExcludeCatalogStartup": true,
+    "pcmDiagnostic": {
+      "aboveDigitalSilence": true,
+      "aiInvoked": false,
+      "audioCapture": true,
+      "audioSaved": false,
+      "completed": true,
+      "elapsedMillis": 8015,
+      "error": null,
+      "guiOpened": false,
+      "listeningObserved": true,
+      "microphoneOpened": false,
+      "packets": 798,
+      "peakPcm": 39,
+      "requestedSeconds": 8,
+      "samples": 127649,
+      "silentPackets": 0,
+      "transcriptionInvoked": false
+    },
+    "exitCode": 0
+  },
+  "final024CaptureCodeUnchanged": true,
+  "audioSaved": false,
+  "microphoneOpened": false,
+  "transcriptionInvoked": false,
+  "aiInvoked": false,
+  "aboveDigitalSilenceInSimultaneousTest": true,
+  "limits": "Sequential probes were not concurrent A/B. Meter/PCM probe excludes startup by approximate2.5s, low-level input and shortduration; no call or ASRaccuracy proof."
+}

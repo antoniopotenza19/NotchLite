@@ -1,4 +1,6 @@
-# Assistente chiamate — preview 0.1.21
+# Assistente chiamate — preview 0.1.24
+
+**Vista attuale 0.1.24:** forma 560×360 grafite approvata, solo Rispondi e Stop nella lettura; Controlli nella testata. Riassunto, export e traduzioni non sono più esposti. Per Rispondi avvia **Trascrivi + AI**, scegliendo lingua Auto per la prova IT/EN; non vengono inviate richieste automaticamente. [Uso e prove correnti](loops/capsule23/STATUS.md). Le descrizioni dei vecchi strumenti nelle sezioni storiche restano archiviate.
 
 Abilita **Settings > Call assistant**. Il pannello parte in alto a destra sul
 secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e

@@ -1,0 +1,50 @@
+{
+  "source": "Google FLEURS via pinned mteb/fleurs fixture used in iteration13",
+  "license": "CC BY4.0",
+  "dataset": "https://huggingface.co/datasets/google/fleurs",
+  "reference": "L'incidente è avvenuto in alta montagna e si ritiene sia stato causato da fuoco nemico.",
+  "originalPeak": 10618,
+  "weakPeak": 40,
+  "preparedPeak": 1280,
+  "checks": [
+    {
+      "case": "original",
+      "exitCode": 0,
+      "elapsedMillis": 3358,
+      "text": "L'incidente è avvenuto in alta montagna e si ritiene sia stato causato da fuoco nemico.",
+      "gpuVerified": true,
+      "audioCapture": false,
+      "guiOpened": false
+    },
+    {
+      "case": "weak-peak40",
+      "exitCode": 0,
+      "elapsedMillis": 4775,
+      "text": "Grazie.",
+      "gpuVerified": true,
+      "audioCapture": false,
+      "guiOpened": false
+    },
+    {
+      "case": "prepared-from-peak40",
+      "exitCode": 0,
+      "elapsedMillis": 2158,
+      "text": "L'incidente è avvenuto in alta montagna e si ritiene sia stato causato da fuoco nemico.",
+      "gpuVerified": true,
+      "audioCapture": false,
+      "guiOpened": false
+    }
+  ],
+  "decoderAppVersion": "0.1.23",
+  "runtime": "Whisper Turbo Q5_0, Vulkan0, VAD, it",
+  "normalizerImplementedIn": "0.1.24 CallSession::push_audio",
+  "controllerAsrLiveIntegrationTested": false,
+  "privateFixturePreparation100msMatchesTested1s": true,
+  "actualCallAudioUsed": false,
+  "limits": "One deliberatelydegraded publicfixture, not generalWER, mixedspeechaccuracy or latencybenchmark; diagnosticCLI bypasses Segmenter, gate/controllerproperties checked separately.",
+  "verified100msPreparedPcmSha256": "2a9bbce02374e13f53a2684f01006d05c847c057b629c3188420665691b5559f",
+  "inputFilesSha256": {
+    "weak-peak40.wav": "f6c4a23b8f81abd7e16f204903a2e4c2970263c6ab556a004cfe27dd2c8f919b",
+    "prepared-from-peak40.wav": "5e2e061a4ffcf7e40f1c4d02e7d65291330c11c0112791aa859149b29712f6fb"
+  }
+}

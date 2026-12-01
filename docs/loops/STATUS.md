@@ -1,6 +1,6 @@
 # Registro dei loop â€” 30 novembre 2026
 
-Stato corrente: preview 0.1.21 su `agent/panel-interaction-polish`, con timer di riduzione, annullamento dei gesti e selezione del testo live corretti. [Registro e limiti attuali](polish22/STATUS.md). I dati seguenti conservano il ciclo originario 0.1.14.
+Stato corrente: preview 0.1.24 su `agent/call-panel-redesign`, con capsula call approvata, continuità audio e ingresso debole corretti. [Registro e limiti](capsule23/STATUS.md). I dati seguenti conservano i primi cicli.
 
 Il primo ciclo Ã¨ completato nel branch `agent/coordinator`, preview 0.1.14.
 Il checkout principale e la preview installata 0.1.13 restano invariati.

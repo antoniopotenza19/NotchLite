@@ -1,0 +1,12 @@
+{
+  "onlyChangedKey": "language",
+  "before": "it",
+  "after": "auto",
+  "runtimeAndModelUnchanged": true,
+  "existingSessionModified": false,
+  "requiresNewListeningSession": true,
+  "normalAppStarted": false,
+  "audioCaptured": false,
+  "backupSha256": "0cdd3f9763200d456f33df89147e518802ea2b4bfd1fafda8603cf6d3438b5f8",
+  "updatedSha256": "22c8faac8821013f8cc03f07a3928134a9cdb1d65fa546a7e3626d6882331a78"
+}

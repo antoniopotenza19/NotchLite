@@ -217,3 +217,9 @@ uscita della 0.1.18. I replay ASR e AI precedenti restano storici.
 Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording),
 [sample Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
 [GetProcessId e stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).
+
+## Discontinuità e livelli — 0.1.24
+
+La lettura audio precede il catalogo dei dispositivi; durante avvio/ascolto/arresto il catalogo è rinviato e il suo meter non è campionato. I contatori e i livelli PCM restano aggiornati. Si richiede un buffer render di 200 ms senza attesa aggiunta; una reale perdita successiva al primo pacchetto arresta ancora la sessione e richiede conferma, senza sorgente alternativa.
+
+La 0.1.21 si è fermata con lo stesso errore su Realtek dopo 5079 ms; i probe 0.1.22/0.1.23 hanno completato 12 s. Un controllo simultaneo ha letto lo stesso picco 39 dal meter Windows e dai PCM. Non sono prove di accuratezza della voce. Il PCM debole è preparato per la trascrizione con gain≤32, senza alterare questi livelli grezzi o il volume Windows. [Record corrente e limiti](loops/capsule23/STATUS.md).

@@ -1,0 +1,63 @@
+{
+  "scope": "Opaque sRGB concept tokens only; not full accessibility or native rendering verification",
+  "pairs": [
+    {
+      "foreground": "text",
+      "background": "body",
+      "ratio": 16.142094508411855,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "secondary",
+      "background": "body",
+      "ratio": 8.764507162574073,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "transcript",
+      "background": "body",
+      "ratio": 12.76189898057135,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "accent",
+      "background": "body",
+      "ratio": 10.139421561518477,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "onAccent",
+      "background": "accent",
+      "ratio": 10.139421561518477,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "text",
+      "background": "surface",
+      "ratio": 13.981435474668519,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "#526172",
+      "background": "#E0E4E9",
+      "ratio": 4.965372440995106,
+      "textThreshold": 4.5,
+      "passed": true
+    },
+    {
+      "foreground": "#293641",
+      "background": "#ACC6DA",
+      "ratio": 6.9742032566258985,
+      "textThreshold": 4.5,
+      "passed": true
+    }
+  ],
+  "nativeUiTested": false,
+  "browserRendered": false
+}
