@@ -1,8 +1,8 @@
-//! Original NotchLite process-loopback implementation. No microphone/global fallback.
+//! Original NotchLite loopback capture. Explicit app or render-output source; never microphone.
 use super::*;
 use ::windows::core::{implement, Interface, IUnknown, PROPVARIANT, HRESULT};
 use ::windows::Win32::Media::Audio::*;
-use ::windows::Win32::System::Com::CoTaskMemAlloc;
+use ::windows::Win32::System::Com::{CoTaskMemAlloc, CLSCTX_ALL};
 use ::windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use std::sync::atomic::AtomicUsize;
 
@@ -17,10 +17,11 @@ const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(10);
 extern "system" { fn RtlGetVersion(version: *mut OSVERSIONINFOW) -> i32; }
 
 fn supported_build(major: u32, build: u32) -> bool { major >= 10 && build >= 20348 }
-fn check_windows() -> Result<(), String> {
+fn supported_output_build(major:u32,build:u32)->bool {major>=10&&build>=15063}
+fn check_windows(output:bool) -> Result<(), String> {
     let mut version = OSVERSIONINFOW { dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
-    if unsafe { RtlGetVersion(&mut version) } < 0 || !supported_build(version.dwMajorVersion, version.dwBuildNumber) {
-        return Err("Process-loopback capture requires Windows build 20348 or later".into());
+    if unsafe { RtlGetVersion(&mut version) } < 0 || !(if output {supported_output_build(version.dwMajorVersion,version.dwBuildNumber)}else{supported_build(version.dwMajorVersion,version.dwBuildNumber)}) {
+        return Err(if output {"Output loopback with events requires Windows build 15063 or later"}else{"Process-loopback capture requires Windows build 20348 or later"}.into());
     }
     Ok(())
 }
@@ -107,67 +108,117 @@ impl SignalWatch {
     }
 }
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum SourceChoice<'a> { Process, Output(&'a str) }
+fn source_choice(target:&AudioTarget)->Result<SourceChoice<'_>,String>{
+    if let Some(id)=target.output.as_deref(){
+        if id.is_empty()||target.pid!=0||target.process_started!=0||target.teams_root.is_some(){
+            return Err("Output capture needs one explicit device, without process metadata".into());
+        }
+        Ok(SourceChoice::Output(id))
+    }else{
+        if target.pid==0{return Err("Process capture needs a live process identity".into());}
+        Ok(SourceChoice::Process)
+    }
+}
+
+/// The selected source is held for this stream's whole lifetime. Neither
+/// process invalidation nor output removal can retarget it to another source.
+enum SourceGuard {
+    Process { owner:windows::Process, tree:Option<windows::Process> },
+    Output(IMMDevice),
+}
+impl SourceGuard {
+    fn check(&self)->Result<(),String>{
+        match self {
+            Self::Process{owner,tree}=>{
+                if !owner.alive(){return Err("The selected call process has ended".into());}
+                if tree.as_ref().is_some_and(|process|!process.alive()){return Err("The selected Teams ancestor has ended".into());}
+            },
+            Self::Output(endpoint)=>{
+                if unsafe{endpoint.GetState()}.map_err(|error|format!("Selected output unavailable: {error}"))?!=DEVICE_STATE_ACTIVE{
+                    return Err("The selected output is no longer active; choose it again explicitly".into());
+                }
+            },
+        }Ok(())
+    }
+}
+
+/// Both routes request the same bounded PCM format. The output endpoint has
+/// already been checked as eRender, before any IAudioClient is activated.
+fn start_stream(client:IAudioClient,shared:&Arc<Shared>,generation:u64)->Result<Option<Stream>,String>{
+    if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Ok(None);}
+    let format = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: SAMPLE_RATE,
+        nAvgBytesPerSec: SAMPLE_RATE * 2, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
+    unsafe {
+        client.Initialize(AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            0, 0, &format, None).map_err(|error|format!("Cannot initialize loopback PCM: {error}"))?;
+        client.SetEventHandle(shared.wake.handle()).map_err(|error|format!("Cannot register audio-ready event: {error}"))?;
+    }
+    let capture:IAudioCaptureClient=unsafe{client.GetService()}.map_err(|error|format!("Cannot obtain audio buffers: {error}"))?;
+    let stream=Stream{client,capture,first_packet:true,began:Instant::now(),input:SignalWatch::default()};
+    if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Ok(None);}
+    unsafe{stream.client.Start()}.map_err(|error|format!("Cannot start loopback: {error}"))?;
+    if shared.wanted_generation.load(Ordering::Acquire)!=generation||!shared.state().listening(generation){
+        return Ok(None); // Stream Drop stops it before any packet is read.
+    }
+    Ok(Some(stream))
+}
+
 pub(super) struct Capture {
     pub(super) target: AudioTarget,
     pub(super) generation: u64,
-    // A held handle plus creation time prevents following a reused PID.
-    process: windows::Process,
-    tree_process: Option<windows::Process>,
-    activation: Option<Activation>,
+    // Drop the stream (Stop) before releasing the held source identity.
     stream: Option<Stream>,
+    activation: Option<Activation>,
+    source: SourceGuard,
 }
 impl Capture {
-    /// Called only by the metadata worker after a confirmed, still-live session.
-    pub(super) fn begin(shared: &Arc<Shared>, target: AudioTarget, generation: u64) -> Result<Self, String> {
-        check_windows()?;
-        let process = windows::Process::open(target.pid).ok_or("The selected call process is no longer available")?;
-        if process.started != target.process_started { return Err("The selected call process has changed".into()); }
-        let tree_process=if let Some((pid,started))=target.teams_root {
+    /// Called only by the owner MTA after explicit source confirmation.
+    pub(super) fn begin(shared:&Arc<Shared>,target:AudioTarget,generation:u64)->Result<Self,String>{
+        let choice=source_choice(&target)?;
+        check_windows(matches!(choice,SourceChoice::Output(_)))?;
+        if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Err("Audio capture was revoked before activation".into());}
+        if let SourceChoice::Output(id)=choice {
+            // This helper validates exact ID, eRender and active state. A bad
+            // ID is an error, never a request for the default output or mic.
+            let endpoint=windows::open_render_device(id)?;
+            if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Err("Output capture was revoked before activation".into());}
+            let client:IAudioClient=unsafe{endpoint.Activate(CLSCTX_ALL,None)}
+                .map_err(|error|format!("Cannot activate the selected output: {error}"))?;
+            let stream=start_stream(client,shared,generation)?;
+            return Ok(Self{target,generation,source:SourceGuard::Output(endpoint),activation:None,stream});
+        }
+        let process=windows::Process::open(target.pid).ok_or("The selected call process is no longer available")?;
+        if process.started!=target.process_started{return Err("The selected call process has changed".into());}
+        let tree_process=if let Some((pid,started))=target.teams_root{
             let root=windows::Process::open(pid).ok_or("The selected Teams ancestor is no longer available")?;
             if root.started!=started{return Err("The selected Teams ancestor has changed".into());}
             Some(root)
         }else{None};
         let capture_pid=target.teams_root.map_or(target.pid,|root|root.0);
-        let ticket = Ticket::acquire()?;
-        let signal = Arc::new(ActivationSignal { complete: AtomicBool::new(false), shared: Arc::clone(shared),
-            params: activation_params(capture_pid)?, _ticket: ticket });
-        let callback: IActivateAudioInterfaceCompletionHandler = Completion { signal: Arc::clone(&signal) }.into();
-        let operation = unsafe { ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-            &IAudioClient::IID, Some(&signal.params), &callback) }.map_err(|e| format!("Cannot activate process loopback: {e}"))?;
-        Ok(Self { target, generation, process, tree_process, activation: Some(Activation { operation, signal, began: Instant::now() }), stream: None })
+        let ticket=Ticket::acquire()?;
+        let signal=Arc::new(ActivationSignal{complete:AtomicBool::new(false),shared:Arc::clone(shared),params:activation_params(capture_pid)?,_ticket:ticket});
+        let callback:IActivateAudioInterfaceCompletionHandler=Completion{signal:Arc::clone(&signal)}.into();
+        let operation=unsafe{ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,&IAudioClient::IID,Some(&signal.params),&callback)}
+            .map_err(|error|format!("Cannot activate process loopback: {error}"))?;
+        Ok(Self{target,generation,source:SourceGuard::Process{owner:process,tree:tree_process},activation:Some(Activation{operation,signal,began:Instant::now()}),stream:None})
     }
-    pub(super) fn poll(&mut self, shared: &Arc<Shared>) -> Result<(), String> {
-        if shared.wanted_generation.load(Ordering::Acquire) != self.generation { return Ok(()); }
-        if !self.process.alive() { return Err("The selected call process has ended".into()); }
-        if self.tree_process.as_ref().is_some_and(|process|!process.alive()){return Err("The selected Teams ancestor has ended".into());}
-        if let Some(pending) = &self.activation {
-            if !pending.signal.complete.load(Ordering::Acquire) {
-                if pending.began.elapsed() > ACTIVATION_TIMEOUT { return Err("Windows audio activation timed out".into()); }
+    pub(super) fn poll(&mut self,shared:&Arc<Shared>)->Result<(),String>{
+        if shared.wanted_generation.load(Ordering::Acquire)!=self.generation{return Ok(());}
+        self.source.check()?;
+        if let Some(pending)=&self.activation{
+            if !pending.signal.complete.load(Ordering::Acquire){
+                if pending.began.elapsed()>ACTIVATION_TIMEOUT{return Err("Windows audio activation timed out".into());}
                 return Ok(());
             }
-            let mut result = HRESULT(0);
-            let mut object: Option<IUnknown> = None;
-            unsafe { pending.operation.GetActivateResult(&mut result, &mut object) }
-                .map_err(|e| format!("Cannot complete audio activation: {e}"))?;
-            result.ok().map_err(|e| format!("Process-loopback activation failed: {e}"))?;
-            let client = object.ok_or("Windows returned no audio interface")?.cast::<IAudioClient>()
-                .map_err(|_| "Windows returned an incompatible audio interface")?;
-            let format = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: SAMPLE_RATE,
-                nAvgBytesPerSec: SAMPLE_RATE * 2, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
-            unsafe {
-                client.Initialize(AUDCLNT_SHAREMODE_SHARED,
-                    AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                    0, 0, &format, None).map_err(|e| format!("Cannot initialize process-loopback PCM: {e}"))?;
-                client.SetEventHandle(shared.wake.handle()).map_err(|e| format!("Cannot register audio-ready event: {e}"))?;
-            }
-            let capture: IAudioCaptureClient = unsafe { client.GetService() }.map_err(|e| format!("Cannot obtain audio buffers: {e}"))?;
-            let stream = Stream { client, capture, first_packet: true, began:Instant::now(), input:SignalWatch::default() };
-            if shared.wanted_generation.load(Ordering::Acquire) != self.generation { return Ok(()); }
-            unsafe { stream.client.Start() }.map_err(|e| format!("Cannot start process loopback: {e}"))?;
-            if shared.wanted_generation.load(Ordering::Acquire) != self.generation || !shared.state().listening(self.generation) {
-                return Ok(()); // stream Drop stops it before reading any packet.
-            }
-            self.stream = Some(stream); self.activation = None;
+            let mut result=HRESULT(0);let mut object:Option<IUnknown>=None;
+            unsafe{pending.operation.GetActivateResult(&mut result,&mut object)}.map_err(|error|format!("Cannot complete audio activation: {error}"))?;
+            result.ok().map_err(|error|format!("Process-loopback activation failed: {error}"))?;
+            let client=object.ok_or("Windows returned no audio interface")?.cast::<IAudioClient>().map_err(|_|"Windows returned an incompatible audio interface")?;
+            self.stream=start_stream(client,shared,self.generation)?;
+            self.activation=None;
         }
         let Some(stream) = &mut self.stream else { return Ok(()); };
         for _ in 0..32 {
@@ -176,7 +227,7 @@ impl Capture {
             if available == 0 { break; }
             let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
             unsafe { stream.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }
-                .map_err(|e| format!("Cannot read process-loopback buffer: {e}"))?;
+                .map_err(|e| format!("Cannot read loopback buffer: {e}"))?;
             let _packet = Packet { capture: &stream.capture, frames };
             if frames == 0 { break; }
             if frames as usize > MAX_PACKET_FRAMES { return Err("Audio packet exceeded the bounded capture format".into()); }
@@ -216,6 +267,20 @@ mod tests {
     fn build_gate_excludes_common_windows10_without_activating_any_audio() {
         assert!(!supported_build(10,19045)); assert!(!supported_build(6,26300));
         assert!(supported_build(10,20348)); assert!(supported_build(10,26300));
+    }
+    #[test]
+    fn output_gate_and_source_selection_do_not_fall_back_to_process_capture(){
+        assert!(!supported_output_build(10,15062));assert!(supported_output_build(10,15063));
+        assert!(supported_output_build(10,19045));assert!(!supported_build(10,19045));
+        assert!(!supported_output_build(6,26300));
+        let output=AudioTarget{key:1,label:"Chosen headphones".into(),pid:0,process_started:0,session_id:"output-id".into(),
+            broad_capture:true,teams_root:None,source_peak:None,output:Some("exact-render-device".into())};
+        assert_eq!(source_choice(&output).unwrap(),SourceChoice::Output("exact-render-device"));
+        for invalid in [AudioTarget{pid:42,..output.clone()},AudioTarget{process_started:20,..output.clone()},
+            AudioTarget{teams_root:Some((42,20)),..output.clone()},AudioTarget{output:Some(String::new()),..output.clone()},
+            AudioTarget{output:None,..output.clone()}]{assert!(source_choice(&invalid).is_err());}
+        let process=AudioTarget{pid:42,process_started:20,output:None,..output};
+        assert_eq!(source_choice(&process).unwrap(),SourceChoice::Process);
     }
     #[test]
     fn bounded_pcm_decodes_silence_and_unaligned_little_endian() {
