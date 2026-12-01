@@ -388,6 +388,21 @@ impl Drop for Device {fn drop(&mut self){self.reset_sessions();}}
 struct Com;
 impl Drop for Com { fn drop(&mut self) { unsafe { CoUninitialize(); } } }
 
+#[derive(Default)]
+struct CatalogRefresh { deferred: bool }
+impl CatalogRefresh {
+    /// Full enumeration may perform slow COM/process queries. Never schedule
+    /// it on the capture owner's critical path, including pending activation
+    /// and teardown. Keep notification state until a safe refresh after Stop.
+    fn due(&mut self,busy:bool,dirty:&AtomicBool,elapsed:Duration)->bool {
+        if busy { self.deferred=true; return false; }
+        if !self.deferred && !dirty.load(Ordering::Acquire) && elapsed<Duration::from_secs(2) { return false; }
+        self.deferred=false;
+        let _=dirty.swap(false,Ordering::AcqRel);
+        true
+    }
+}
+
 pub(super) fn run(shared: Arc<Shared>, ready: SyncSender<Result<(), String>>) {
     let result = (|| {
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().map_err(|e| e.to_string())?; }
@@ -399,6 +414,7 @@ pub(super) fn run(shared: Arc<Shared>, ready: SyncSender<Result<(), String>>) {
         let mut capture: Option<capture::Capture> = None;
         let _ = ready.try_send(Ok(()));
         let mut last = Instant::now() - Duration::from_secs(5);
+        let mut catalog_refresh=CatalogRefresh::default();
         while !shared.stop.load(Ordering::Acquire) {
             // Bound work as well as storage: callbacks may keep refilling this
             // queue, so a continuously busy producer must not starve stop/refresh.
@@ -419,7 +435,14 @@ pub(super) fn run(shared: Arc<Shared>, ready: SyncSender<Result<(), String>>) {
                 communication_ids.clear();
                 shared.request_stop(Some("Audio metadata events overflowed; capture stopped".into()));
             }
-            if signals.dirty.swap(false, Ordering::AcqRel) || last.elapsed() >= Duration::from_secs(2) {
+            // Drain/check the exact selected source before any catalog work.
+            // SourceGuard/selected_live still validate it while enumeration is
+            // deferred. PCM health stays live; catalog source meters are not
+            // sampled during capture and must not be presented as live levels.
+            service_capture(&shared, &devices, &mut capture);
+            let busy=capture.is_some() || shared.wanted_generation.load(Ordering::Acquire)!=0
+                || shared.state().snapshot.capture.is_some();
+            if catalog_refresh.due(busy,&signals.dirty,last.elapsed()) {
                 last = Instant::now();
                 match refresh(&enumerator, &mut devices, &signals) {
                     Ok((mut targets,teams)) => {
@@ -440,7 +463,6 @@ pub(super) fn run(shared: Arc<Shared>, ready: SyncSender<Result<(), String>>) {
                     }
                 }
             }
-            service_capture(&shared, &devices, &mut capture);
             let busy = capture.is_some() || shared.state().snapshot.capture.is_some();
             shared.wake.wait(if busy { 20 } else { 1000 });
         }
@@ -559,6 +581,33 @@ fn proposal_ids(targets:&mut [AudioTarget],communications:&HashMap<String,Instan
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_retains_notifications_during_capture_and_refreshes_once_after_stop() {
+        let mut schedule=CatalogRefresh::default();
+        let dirty=AtomicBool::new(true);
+        assert!(schedule.due(false,&dirty,Duration::from_secs(5)));
+        assert!(!dirty.load(Ordering::Acquire));
+        // The owner supplies busy for pending activation, live capture and
+        // stopping work; no phase may consume a catalog notification.
+        assert!(!schedule.due(true,&dirty,Duration::from_millis(1)));
+        dirty.store(true,Ordering::Release);
+        assert!(!schedule.due(true,&dirty,Duration::from_millis(3)));
+        assert!(dirty.load(Ordering::Acquire));
+        assert!(!schedule.due(true,&dirty,Duration::from_millis(4)));
+        assert!(dirty.load(Ordering::Acquire));
+        // A short capture ending before the regular two-second interval still
+        // refreshes immediately; then idle loops do not spin or clear events.
+        assert!(schedule.due(false,&dirty,Duration::from_millis(100)));
+        assert!(!dirty.load(Ordering::Acquire));
+        assert!(!schedule.due(false,&dirty,Duration::from_millis(1)));
+        dirty.store(true,Ordering::Release);
+        assert!(schedule.due(false,&dirty,Duration::from_millis(2)));
+        assert!(!schedule.due(false,&dirty,Duration::from_millis(1)));
+        assert!(schedule.due(false,&dirty,Duration::from_secs(2)));
+        assert!(!schedule.due(true,&dirty,Duration::from_secs(3)),"A periodic refresh also waits while capture owns the thread");
+        assert!(schedule.due(false,&dirty,Duration::from_millis(3_100)));
+        assert!(!schedule.due(false,&dirty,Duration::from_millis(1)));
+    }
     #[test]
     fn early_duck_is_not_lost_but_unknown_ids_expire() {
         let start = Instant::now(); let mut ids = HashMap::from([("instance".into(), start)]);

@@ -1,0 +1,21 @@
+{
+  "updated": true,
+  "installedVersion": "0.1.23",
+  "previousVersion": "0.1.21",
+  "binary": {
+    "sha256": "b966955881e0352c9f6c6d81b2a24c766b78a5d462a8fd636e4e7711f1640c79",
+    "bytes": 2599936
+  },
+  "previousBinarySha256": "eb088a3252bf479fd746970e0c4b8fa7593cf4b6ec80403a3d1a8373c5c290ff",
+  "settingsWhisperManifestAndPositionUnchangedDuringInstall": true,
+  "approvedReaderSizeApplied": {
+    "widthDip": 560,
+    "heightDip": 360
+  },
+  "previousSizeBackedUp": true,
+  "asrLanguageAutoSetEarlierWithSeparateBackup": true,
+  "normalAppStarted": false,
+  "desktopUsed": false,
+  "nativeVisualInteractionTested": false,
+  "screenSharingTested": false
+}

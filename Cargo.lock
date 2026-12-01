@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "notchlite"
-version = "0.1.21"
+version = "0.1.24"
 dependencies = [
  "httparse",
  "qrcodegen",

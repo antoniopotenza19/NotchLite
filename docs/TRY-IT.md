@@ -1,8 +1,8 @@
 # Provare NotchLite
 
-La preview di questo branch 0.1.21 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
+La preview di questo branch 0.1.24 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
 
-La copia installata su questo PC è stata aggiornata dalla 0.1.20 alla **0.1.21**, con il processo chiuso. Backup e hash verificati; impostazioni, profilo Whisper e layout conservati. La GUI non è stata avviata: riapri la solita icona per provarla. [Verifiche correnti](loops/polish22/STATUS.md).
+La copia installata su questo PC è stata aggiornata alla **0.1.24** con backup verificati, senza avviare GUI. Il profilo ASR usa ora Auto e il formato approvato della lettura è 560×360 DIP; modello/runtime e altre preferenze conservati. [Prove attuali](loops/capsule23/STATUS.md).
 
 Nel ciclo precedente, su questo PC la copia chiusa è stata aggiornata dalla 0.1.18 alla **0.1.19** con backup e hash verificati. Impostazioni, profilo Whisper e file di layout già presenti hanno conservato le stesse impronte; non è stata avviata la GUI. Gli aggiornamenti precedenti restano nel [registro 0.1.18](loops/output19/STATUS.md); build e limiti di quel ciclo sono nel [registro 0.1.19](loops/glass20/STATUS.md). Questa operazione locale non aggiorna automaticamente altri PC.
 
@@ -63,3 +63,9 @@ Strumenti testuali 0.1.14: dopo **Stop**, premi **Riassumi** per il testo conser
 Per la call tecnica in inglese apri **Controlli**, scegli sorgente e **EN · English**, importa il contesto C++ se utile, poi **Trascrivi + AI**. La scelta EN agisce su trascrizione e risposte su comando; poi premi **Rispondi** alla fine della domanda. Vedi [CPP-CALL.md](CPP-CALL.md).
 
 Nella 0.1.21, **Esc** durante un gesto nativo conserva la dimensione desiderata e ripristina anche la dashboard modificata dal resize. Quando selezioni testo di trascrizione o risposta per copiarlo, l’arrivo di parole nuove conserva la selezione se il prefisso resta identico; mentre selezioni non segue automaticamente la coda. Se la parte selezionata è stata sostituita o rimossa dalla cronologia limitata, la selezione viene cancellata. Queste regole hanno regressioni sul codice, non un collaudo desktop.
+
+## Pannello attuale — 0.1.24
+
+Riapri NotchLite dalla solita icona e apri Assistente call. Nella testata i tre punti aprono **Controlli**. Verifica **Uscita audio · Altoparlanti (Realtek(R) Audio)**, lingua **Auto** (anche Profilo usa ora Auto su questo PC), poi avvia **Trascrivi + AI** per abilitare le richieste manuali. Durante l’ascolto premi **Rispondi** oppure **Ctrl+Caps Lock**; **Stop** arresta. La modalità **Trascrivi** lascia l’AI spenta. Non partono risposte automaticamente.
+
+La lettura usa la nuova forma 560×360 e i soli Rispondi/Stop; il comando dimensioni è nella testata. Controlli si allunga temporaneamente, poi torna al formato lettura. Riassunto, esportazione e traduzioni non sono esposti nella UI attuale. I riferimenti a tali funzioni nei record 0.1.14–0.1.21 sono storici. La resa nativa e l’accuratezza su call reali restano da provare: il concept non è una schermata dell’app.

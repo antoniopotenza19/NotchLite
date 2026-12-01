@@ -54,7 +54,7 @@ fn audio_diagnostics(audio:&AudioSnapshot)->String {
     let source=if capture.output.is_some(){"uscita audio scelta (tutte le app su questa uscita)".into()}else{format!("processo sessione {} · processo catturato {}",capture.pid,capture.teams_root.map_or(capture.pid,|root|root.0))};
     let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"non disponibile".into());
     let health=audio.input_health;
-    format!("Diagnosi audio · {source}\nMassimi dal consenso: sorgente {} / 32768 (campionata ogni 2 s), PCM {} / 32768\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
+    format!("Diagnosi audio · {source}\nLivelli: sorgente {} / 32768 (non campionata durante ascolto), PCM {} / 32768 (massimo dal consenso)\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
         meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
 }
 
@@ -529,6 +529,7 @@ impl Assistant {
                 self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
             } else { "Suggerimenti AI disattivati".into() }
         } else { self.call_suggestion.clone() };
+        view.effective_language=self.call_session.as_ref().map(|session|session.recognition_language().to_string()).unwrap_or_default();
         view.ai_enabled=self.call_session.as_ref().is_some_and(|session|session.ai_enabled());
         view.review_pending=self.call_session.as_ref().is_some_and(|session|session.review_busy());
         view.can_review=self.text_task.is_none()&&view.listening&&self.call_session.as_ref().is_some_and(|session|session.can_review());

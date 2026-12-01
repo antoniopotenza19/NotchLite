@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(transition.height(),800);
         assert_eq!(transition.width(),630);
         let logical_fit=crate::assist_layout::overlay_rects_sized(destination,96,false,true,
-            crate::call_panel_size::SizeDip::COMPACT).unwrap().call.unwrap();
+            crate::call_panel_size::SizeDip{width:420,height:720}).unwrap().call.unwrap();
         assert_eq!(logical_fit.height(),720);
         assert!(clamp_rect(destination,logical_fit).is_some());
     }

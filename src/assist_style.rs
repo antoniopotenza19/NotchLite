@@ -5,10 +5,11 @@ use windows::Win32::Foundation::COLORREF;
 
 pub const BODY_DIP:i32=16;
 pub const UI_DIP:i32=14;
-pub const TITLE_DIP:i32=15;
+pub const TITLE_DIP:i32=14;
 pub const LABEL_DIP:i32=12;
 pub const GLASS_EDGE_DIP:u32=8;
-pub const GLASS_HEADER_DIP:u32=40;
+pub const GLASS_HEADER_DIP:u32=56;
+pub const CORNER_DIP:i32=28;
 
 /// A system font, already used by the notch. GDI performs system substitution
 /// on Windows versions where the variable family is unavailable.

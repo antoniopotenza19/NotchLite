@@ -30,6 +30,20 @@ fn above_noise_floor(frame:&[i16])->bool {
     frame.iter().map(|v|i64::from(*v).pow(2)as u64).sum::<u64>()>180*180*frame.len()as u64
 }
 
+/// Prepare only the owned transcription PCM, after capture health was measured.
+/// Bounded gain helps quiet output reach the existing RMS gate and ASR; it is
+/// not a voice detector. Keep silence and strong input unchanged, and leave the
+/// downstream speech detector responsible for rejecting non-speech audio.
+fn prepare_quiet_pcm(pcm:&mut [i16]) {
+    let peak=pcm.iter().map(|sample|i32::from(*sample).abs()).max().unwrap_or(0);
+    if peak==0||peak>=6_000{return;}
+    let gain=(6_000/peak).min(32);
+    if gain<=1{return;}
+    for sample in pcm {
+        *sample=i32::from(*sample).saturating_mul(gain).clamp(i16::MIN as i32,i16::MAX as i32) as i16;
+    }
+}
+
 #[derive(Default)]
 struct Segmenter { samples: Vec<i16>, lead: Vec<i16>, quiet: usize, voiced: usize, continuation: bool,
     received_samples: u64, voiced_samples: u64 }
@@ -244,10 +258,11 @@ impl CallSession {
             }
         }Ok(())
     }
-    pub fn push_audio(&mut self,chunk:AudioChunk)->Result<(),String>{
+    pub fn push_audio(&mut self,mut chunk:AudioChunk)->Result<(),String>{
         if self.stopped{return Err("Sessione call arrestata".into());}
         if chunk.generation!=self.generation{return Ok(());}
         if chunk.sample_rate!=RATE as u32||chunk.pcm.len()>RATE{return Err("Formato o dimensione audio inattesi".into());}
+        prepare_quiet_pcm(&mut chunk.pcm);
         for segment in self.segmenter.push(&chunk.pcm){self.enqueue(segment)?;}
         self.submit_next()
     }
@@ -294,6 +309,7 @@ impl CallSession {
     pub fn can_review(&self)->bool{!self.stopped&&self.with_ai&&self.review.allows_request()}
     pub fn ai_enabled(&self)->bool{self.with_ai}
     pub fn profile_label(&self)->&str{&self.profile_label}
+    pub fn recognition_language(&self)->&str{&self.language}
     pub fn ai_status(&self)->Option<String>{self.with_ai.then(||self.ai_feedback().unwrap())}
     pub fn ai_feedback(&self)->Option<String>{
         self.with_ai.then(||{
@@ -329,6 +345,69 @@ impl Drop for CallSession{fn drop(&mut self){self.stop();}}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quiet_voice_reaches_segmentation_without_changing_the_capture_buffer() {
+        let raw:Vec<i16>=(0..RATE).map(|index|((index as f64*std::f64::consts::TAU*200.0/RATE as f64).sin()*40.0).round() as i16).collect();
+        assert_eq!(raw.iter().map(|sample|sample.abs()).max(),Some(40));
+        assert!(raw.chunks(FRAME).all(|frame|!above_noise_floor(frame)));
+        let mut prepared=raw.clone();let buffer=prepared.as_ptr();
+        prepare_quiet_pcm(&mut prepared);
+        assert_eq!(prepared.as_ptr(),buffer,"Preparation reuses the owned chunk allocation");
+        assert!(raw.iter().all(|sample|sample.abs()<=40));
+        assert!(prepared.chunks(FRAME).all(above_noise_floor));
+        let mut segmenter=Segmenter::default();
+        assert!(segmenter.push(&prepared).is_empty());
+        let output=segmenter.push(&[0;SILENCE]);
+        assert_eq!(output.len(),1);
+        assert_eq!(&output[0].samples[..RATE],prepared.as_slice());
+        assert_eq!(segmenter.voiced_samples,RATE as u64);
+        assert!(segmenter.seal().is_none(),"A finished quiet phrase is not fresh review audio");
+    }
+    #[test]
+    fn quiet_gain_leaves_digital_silence_and_one_bit_noise_below_the_gate() {
+        for mut pcm in [vec![0;RATE],(0..RATE).map(|index|if index%2==0{1}else{-1}).collect()] {
+            prepare_quiet_pcm(&mut pcm);
+            assert!(pcm.iter().all(|sample|sample.abs()<=32));
+            assert!(pcm.chunks(FRAME).all(|frame|!above_noise_floor(frame)));
+            let mut segmenter=Segmenter::default();
+            for _ in 0..12{assert!(segmenter.push(&pcm).is_empty());}
+            assert_eq!(segmenter.voiced_samples,0);
+            assert!(segmenter.seal().is_none());
+        }
+    }
+    #[test]
+    fn a_single_quiet_impulse_is_not_promoted_to_a_voice_segment() {
+        let mut pcm=vec![0;RATE];pcm[RATE/2]=40;
+        prepare_quiet_pcm(&mut pcm);
+        assert_eq!(pcm[RATE/2],1_280);
+        assert!(pcm.chunks(FRAME).all(|frame|!above_noise_floor(frame)));
+        let mut segmenter=Segmenter::default();
+        assert!(segmenter.push(&pcm).is_empty());
+        assert!(segmenter.push(&[0;SILENCE]).is_empty());
+        assert!(segmenter.seal().is_none());
+    }
+    #[test]
+    fn quiet_gain_is_bounded_never_attenuates_and_handles_pcm_extremes() {
+        let mut empty=[];prepare_quiet_pcm(&mut empty);
+        for peak in 1..=6_000i32 {
+            let mut pcm=[-(peak as i16),0,peak as i16];prepare_quiet_pcm(&mut pcm);
+            let amplified=i32::from(pcm[2]);
+            assert!((peak..=peak*32).contains(&amplified));
+            assert!(amplified<=6_000);assert_eq!(i32::from(pcm[0]),-amplified);assert_eq!(pcm[1],0);
+        }
+        for mut pcm in [[i16::MIN,0,i16::MAX],[-6_000,20,6_000],[-20,6_001,0]] {
+            let original=pcm;prepare_quiet_pcm(&mut pcm);assert_eq!(pcm,original);
+        }
+    }
+    #[test]
+    fn prepared_quiet_voice_preserves_manual_review_seals_and_overlap() {
+        let mut voice=vec![40;FRAME*3];prepare_quiet_pcm(&mut voice);
+        let mut segmenter=Segmenter::default();segmenter.push(&voice);
+        let first=segmenter.seal().unwrap();assert!(!first.overlaps_previous);
+        assert!(segmenter.seal().is_none());
+        segmenter.push(&voice);assert!(segmenter.seal().unwrap().overlaps_previous);
+        assert!(segmenter.seal().is_none());
+    }
     #[test]
     fn latency_metadata_is_bounded_and_only_measures_a_matching_result() {
         let now = Instant::now();
