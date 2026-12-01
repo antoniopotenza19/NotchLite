@@ -1,17 +1,15 @@
-# Assistente chiamate — preview 0.1.17
+# Assistente chiamate — preview 0.1.18
 
 Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
 secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
 **Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
 
-**Trascrivi** acquisisce l'audio riprodotto dall'app selezionata e lo trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
+**Trascrivi** acquisisce la sorgente confermata — processo oppure uscita audio — e la trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
 
 ## Uso
 
 1. Prepara il motore locale con `tools/Setup-CallTranscription.ps1`.
-2. Quando viene segnalata una possibile call, verifica l'app selezionata.
-   Se manca il rilevamento puoi scegliere manualmente un'app con audio in
-   uscita. Il campo obiettivo è facoltativo e serve alla modalità AI.
+2. Apri **Controlli** e verifica la sorgente. Puoi aprire manualmente Call assistant e scegliere **Uscita audio · nome dispositivo**, anche senza una call rilevata o una sessione Teams attiva. Le voci per app restano disponibili. Il campo obiettivo è facoltativo e serve alla modalità AI.
 3. Scegli la lingua della nuova sessione: **EN · English** per una call in inglese, **IT · Italiano**, **Auto** o **Profilo**. Poi premi **Trascrivi** oppure **Trascrivi + AI**. L'indicatore rosso resta visibile durante avvio, ascolto e arresto; Stop rimane disponibile.
 4. Il testo compare per frasi successive, dopo una pausa o un segmento di circa sei secondi. Il riconoscimento può commettere errori. In modalità AI, lascia terminare la domanda e premi **Rispondi** oppure **Ctrl+Caps Lock**.
 5. Il comando raccoglie i campioni già consegnati ad `AudioMonitor` e sigilla la porzione corrente; non misura l'istante hardware esatto del tasto. Prima dell'invio AI attende tutti i risultati ASR fino a quel confine, anche la coda finale della domanda.
@@ -44,12 +42,20 @@ ponte call è un'integrazione testuale separata.
 
 ## Ambito e rilevamento
 
-L'acquisizione usa la process-loopback API Windows per il processo scelto e
-i suoi figli. Richiede build 20348 o successiva; il PC di sviluppo soddisfa
-questo requisito. Non usa il microfono e non ripiega sull'audio di tutto il
-sistema. Non separa le persone: il tuo audio riprodotto dall'app o un'eco
-rimandata dall'interlocutore possono essere acquisiti. Un browser può includere
-altre schede o suoni.
+Il menu della sorgente distingue due ambiti, entrambi con conferma esplicita:
+
+| Scelta | Audio acquisito |
+| --- | --- |
+| Processo esatto o Teams · intera app | Audio del processo indicato e dei figli verificati; richiede una sessione render attiva |
+| Uscita audio · nome dispositivo | Mix di tutte le app riprodotte su quella cuffia, altoparlante o altra uscita Windows; non richiede Teams attivo |
+
+Il microfono resta escluso. Le modalità non separano i parlanti: contenuti di altre schede, notifiche, un tuo audio riprodotto o un'eco remota possono entrare nel loro rispettivo ambito. Per l'uscita questo comprende esplicitamente tutte le app sul dispositivo, come richiesto dall'utente il 1 dicembre 2026. Tale scelta non è un fallback: una sorgente per app silenziosa non viene convertita automaticamente in cattura dell'uscita.
+
+Per le cuffie apri **Call assistant → Controlli**, premi Stop se necessario, scegli la voce **Uscita audio** corretta e conferma **Trascrivi**. I marcatori **predefinita/comunicazioni** descrivono i ruoli Windows, non impongono una scelta. NotchLite non reindirizza Teams o altre app e non cambia i dispositivi predefiniti. Se l'app della call usa un'altra uscita, il suono di quella call non compare nella sorgente scelta.
+
+Il consenso resta legato all'ID esatto dell'uscita. Il nome e un cambio del predefinito non fanno seguire un dispositivo diverso. Rimozione, invalidazione o errore interrompono l'ascolto; per ripartire conferma nuovamente una sorgente disponibile. Stop richiede anch'esso un nuovo consenso. Le uscite sono proposte come scelte manuali e la loro presenza non provoca un avviso di chiamata o un ascolto automatico.
+
+Il process loopback richiede Windows build 20348 o successiva; il loopback di uscita con eventi richiede build 15063 o successiva. Le due modalità usano il percorso PCM limitato del trascrittore. [Procedura e diagnostiche senza GUI](TEAMS-DIAGNOSTICS.md).
 
 Il catalogo WASAPI correla sessioni render attive e notifiche communications/
 ducking per identità di sessione. La musica da sola non prova una call.
@@ -58,9 +64,7 @@ per questo è disponibile la selezione manuale.
 Anche notifiche di fine/inizio molto ravvicinate sulla stessa sessione
 possono non produrre un nuovo suggerimento: il rilevamento è euristico.
 
-PID, tempo di creazione e sessione devono corrispondere. Perdita della
-sessione, riuso del PID, errori audio, cambio monitor/DPI e coda piena
-interrompono l'acquisizione. Nessun cambio sorgente o riavvio è automatico.
+Per le sorgenti per processo devono corrispondere PID, tempo di creazione e sessione. Per l'uscita deve restare disponibile lo stesso dispositivo render attivo. Perdita della sorgente, errore audio, cambio monitor/DPI o coda piena interrompono l'acquisizione. Nessun cambio sorgente o riavvio è automatico.
 
 ## Sorgente Teams e diagnosi audio
 
@@ -68,13 +72,12 @@ La proposta iniziale resta il processo esatto della sessione audio. Se senti la 
 
 La variante richiede una catena Teams/WebView2 limitata, tempi di creazione coerenti e lo stesso percorso completo dell'eseguibile fra gli antenati Teams. Gli handle dei processi verificati restano aperti per controllarne la vita. L'opzione manca se non si verifica un antenato Teams distinto; non si passa automaticamente a un altro processo. Due voci esatte con lo stesso PID filtrano lo stesso processo e i figli, anche quando si appoggiano a sessioni native diverse: cambiare soltanto fra quelle voci non cambia l'ambito.
 
-**Controlli** mostra massimo del meter di sessione e massimo PCM dal consenso, su scala 0–32768, pacchetti, campioni e quanti pacchetti Windows ha segnalato come silenziosi. Il meter viene letto ogni due secondi: può perdere una voce breve, non distingue la voce dal rumore e non dimostra l'accuratezza del trascrittore. Meter e PCM non sono una misura comparativa calibrata, anche per possibili differenze di volume e istanti di lettura. Dopo Stop la diagnosi numerica resta in memoria fino al prossimo consenso; non è una registrazione dell'audio. [Procedura Teams](TEAMS-DIAGNOSTICS.md).
+**Controlli** mostra massimo del meter della sorgente e massimo PCM dal consenso, su scala 0–32768, pacchetti, campioni e quanti pacchetti Windows ha segnalato come silenziosi. Il meter viene letto ogni due secondi: può perdere una voce breve, non distingue la voce dal rumore e non dimostra l'accuratezza del trascrittore. Meter e PCM non sono una misura comparativa calibrata, anche per possibili differenze di volume e istanti di lettura. Dopo Stop la diagnosi numerica resta in memoria fino al prossimo consenso; non è una registrazione dell'audio. [Procedura Teams](TEAMS-DIAGNOSTICS.md).
 
 ## Risorse e arresto
 
 Il worker MTA possiede e rilascia le interfacce WASAPI. Callback tardive e
-parametri posseduti restano validi; le attivazioni pendenti sono limitate a
-due. La coda contiene al massimo 32 blocchi PCM da 100 ms, mono 16 kHz.
+parametri posseduti restano validi; le attivazioni asincrone del process loopback pendenti sono limitate a due. Il client dell'uscita viene aperto soltanto dopo la conferma della sua identità. La coda contiene al massimo 32 blocchi PCM da 100 ms, mono 16 kHz.
 
 Il controller forma segmenti limitati con una breve sovrapposizione ai tagli
 forzati e conserva anche le risposte brevi. Deduplica soltanto segmenti
@@ -95,15 +98,11 @@ del solo Whisper. La RAM della GUI durante una call reale non è misurata.
 
 ## Verifiche
 
-I test di layout e segmentazione sono distinti dalle prove su file audio e
-dalla diagnostica del server AI. Lo stato della preview 0.1.17 è in
-[teams18/STATUS.md](loops/teams18/STATUS.md). La causa della call Teams
-segnalata non è dimostrata; la chiamata è terminata prima della verifica
-della cattura. Non sono state eseguite nuove catture reali, prove desktop,
-nuovi replay ASR o richieste AI per questo aggiornamento. Il record della
-0.1.16 resta in [manual17/STATUS.md](loops/manual17/STATUS.md). Il coordinatore
-ha verificato 220 test locali e build release GNU su sorgenti fermi della
-0.1.17; il controllo metadati eseguito a call finita non collauda la cattura.
+I test di layout e segmentazione sono distinti dalle prove su file audio e dalla cattura reale. Stato, build e misure effettive della preview **0.1.18** sono in [output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato 226 test locali e build GNU su sorgenti fermi, più la lettura di sette uscite e una sessione nativa senza cattura.
+
+Dopo la scelta esplicita dell'utente, il coordinatore ha eseguito anche il controllo reale di 12 secondi sull'uscita selezionata: completato senza errore, ascolto osservato, 1198 pacchetti e 191649 campioni, picco PCM 3977/32768 e zero pacchetti segnalati silenziosi da Windows. I campioni sono stati scartati senza salvarli; microfono, ASR, AI e GUI non sono stati avviati. Questo verifica l'arrivo di PCM dal dispositivo scelto, non una cuffia, una call Teams o l'accuratezza del testo. [Contatori sanitizzati](loops/output19/OUTPUT-LEVEL.json).
+
+Il [record 0.1.17](loops/teams18/STATUS.md), con 220 test locali e build GNU su sorgenti fermi, riguarda la variante per processo Teams e un controllo solo metadati a call finita. Non collauda questa nuova cattura di uscita. Il record della 0.1.16 resta in [manual17/STATUS.md](loops/manual17/STATUS.md).
 Il precedente
 [record 0.1.14](review/iteration-14/VALIDATION.json) resta storico. Il confronto
 italiano usa ora anche parlato pubblico FLEURS e segmentazione Rust reale;
@@ -122,7 +121,8 @@ Il setup opzionale permette Turbo Vulkan o Small CPU: vedi
 [motore locale e misure](CALL-TRANSCRIPTION.md). Stop e nuova conferma sono
 necessari dopo un cambio profilo; il setup non avvia l'ascolto.
 
-Fonti: [process loopback Microsoft](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
+Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording),
+[process loopback Microsoft](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
 [ducking](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification),
 [identità della sessione](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiovolumeducknotification-onvolumeducknotification),
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp).

@@ -51,11 +51,11 @@ fn update_attention(previous: &mut Attention, thread: &codex_bridge::ThreadView,
 
 fn audio_diagnostics(audio:&AudioSnapshot)->String {
     let Some(capture)=audio.capture.as_ref() else{return String::new()};
-    let capture_pid=capture.teams_root.map_or(capture.pid,|root|root.0);
+    let source=if capture.output.is_some(){"uscita audio scelta (tutte le app su questa uscita)".into()}else{format!("processo sessione {} · processo catturato {}",capture.pid,capture.teams_root.map_or(capture.pid,|root|root.0))};
     let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"non disponibile".into());
     let health=audio.input_health;
-    format!("Diagnosi audio · processo sessione {} · processo catturato {}\nMassimi dal consenso: sessione {} / 32768 (campionata ogni 2 s), PCM {} / 32768\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
-        capture.pid,capture_pid,meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
+    format!("Diagnosi audio · {source}\nMassimi dal consenso: sorgente {} / 32768 (campionata ogni 2 s), PCM {} / 32768\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
+        meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
 }
 
 #[derive(Clone, Copy)]
@@ -484,10 +484,10 @@ impl Assistant {
             can_listen: self.monitor.is_some() && capture.is_none() && self.call_session.is_none(),
             listening: capture.is_some(), language: self.call_language, candidate_key: candidate.map(|c| c.key), ..Default::default() };
         view.status = if suggested.is_some() { "Possibile chiamata · apri Controlli per avviare" } else { "In attesa · apri Controlli per avviare" }.into();
-        view.scope = candidate.map(|c| if let Some((pid,_))=c.teams_root {format!("{} · Teams e processi figli dal PID {}. Può includere altri contenuti riprodotti dai figli. Microfono escluso.",c.label,pid)}else{format!("{} (PID {}) · audio del processo e figli. Microfono escluso.", c.label, c.pid)})
+        view.scope = candidate.map(|c| if c.output.is_some(){"Audio di tutte le app su questa uscita. Microfono escluso.".into()}else if let Some((pid,_))=c.teams_root {format!("{} · Teams e processi figli dal PID {}. Può includere altri contenuti riprodotti dai figli. Microfono escluso.",c.label,pid)}else{format!("{} (PID {}) · audio del processo e figli. Microfono escluso.", c.label, c.pid)})
             .unwrap_or_else(|| "Nessun ascolto: la rilevazione usa soltanto metadati delle sessioni audio.".into());
         if let Some(audio) = &self.audio {
-            view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: format!("{} · PID {}",c.label,c.teams_root.map_or(c.pid,|root|root.0)) }).collect();
+            view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: if c.output.is_some(){c.label.clone()}else{format!("{} · PID {}",c.label,c.teams_root.map_or(c.pid,|root|root.0))} }).collect();
             if let Some(error) = &audio.last_error { view.status = error.clone(); }
         }
         if let Some(capture) = capture {
@@ -496,7 +496,7 @@ impl Assistant {
                 crate::call_audio::CapturePhase::Listening => "Trascrizione attiva",
                 crate::call_audio::CapturePhase::Stopping => "Arresto in corso…",
             }.into();
-            view.scope = format!("{} · processo {} e figli; può includere altri contenuti riprodotti dai figli. Microfono escluso.", capture.label,capture.teams_root.map_or(capture.pid,|root|root.0));
+            view.scope = if capture.output.is_some(){"Audio di tutte le app su questa uscita. Microfono escluso.".into()}else{format!("{} · processo {} e figli; può includere altri contenuti riprodotti dai figli. Microfono escluso.", capture.label,capture.teams_root.map_or(capture.pid,|root|root.0))};
             let profile=self.call_session.as_ref().map(|s|s.profile_label()).unwrap_or("Trascrizione locale");
             view.provider = if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
                 self.call_session.as_ref().and_then(|s|s.ai_status())
@@ -766,11 +766,11 @@ mod tests {
         let mut assistant=Assistant::new();assistant.config.call_panel=true;
         assistant.call_transcript="PRIVATE SPOKEN WORDS".into();
         assistant.audio=Some(AudioSnapshot{capture:Some(crate::call_audio::CaptureStatus{
-            generation:1,key:2,label:"PRIVATE WINDOW LABEL".into(),pid:30,teams_root:Some((10,20)),state:crate::call_audio::CapturePhase::Listening,
+            generation:1,key:2,label:"PRIVATE WINDOW LABEL".into(),pid:30,teams_root:Some((10,20)),output:None,state:crate::call_audio::CapturePhase::Listening,
         }),input_health:crate::call_audio::InputHealth{packets:10,peak_max:123,silent_packets:4,..Default::default()},session_peak_max:Some(456),..Default::default()});
         let info=audio_diagnostics(assistant.audio.as_ref().unwrap());
         assert!(info.contains("sessione 30")&&info.contains("catturato 10"));
-        assert!(info.contains("PCM 123")&&info.contains("sessione 456"));assert!(!info.contains("PRIVATE"));
+        assert!(info.contains("PCM 123")&&info.contains("sorgente 456"));assert!(!info.contains("PRIVATE"));
         assistant.stop_call();assistant.audio=None;
         assert_eq!(assistant.last_audio_diagnostics,info);assert!(assistant.call_view().provider.contains(&info));
     }
@@ -780,7 +780,7 @@ mod tests {
         assistant.manual_call = false;
         for phase in [crate::call_audio::CapturePhase::Starting, crate::call_audio::CapturePhase::Listening, crate::call_audio::CapturePhase::Stopping] {
             assistant.audio = Some(AudioSnapshot { capture: Some(crate::call_audio::CaptureStatus {
-                generation: 1, key: 2, label: "Synthetic call".into(), pid: 42, teams_root:None, state: phase,
+                generation: 1, key: 2, label: "Synthetic call".into(), pid: 42, teams_root:None, output:None, state: phase,
             }), ..Default::default() });
             let view = assistant.call_view();
             assert!(view.visible); assert!(view.listening); assert!(!view.can_listen);

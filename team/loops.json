@@ -66,7 +66,13 @@
     "reviewMaxUnits": 256,
     "reviewTrigger": "Explicit Rispondi or Ctrl+Caps Lock",
     "transcriptionContinuesDuringReview": true,
-    "microphoneCapture": false
+    "microphoneCapture": false,
+    "captureSourceChoices": [
+      "ExplicitAppProcess",
+      "ExplicitVerifiedTeamsTree",
+      "ExplicitRenderOutput"
+    ],
+    "automaticSourceFallback": false
   },
   "promotion": [
     "scope-complete",
@@ -75,7 +81,7 @@
     "integrated-checks-pass",
     "documented-limitations"
   ],
-  "currentCycle": 18,
+  "currentCycle": 19,
   "cycle16": {
     "branches": {
       "agent/asr-models": "Whisper full/Turbo and matched glossary experiment",
@@ -114,5 +120,22 @@
     "realCallAudioUsed": false,
     "installedBinaryUpdated": true,
     "liveTeamsProblemResolved": false
+  },
+  "cycle19": {
+    "branch": "agent/output-audio-capture",
+    "base": "agent/teams-render-fix",
+    "record": "docs/loops/output19/STATUS.md",
+    "roles": [
+      "output catalog",
+      "capture backend",
+      "coordinator integration/runtime",
+      "independent static review"
+    ],
+    "desktopUsed": false,
+    "microphoneOpened": false,
+    "realOutputLevelsTested": true,
+    "audioSaved": false,
+    "installedBinaryUpdated": true,
+    "liveTeamsCallVerified": false
   }
 }

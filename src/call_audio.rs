@@ -1,4 +1,4 @@
-//! Original NotchLite code. Explicit-consent process loopback, never microphone.
+//! Original NotchLite code. Explicit-consent render loopback, never microphone.
 //! PCM stays in a bounded memory queue; STT/network belong to a separate controller.
 
 mod windows;
@@ -24,6 +24,7 @@ pub struct AudioTarget {
     pub broad_capture: bool,
     pub teams_root: Option<(u32,u64)>,
     pub source_peak: Option<u16>,
+    pub output: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapturePhase { Starting, Listening, Stopping }
@@ -33,8 +34,8 @@ pub enum InputSignal { #[default] Waiting, Receiving, Silent, NoPackets }
 pub struct InputHealth { pub packets:u64, pub samples:u64, pub peak:u16, pub peak_max:u16, pub silent_packets:u64, pub signal:InputSignal }
 impl InputHealth {
     pub fn warning(self)->Option<&'static str> {match self.signal {
-        InputSignal::NoPackets=>Some("Nessun audio ricevuto dall'app selezionata. Verifica la sorgente nei Controlli; Stop e nuova conferma per cambiarla."),
-        InputSignal::Silent=>Some("Campioni audio silenziosi da almeno 12 secondi. Se senti la voce, verifica i livelli nei Controlli. Per Teams puoi provare la sorgente intera app dopo Stop e nuova conferma."),
+        InputSignal::NoPackets=>Some("Nessun audio ricevuto dalla sorgente scelta. Verifica l'app o l'uscita nei Controlli; Stop e nuova conferma per cambiarla."),
+        InputSignal::Silent=>Some("Campioni audio silenziosi da almeno 12 secondi. Se senti la voce, verifica i livelli nei Controlli. Puoi scegliere esplicitamente l’uscita che stai ascoltando dopo Stop e nuova conferma."),
         _=>None,
     }}
 }
@@ -45,6 +46,7 @@ pub struct CaptureStatus {
     pub label: String,
     pub pid: u32,
     pub teams_root: Option<(u32,u64)>,
+    pub output: Option<String>,
     pub state: CapturePhase,
 }
 #[derive(Clone, Debug, Default)]
@@ -69,8 +71,8 @@ struct State {
 impl State {
     fn catalog(&mut self, mut targets: Vec<AudioTarget>, communication_ids: &HashSet<String>) -> Result<(), String> {
         let mut seen = HashSet::new();
-        targets.sort_by_key(|target|target.teams_root.is_some());
-        targets.retain(|target| seen.insert((target.pid, target.process_started, target.session_id.clone(), target.teams_root)));
+        targets.sort_by_key(|target|if target.output.is_some(){0}else if target.teams_root.is_none(){1}else{2});
+        targets.retain(|target| seen.insert((target.pid, target.process_started, target.session_id.clone(), target.teams_root, target.output.clone())));
         targets.truncate(MAX_TARGETS);
         for target in &mut targets {
             target.key = match self.snapshot.candidates.iter().find(|old| same_identity(old, target)) {
@@ -81,7 +83,7 @@ impl State {
         // Ignore belongs to this communications occurrence, not indefinitely to
         // a browser/Teams process that keeps the same active render session.
         self.declined.retain(|key| targets.iter().any(|t| t.key == *key && communication_ids.contains(&t.session_id)));
-        self.snapshot.suggested = targets.iter().find(|t| t.teams_root.is_none() && communication_ids.contains(&t.session_id)
+        self.snapshot.suggested = targets.iter().find(|t| t.output.is_none() && t.teams_root.is_none() && communication_ids.contains(&t.session_id)
             && !self.declined.contains(&t.key)).map(|t| t.key);
         if let Some(capture)=&self.snapshot.capture {
             if capture.state==CapturePhase::Listening {
@@ -105,7 +107,7 @@ impl State {
         self.pcm.clear(); self.partial.clear(); self.snapshot.last_error = None;
         self.snapshot.input_health=InputHealth::default();self.snapshot.session_peak_max=None;
         self.snapshot.capture = Some(CaptureStatus { generation: self.generation, key,
-            label: target.label.clone(), pid: target.pid, teams_root:target.teams_root, state: CapturePhase::Starting });
+            label: target.label.clone(), pid: target.pid, teams_root:target.teams_root, output:target.output.clone(), state: CapturePhase::Starting });
         self.pending = Some(target);
         Ok(self.generation)
     }
@@ -158,7 +160,7 @@ impl State {
     }
 }
 fn same_identity(a: &AudioTarget, b: &AudioTarget) -> bool {
-    a.pid == b.pid && a.process_started == b.process_started && a.session_id == b.session_id && a.teams_root == b.teams_root
+    a.pid == b.pid && a.process_started == b.process_started && a.session_id == b.session_id && a.teams_root == b.teams_root && a.output == b.output
 }
 struct Shared { state: Mutex<State>, stop: AtomicBool, wanted_generation: AtomicU64, wake: windows::Wake }
 impl Shared {
@@ -232,29 +234,105 @@ impl Drop for AudioMonitor {
     }
 }
 
-/// Opt-in metadata-only check. It has no path that calls confirm or opens audio.
+#[derive(Debug,PartialEq,Eq)]
+enum DiagnosticRequest { Counts, Outputs, OutputLevel { id:String,seconds:u64 } }
+fn diagnostic_request(args:&[std::ffi::OsString])->Result<Option<DiagnosticRequest>,String>{
+    let Some(first)=args.first().and_then(|arg|arg.to_str()) else{return Ok(None)};
+    if !matches!(first,"--call-audio-check"|"--call-output-list"|"--call-output-check"){return Ok(None);}
+    if first!="--call-output-check"{
+        if args.len()!=1{return Err("La diagnostica metadati non accetta altri argomenti".into());}
+        return Ok(Some(if first=="--call-output-list"{DiagnosticRequest::Outputs}else{DiagnosticRequest::Counts}));
+    }
+    let mut id=None;let mut seconds=None;let mut index=1;
+    while index<args.len(){
+        let flag=args[index].to_str().ok_or("Argomento non Unicode")?;
+        let value=args.get(index+1).and_then(|arg|arg.to_str()).ok_or("Valore diagnostico mancante")?;
+        match flag{
+            "--output-id" if id.is_none()=>{
+                if value.is_empty()||value.encode_utf16().count()>1024||value.contains('\0'){return Err("Identità uscita non valida".into());}
+                id=Some(value.to_string());
+            },
+            "--seconds" if seconds.is_none()=>{let value=value.parse::<u64>().map_err(|_|"Durata non valida")?;if !(2..=30).contains(&value){return Err("La prova dura da 2 a 30 secondi".into());}seconds=Some(value);},
+            _=>return Err("Usa --call-output-check --output-id ID [--seconds 2..30]; niente dispositivo implicito".into()),
+        }
+        index+=2;
+    }
+    Ok(Some(DiagnosticRequest::OutputLevel{id:id.ok_or("Specifica --output-id dalla lista; nessuna uscita viene scelta automaticamente")?,seconds:seconds.unwrap_or(10)}))
+}
+/// Metadata checks never confirm. The separate level command requires an exact
+/// output ID and bounded duration; it keeps only numeric counters, without STT.
 pub fn run_diagnostic()->Result<bool,String> {
     let args:Vec<_>=std::env::args_os().skip(1).collect();
-    if !args.first().is_some_and(|arg|arg=="--call-audio-check") {return Ok(false);}
-    if args.len()!=1 {return Err("Usa --call-audio-check senza altri argomenti".into());}
+    let Some(request)=diagnostic_request(&args)? else{return Ok(false)};
     let monitor=AudioMonitor::start()?;
     thread::sleep(Duration::from_millis(2200));
     let snapshot=monitor.snapshot();
-    // Counts only: no process IDs, endpoint/session identities or window titles.
-    println!("{}",serde_json::json!({"activeRenderSessions":snapshot.candidates.iter().filter(|target|target.teams_root.is_none()).count(),
-        "selectableSources":snapshot.candidates.len(),
-        "teamsTreeOptions":snapshot.candidates.iter().filter(|target|target.teams_root.is_some()).count(),
-        "teamsRenderSessions":snapshot.teams_render_sessions,
-        "hasSuggestedCandidate":snapshot.suggested.is_some(),"metadataError":snapshot.last_error,
-        "audioCapture":false,"microphoneOpened":false,"guiOpened":false,
-        "detection":"duck-events-or-active-teams-audio-hint","realCallVerified":false}));
+    match request {
+        DiagnosticRequest::Counts=>{
+            println!("{}",serde_json::json!({"activeRenderSessions":snapshot.candidates.iter().filter(|target|target.output.is_none()&&target.teams_root.is_none()).count(),
+                "selectableSources":snapshot.candidates.len(),
+                "outputDevices":snapshot.candidates.iter().filter(|target|target.output.is_some()).count(),
+                "teamsTreeOptions":snapshot.candidates.iter().filter(|target|target.teams_root.is_some()).count(),
+                "teamsRenderSessions":snapshot.teams_render_sessions,
+                "hasSuggestedCandidate":snapshot.suggested.is_some(),"metadataError":snapshot.last_error,
+                "audioCapture":false,"microphoneOpened":false,"guiOpened":false,
+                "detection":"duck-events-or-active-teams-audio-hint","realCallVerified":false}));
+        },
+        DiagnosticRequest::Outputs=>{
+            let devices:Vec<_>=snapshot.candidates.iter().filter_map(|target|target.output.as_ref().map(|id|serde_json::json!({"id":id,"label":target.label}))).collect();
+            println!("{}",serde_json::json!({"outputs":devices,"metadataError":snapshot.last_error,"audioCapture":false,"microphoneOpened":false,"guiOpened":false}));
+        },
+        DiagnosticRequest::OutputLevel{id,seconds}=>{
+            let target=snapshot.candidates.iter().find(|target|target.output.as_deref()==Some(id.as_str())).ok_or("L'uscita esatta non è disponibile; ripeti la lista, senza cambio automatico")?;
+            let key=target.key;let label=target.label.clone();monitor.confirm(key)?;
+            let began=Instant::now();let mut health=InputHealth::default();let mut listening=false;let mut failure=None;
+            while began.elapsed()<Duration::from_secs(seconds){
+                drop(monitor.poll_audio()); // PCM is immediately discarded, never saved or transcribed.
+                let current=monitor.snapshot();
+                if current.input_health.packets>=health.packets{health=current.input_health;}
+                match current.capture.as_ref().map(|capture|capture.state){
+                    Some(CapturePhase::Listening)=>listening=true,
+                    Some(CapturePhase::Starting)=>{},
+                    _=>{failure=Some(current.last_error.unwrap_or_else(||"L'uscita selezionata è stata arrestata".into()));break;},
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            monitor.stop_capture();drop(monitor);
+            if !listening&&failure.is_none(){failure=Some("La cattura non è diventata pronta entro il limite della prova".into());}
+            println!("{}",serde_json::json!({"selectedOutput":label,"requestedSeconds":seconds,"elapsedMillis":began.elapsed().as_millis(),
+                "completed":failure.is_none(),"error":failure,"listeningObserved":listening,
+                "packets":health.packets,"samples":health.samples,"peakPcm":health.peak_max,"silentPackets":health.silent_packets,
+                "aboveDigitalSilence":health.peak_max>2,"audioCapture":true,"microphoneOpened":false,"audioSaved":false,
+                "aiInvoked":false,"transcriptionInvoked":false,"guiOpened":false}));
+        },
+    }
     Ok(true)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     fn target(pid: u32, started: u64, session: &str) -> AudioTarget {
-        AudioTarget { key: 0, label: "Synthetic".into(), pid, process_started: started, session_id: session.into(), broad_capture: false, teams_root:None,source_peak:None }
+        AudioTarget { key: 0, label: "Synthetic".into(), pid, process_started: started, session_id: session.into(), broad_capture: false, teams_root:None,source_peak:None,output:None }
+    }
+    #[test]
+    fn output_choice_is_explicit_stable_by_id_and_never_a_communications_hint() {
+        let output=AudioTarget{output:Some("headphones-A".into()),..target(0,0,"output-A")};
+        let mut state=State::default();let ids=HashSet::from(["output-A".into()]);
+        state.catalog(vec![output.clone()],&ids).unwrap();assert_eq!(state.snapshot.suggested,None);
+        let key=state.snapshot.candidates[0].key;
+        state.catalog(vec![AudioTarget{label:"Renamed, now default".into(),source_peak:Some(50),..output.clone()}],&ids).unwrap();
+        assert_eq!(state.snapshot.candidates[0].key,key);assert_eq!(state.snapshot.suggested,None);
+        state.begin_capture(key).unwrap();assert_eq!(state.snapshot.capture.as_ref().unwrap().output.as_deref(),Some("headphones-A"));
+        state.request_stop(None);state.finish_capture(1);
+        state.catalog(vec![AudioTarget{output:Some("speakers-B".into()),..output}],&ids).unwrap();
+        assert_ne!(state.snapshot.candidates[0].key,key);assert!(state.begin_capture(key).is_err());
+    }
+    #[test]
+    fn level_diagnostic_requires_exact_output_id_and_bounded_duration_before_monitor_start() {
+        let args=|items:&[&str]|items.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        assert_eq!(diagnostic_request(&args(&["--call-output-list"])).unwrap(),Some(DiagnosticRequest::Outputs));
+        assert_eq!(diagnostic_request(&args(&["--call-output-check","--output-id","headphones-A","--seconds","3"])).unwrap(),Some(DiagnosticRequest::OutputLevel{id:"headphones-A".into(),seconds:3}));
+        for invalid in [vec!["--call-output-check"],vec!["--call-output-check","--output-key","1"],vec!["--call-output-check","--output-id","A","--seconds","31"],vec!["--call-output-check","--output-id","A","--output-id","B"],vec!["--call-output-list","--seconds","3"]]{assert!(diagnostic_request(&args(&invalid)).is_err());}
     }
     #[test]
     fn teams_tree_is_a_distinct_explicit_choice_and_levels_never_rebind_it() {

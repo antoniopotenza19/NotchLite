@@ -1,27 +1,45 @@
-# Teams: voce udibile ma cattura silenziosa — preview 0.1.17
+# Audio di Teams o dell'uscita scelta — preview 0.1.18
 
-La comparsa del pannello usa metadati e non prova l'arrivo di voce.
-Se senti chiaramente l'altra persona ma NotchLite segnala silenzio,
-la diagnosi riguarda il percorso audio prima del riconoscimento ASR.
-La causa della chiamata segnalata resta da dimostrare: la call è terminata
-prima della verifica della cattura e l'app installata osservata era 0.1.13.
-Successivamente, su questo PC, la copia installata ferma è stata aggiornata
-alla 0.1.17 con backup verificato, senza avviare la GUI né cambiare profilo
-o impostazioni. Il pacchetto non aggiorna automaticamente altri PC.
+Se senti la voce ma NotchLite riceve silenzio, il punto da verificare è
+la cattura prima del riconoscimento ASR. La 0.1.18 aggiunge una scelta diretta
+per l'uscita Windows, come richiesto dall'utente il 1 dicembre 2026:
+**Uscita audio · nome dispositivo**. Non occorre una sessione Teams attiva.
+Questa modalità si affianca alle sorgenti per processo e non ne diventa
+un ripiego automatico.
 
-## Prova delle sorgenti
+## Usare l'audio delle cuffie
 
-1. Apri **Controlli** e verifica app, PID e ambito della sorgente.
-2. La proposta iniziale resta il **processo esatto** della sessione render.
-   Premi **Trascrivi** per verificare prima la trascrizione senza richieste AI.
-3. Se la voce è udibile ma il testo non arriva, leggi la diagnosi in Controlli
-   mentre l'altra persona parla. Premi **Stop** per conservare i numeri.
-4. Se disponibile, seleziona esplicitamente **Microsoft Teams · intera app**,
-   poi conferma nuovamente **Trascrivi**. Questa è una diversa scelta di
-   ambito e consenso; non viene attivata automaticamente dopo un errore.
-5. Dopo aver verificato l'arrivo del testo, Stop e nuova conferma
-   **Trascrivi + AI** abilitano il pulsante **Rispondi** / **Ctrl+Caps Lock**.
-   La risposta AI parte dal comando; durante la risposta la trascrizione continua.
+1. Abilita **Settings > Call assistant** e apri manualmente il pannello,
+   poi **Controlli**. Se sta ascoltando, premi prima **Stop**.
+2. Nello stesso menu delle app scegli **Uscita audio · nome dispositivo**.
+   I marcatori **predefinita/comunicazioni** sono informazioni sui ruoli
+   Windows: scegli l'uscita su cui senti davvero la call.
+3. Verifica l'ambito indicato: **tutte le app su questa uscita**, microfono
+   escluso. Possono rientrare notifiche, altre schede, un tuo audio riprodotto
+   e un'eco remota; non vengono separati i parlanti.
+4. Conferma **Trascrivi** e verifica il testo mentre viene riprodotta voce.
+   NotchLite non sposta l'audio di Teams né cambia l'uscita di altre app:
+   una call riprodotta su un dispositivo diverso non entra nella scelta.
+5. Dopo Stop, puoi confermare **Trascrivi + AI**. Alla fine della domanda,
+   **Rispondi** o **Ctrl+Caps Lock** richiede la rilettura e la risposta;
+   la trascrizione continua per la domanda seguente.
+
+La sorgente resta legata all'ID esatto del dispositivo scelto. Il nome non
+è una regola per cercarne un altro: una rinomina non seleziona un dispositivo
+diverso e un cambio del predefinito non fa seguire un'altra uscita. Stop,
+disconnessione, invalidazione o errore interrompono il lavoro. Per ripartire
+occorre un nuovo consenso, sulla stessa uscita se disponibile oppure su
+un'altra scelta esplicitamente. Non si apre il microfono, non si
+cambiano le impostazioni audio di Windows e non si passa automaticamente
+da una sorgente per app a una sorgente di uscita.
+
+## Sorgenti per processo, ancora disponibili
+
+La proposta iniziale di una possibile call resta il processo esatto della
+sessione render. Se vuoi mantenere questo ambito, verifica app, PID e
+contatori. Dopo Stop puoi scegliere **Microsoft Teams · intera app**, quando
+è disponibile, e confermare nuovamente **Trascrivi**. Questa variante usa
+un antenato Teams verificato e i suoi figli; non è il mix dell'uscita.
 
 Due voci con lo stesso PID e lo stesso ambito applicano lo stesso filtro
 processo+figli, anche se rappresentano sessioni native diverse. Passare
@@ -54,7 +72,7 @@ massimi dal consenso, pacchetti e campioni. I massimi sono su scala 0–32768:
 
 | Dato | Interpretazione e limite |
 | --- | --- |
-| Massimo sessione | Meter WASAPI letto ogni due secondi; può perdere una voce breve e può non essere disponibile |
+| Massimo sorgente | Meter della sessione o dell'uscita letto nel refresh, circa ogni due secondi; può perdere una voce breve e può non essere disponibile |
 | Massimo PCM | Picco dei campioni ricevuti dal filtro confermato dall'inizio della sessione |
 | Ultimo picco PCM | Ultimo pacchetto, che può essere silenzioso durante una pausa |
 | Segnalati silenziosi da Windows | Numero di pacchetti con flag SILENT restituito da Windows; distinto dal semplice picco basso |
@@ -65,7 +83,7 @@ PCM possono riferirsi a istanti o fasi di volume differenti: il loro rapporto
 non è una misura calibrata della perdita di segnale. Una lettura quasi zero
 successiva non smentisce che la voce fosse udibile durante il problema.
 
-Un massimo di sessione positivo con PCM fermo a zero orienta il controllo
+Un massimo della sorgente positivo con PCM fermo a zero orienta il controllo
 verso filtro, ambito o conversione, senza dimostrare da solo una causa.
 PCM presente senza parole orienta invece ai passi successivi: lingua,
 soglia vocale, segmenti ed esiti STT. Il massimo dall'inizio non prova che
@@ -80,42 +98,122 @@ anche la memoria diagnostica.
 | Messaggio o dato | Significato |
 | --- | --- |
 | Ascolto spento | La rilevazione non ha avviato una cattura |
-| Nessun audio ricevuto dopo 12 s | Non arrivano pacchetti dal processo confermato |
+| Nessun audio ricevuto dopo 12 s | Non arrivano pacchetti dalla sorgente confermata |
 | Campioni silenziosi da almeno 12 s | Nessun picco PCM sopra il piccolo limite di segnale nella finestra; può essere una pausa o un problema di cattura |
 | Audio ricevuto, ma sotto soglia | Il gate vocale non ha ancora rilevato campioni sufficienti per un segmento parlato |
 | Segmenti > 0, esiti ancora assenti | Il motore locale sta elaborando; errori e timeout sono riportati |
 | Esiti vuoti | Il motore restituisce testo vuoto; controlla sorgente, lingua e profilo |
 | Sessione non disponibile | Proprietario o identità cambiati: scegli nuovamente e conferma |
 
-## Rilevamento e diagnostica senza cattura
+## Diagnostica da riga di comando
 
-Sessioni render attive e notifiche communications/ducking sono indizi di
-possibile call, non consenso all'ascolto. Una WebView2 viene associata a Teams
-solo con antenati verificati; non ogni msedgewebview2.exe è Teams.
-GetProcessId viene ricontrollato per non seguire proprietari cambiati o
-sessioni ambigue.
+Le tre diagnostiche hanno scopi diversi:
 
-`notchlite.exe --call-audio-check` osserva circa 2,2 secondi di metadati e
-restituisce conteggi. Non apre la cattura o il microfono, non avvia Whisper
-o GUI e non stampa PID, nomi o identificatori. Le opzioni di ambito sono
-separate dalle sessioni: per esempio, due sessioni native con due varianti
-Teams possono produrre **activeRenderSessions: 2**, **teamsTreeOptions: 2**
-e **selectableSources: 4**. Quattro scelte non equivalgono a quattro sessioni.
+| Comando | Cosa apre e restituisce |
+| --- | --- |
+| `--call-audio-check` | Solo metadati e conteggi del catalogo, senza cattura o identificatori stampati |
+| `--call-output-list` | Solo elenco delle uscite render attive, con ID esatto e nome locale; nessun client di cattura |
+| `--call-output-check --output-id ID [--seconds 2..30]` | Apre deliberatamente il loopback dell'uscita indicata per un controllo dei livelli; scarta i campioni senza salvarli o trascriverli |
+
+Il controllo dei livelli imposta il limite richiesto (predefinito:10s),
+poi richiede Stop. Non apre finestre o microfono e non invoca Whisper o AI.
+Deve ricevere un ID della lista: non sceglie da solo la prima uscita, non
+segue il predefinito e non passa a un'altra uscita se l'ID non è disponibile.
+L'elenco contiene nomi e identificatori locali del PC: tienili fuori da
+Git e rimuovili dai rapporti pubblici.
+
+Usa argomenti separati, senza interpolare l'ID in una stringa di shell.
+Questo esempio Python elenca le uscite e richiede una selezione esplicita;
+il secondo comando apre la cattura solo dopo quella scelta:
+
+```python
+import json
+import subprocess
+from pathlib import Path
+
+exe = Path(r"C:\percorso\NotchLite\notchlite.exe")
+
+def run_json(args):
+    result = subprocess.run(
+        [str(exe), *args], shell=False, capture_output=True,
+        encoding="utf-8", check=True, timeout=45,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    return json.loads(result.stdout)
+
+outputs = run_json(["--call-output-list"])["outputs"]
+if not outputs:
+    raise RuntimeError("Nessuna uscita attiva disponibile")
+for index, output in enumerate(outputs):
+    print(index, output["label"])
+index = int(input("Indice dell'uscita da verificare: "))
+if not 0 <= index < len(outputs):
+    raise ValueError("Nessuna uscita valida selezionata")
+selected = outputs[index]
+report = run_json([
+    "--call-output-check", "--output-id", selected["id"],
+    "--seconds", "10",
+])
+print(report)
+```
+
+Leggi `completed`, `error`, `listeningObserved`, `packets`, `samples`,
+`peakPcm` e `silentPackets`. Un `aboveDigitalSilence` positivo indica solo
+un picco PCM sopra il piccolo limite digitale, non una parola riconosciuta
+né una trascrizione corretta. Un esito tecnico completato non certifica
+che la voce desiderata fosse presente. Il JSON del controllo contiene
+soltanto dati e contatori, non campioni PCM; anche il nome locale dell'uscita
+va tolto prima di pubblicare il report.
+
+I conteggi delle sorgenti sono distinti dalle sessioni. Per il catalogo
+pubblicato, `selectableSources` è la somma di `activeRenderSessions`,
+`teamsTreeOptions` e `outputDevices`. Due sessioni native, due varianti Teams
+e tre uscite costituiscono sette scelte, non sette sessioni native.
+
+Le sessioni render e gli eventi communications/ducking restano indizi di
+possibile call, non consenso all'ascolto. La presenza di una cuffia o di
+un altoparlante non propone da sola una chiamata e non avvia la cattura.
 
 ## Stato delle prove
 
-La nuova opzione e i contatori aiutano a verificare il caso reale, ma non
-sono una soluzione Teams già collaudata in chiamata. In questo ciclo non
-sono state eseguite nuove catture reali, prove desktop o nuovi replay ASR.
-La causa originale resta aperta; non è dimostrato che cambiare cuffie,
-modello o una voce duplicata risolva il problema. Build, test e limiti sono
-registrati dal coordinatore in [teams18/STATUS.md](loops/teams18/STATUS.md).
-Il coordinatore ha verificato **220 test locali e build release GNU** su
-sorgenti fermi (`a398475`). Il controllo solo metadati dopo la fine della
-call ha osservato una sessione nativa, zero sessioni Teams e zero opzioni
-Teams: non dimostra l'acquisizione della voce o la disponibilità della nuova
-scelta durante una call. I replay delle preview precedenti restano prove
-del loro specifico scenario.
+La 0.1.18 prepara una cattura diretta dell'uscita scelta, ma una nuova voce
+nel menu non dimostra che la call Teams segnalata sia risolta. Build, prove
+e limiti effettivi sono registrati dal coordinatore in
+[output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato
+**226 test locali e build release GNU** su sorgenti fermi, più un controllo
+solo metadati con sette uscite e una sessione nativa, senza sessioni Teams.
+Quel controllo ha verificato l'elenco, senza aprire una cattura. Il rifiuto di un ID inesistente è stato verificato prima della conferma, senza aprire audio.
 
-Fonti: [sample Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
+Successivamente, dopo la scelta esplicita dell'utente, il coordinatore ha
+eseguito `--call-output-check` sull'ID esatto dell'uscita selezionata per
+12 secondi. Il [report sanitizzato](loops/output19/OUTPUT-LEVEL.json) registra:
+
+| Risultato | Valore osservato |
+| --- | --- |
+| Completato / errore | true / nessuno |
+| Ascolto osservato | true |
+| Durata trascorsa | 12016 ms |
+| Pacchetti / campioni | 1198 / 191649 |
+| Picco PCM | 3977 / 32768 |
+| Pacchetti segnalati silenziosi | 0 |
+| Sopra il silenzio digitale | true |
+
+È una prova reale dell'arrivo di PCM dall'uscita scelta dall'utente. I
+campioni sono stati scartati senza salvarli; non sono stati aperti microfono,
+Whisper, AI o GUI. Non è una prova di cuffie, di conversazione Teams o di
+accuratezza ASR. Il nome e l'ID del dispositivo non sono inclusi nei rapporti
+pubblici. La causa della precedente cattura Teams silenziosa resta distinta
+da questa verifica riuscita del percorso di uscita.
+
+Su questo PC la copia chiusa è stata aggiornata dalla 0.1.17 alla 0.1.18 con backup e hash verificati; profilo Whisper e impostazioni sono rimasti invariati, senza avvio della GUI. Questo aggiornamento locale non vale automaticamente per altri PC.
+
+La call originaria è terminata prima della diagnosi coordinata: sentire la
+voce mentre appariva l'avviso resta un dato dell'utente, non smentito dai
+successivi picchi quasi nulli fuori da quell'intervallo. Il record della
+0.1.17, con 220 test e nuova sorgente Teams, è
+[teams18/STATUS.md](loops/teams18/STATUS.md); non è una prova della modalità
+uscita della 0.1.18. I replay ASR e AI precedenti restano storici.
+
+Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording),
+[sample Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
 [GetProcessId e stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).

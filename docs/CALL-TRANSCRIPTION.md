@@ -2,7 +2,7 @@
 
 Il modulo `call_stt` usa **whisper.cpp locale, CPU o Vulkan esplicito** per convertire brevi segmenti
 audio in testo sul PC. Non apre microfoni, sessioni WASAPI, browser o client
-di rete. L'acquisizione dell'app selezionata e l'invio del testo a Codex sono
+di rete. L'acquisizione della sorgente scelta (app o uscita audio esplicita) e l'invio del testo a Codex sono
 responsabilità distinte del controller della call.
 
 ## Preparazione

@@ -6,7 +6,8 @@ use ::windows::core::{implement, Interface, PCWSTR, PWSTR, GUID, HRESULT};
 use ::windows::Win32::Foundation::{CloseHandle, BOOL, FILETIME, HANDLE, WAIT_TIMEOUT};
 use ::windows::Win32::Media::Audio::*;
 use ::windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
-use ::windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
+use ::windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
+use ::windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
 use ::windows::Win32::System::Threading::*;
 use ::windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot,Process32FirstW,Process32NextW,PROCESSENTRY32W,TH32CS_SNAPPROCESS};
 
@@ -80,6 +81,52 @@ unsafe fn owned_wide(value: PWSTR) -> Option<String> {
     let result = copy_wide(PCWSTR(value.as_ptr()));
     CoTaskMemFree(Some(value.as_ptr().cast()));
     result
+}
+
+fn valid_output_id(id:&str)->bool {
+    !id.is_empty()&&!id.contains('\0')&&id.encode_utf16().count()<MAX_ID_UNITS
+}
+fn render_endpoint_active(flow:EDataFlow,state:DEVICE_STATE)->bool {flow==eRender&&state==DEVICE_STATE_ACTIVE}
+fn output_identity_matches(expected:&str,actual:Option<&str>,live:bool)->bool {
+    valid_output_id(expected)&&actual==Some(expected)&&live
+}
+/// Metadata only. Never opens an IAudioClient or a microphone endpoint.
+pub(super) fn render_device_live(device:&IMMDevice)->bool {
+    let flow=device.cast::<IMMEndpoint>().ok().and_then(|endpoint|unsafe{endpoint.GetDataFlow()}.ok());
+    let state=unsafe{device.GetState()}.ok();
+    matches!((flow,state),(Some(flow),Some(state)) if render_endpoint_active(flow,state))
+}
+/// Must be called on the owner's initialized COM apartment. The exact ID is
+/// pinned: changing Windows' default output never redirects this selection.
+pub(super) fn open_render_device(id:&str)->Result<IMMDevice,String>{
+    if !valid_output_id(id){return Err("Invalid selected output device identity".into());}
+    let enumerator:IMMDeviceEnumerator=unsafe{CoCreateInstance(&MMDeviceEnumerator,None,CLSCTX_ALL)}.map_err(|error|error.to_string())?;
+    let wide:Vec<_>=id.encode_utf16().chain(Some(0)).collect();
+    let device=unsafe{enumerator.GetDevice(PCWSTR(wide.as_ptr()))}.map_err(|error|format!("Selected output is unavailable: {error}"))?;
+    let actual=unsafe{device.GetId().ok().and_then(|value|owned_wide(value))};
+    if !output_identity_matches(id,actual.as_deref(),render_device_live(&device)){return Err("The selected device is not an active render output".into());}
+    Ok(device)
+}
+fn friendly_output_name(device:&IMMDevice)->String{
+    // Device_FriendlyName, from the Windows property-key contract. Only the
+    // generic property-store feature is needed, not Function Discovery.
+    let key=PROPERTYKEY{fmtid:GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),pid:14};
+    let name=unsafe{device.OpenPropertyStore(STGM_READ)}.ok()
+        .and_then(|store|unsafe{store.GetValue(&key)}.ok()).map(|value|value.to_string()).unwrap_or_default();
+    let name:String=name.chars().filter(|ch|!ch.is_control()).take(160).collect();
+    if name.trim().is_empty(){"Dispositivo di uscita".into()}else{name.trim().into()}
+}
+fn default_render_id(enumerator:&IMMDeviceEnumerator,role:ERole)->Option<String>{
+    let device=unsafe{enumerator.GetDefaultAudioEndpoint(eRender,role)}.ok()?;
+    unsafe{device.GetId().ok().and_then(|value|owned_wide(value))}
+}
+fn output_target(id:&str,name:&str,media:Option<&str>,communications:Option<&str>,peak:Option<u16>)->AudioTarget{
+    let marker=match(media==Some(id),communications==Some(id)){
+        (true,true)=>" · predefinita e comunicazioni",(true,false)=>" · predefinita",
+        (false,true)=>" · comunicazioni",_=>"",
+    };
+    AudioTarget{key:0,label:format!("Uscita audio · {name}{marker}"),pid:0,process_started:0,
+        session_id:format!("output:{id}"),broad_capture:true,teams_root:None,source_peak:peak,output:Some(id.into())}
 }
 
 pub(super) struct Process { handle: HANDLE, pub(super) started: u64, label: String, path:Option<String>, broad: bool, teams_hint:bool }
@@ -243,7 +290,7 @@ impl Session {
         let label=if process.teams_hint {format!("Microsoft Teams · processo {} ({})",self.pid,process.label)}else{process.label.clone()};
         Some(AudioTarget { key: 0, label, pid: self.pid,
             process_started: process.started, session_id: id.to_string(), broad_capture: process.broad, teams_root:None,
-            source_peak:None })
+            source_peak:None,output:None })
     }
     fn source_peak(&self)->Option<u16>{
         self.meter.as_ref().and_then(|meter|unsafe{meter.GetPeakValue()}.ok()).and_then(meter_peak)
@@ -258,22 +305,45 @@ impl Session {
 }
 impl Drop for Session { fn drop(&mut self) { unsafe { let _ = self.control.UnregisterAudioSessionNotification(&self.callback); } } }
 
-struct Device { manager: IAudioSessionManager2, duck: Option<IAudioVolumeDuckNotification>, created: IAudioSessionNotification, sessions: HashMap<String, Session> }
+struct Device {
+    endpoint:IMMDevice, meter:Option<IAudioMeterInformation>,
+    manager:Option<IAudioSessionManager2>, duck:Option<IAudioVolumeDuckNotification>,
+    created:Option<IAudioSessionNotification>, sessions:HashMap<String,Session>,
+}
 impl Device {
-    fn new(device: &IMMDevice, signals: &Arc<Signals>) -> ::windows::core::Result<Self> {
-        let manager = unsafe { device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)? };
-        let duck: IAudioVolumeDuckNotification = DuckCallback { signals: Arc::clone(signals) }.into();
-        let created: IAudioSessionNotification = CreatedCallback { signals: Arc::clone(signals) }.into();
-        // Duck events are optional hints, not a prerequisite for cataloguing
-        // render sessions or explicitly selecting a Teams/WebView2 stream.
-        let duck=unsafe { manager.RegisterDuckNotification(PCWSTR::null(), &duck) }.ok().map(|_|duck);
-        if let Err(error) = unsafe { manager.RegisterSessionNotification(&created) } {
-            if let Some(duck)=&duck {unsafe { let _ = manager.UnregisterDuckNotification(duck); }} return Err(error);
-        }
-        Ok(Self { manager, duck, created, sessions: HashMap::new() })
+    fn new(device:&IMMDevice,signals:&Arc<Signals>)->Self{
+        let meter=unsafe{device.Activate::<IAudioMeterInformation>(CLSCTX_ALL,None)}.ok();
+        let mut result=Self{endpoint:device.clone(),meter,manager:None,duck:None,created:None,sessions:HashMap::new()};
+        result.connect_sessions(signals);result
+    }
+    fn connect_sessions(&mut self,signals:&Arc<Signals>){
+        if self.manager.is_some(){return;}
+        let Ok(manager)=(unsafe{self.endpoint.Activate::<IAudioSessionManager2>(CLSCTX_ALL,None)}) else{return;};
+        let callback:IAudioSessionNotification=CreatedCallback{signals:Arc::clone(signals)}.into();
+        if unsafe{manager.RegisterSessionNotification(&callback)}.is_err(){return;}
+        self.created=Some(callback);
+        let callback:IAudioVolumeDuckNotification=DuckCallback{signals:Arc::clone(signals)}.into();
+        if unsafe{manager.RegisterDuckNotification(PCWSTR::null(),&callback)}.is_ok(){self.duck=Some(callback);}
+        self.manager=Some(manager);
+    }
+    fn reset_sessions(&mut self){
+        self.sessions.clear();
+        if let Some(manager)=self.manager.take(){unsafe{
+            if let Some(created)=self.created.take(){let _=manager.UnregisterSessionNotification(&created);}
+            if let Some(duck)=self.duck.take(){let _=manager.UnregisterDuckNotification(&duck);}
+        }}
+    }
+    fn output_target(&self,id:&str,media:Option<&str>,communications:Option<&str>)->Option<AudioTarget>{
+        if !valid_output_id(id)||!render_device_live(&self.endpoint){return None;}
+        let peak=self.meter.as_ref().and_then(|meter|unsafe{meter.GetPeakValue()}.ok()).and_then(meter_peak);
+        Some(output_target(id,&friendly_output_name(&self.endpoint),media,communications,peak))
     }
     fn refresh(&mut self, signals: &Arc<Signals>, remaining: &mut usize, registered: &mut usize, teams:&mut HashSet<String>) -> ::windows::core::Result<Vec<AudioTarget>> {
-        let list = unsafe { self.manager.GetSessionEnumerator()? };
+        // A transient metadata/registration failure must not permanently hide
+        // app sources. Retry only on the existing bounded refresh cadence.
+        self.connect_sessions(signals);
+        let Some(manager)=&self.manager else{return Ok(Vec::new())};
+        let list = unsafe { manager.GetSessionEnumerator()? };
         // GetCount after registration is required to enable new-session events.
         let count = unsafe { list.GetCount()? }.clamp(0, MAX_TARGETS as i32);
         let mut alive = HashSet::new(); let mut result = Vec::new();let mut extras=Vec::new();
@@ -314,15 +384,7 @@ impl Device {
         result.extend(extras);Ok(result)
     }
 }
-impl Drop for Device {
-    fn drop(&mut self) {
-        self.sessions.clear();
-        unsafe {
-            let _ = self.manager.UnregisterSessionNotification(&self.created);
-            if let Some(duck)=&self.duck {let _ = self.manager.UnregisterDuckNotification(duck);}
-        }
-    }
-}
+impl Drop for Device {fn drop(&mut self){self.reset_sessions();}}
 struct Com;
 impl Drop for Com { fn drop(&mut self) { unsafe { CoUninitialize(); } } }
 
@@ -399,6 +461,10 @@ pub(super) fn run(shared: Arc<Shared>, ready: SyncSender<Result<(), String>>) {
 }
 
 fn selected_live(devices: &HashMap<String, Device>, target: &AudioTarget) -> bool {
+    if let Some(id)=&target.output {
+        return valid_output_id(id)&&target.pid==0&&target.process_started==0&&target.teams_root.is_none()
+            &&devices.get(id).is_some_and(|device|render_device_live(&device.endpoint));
+    }
     devices.values().any(|device| device.sessions.get(&target.session_id)
         .and_then(|session|if target.teams_root.is_some(){session.tree_target(&target.session_id)}else{session.target(&target.session_id)})
         .is_some_and(|current| same_identity(&current, target)))
@@ -454,16 +520,21 @@ fn refresh(enumerator: &IMMDeviceEnumerator, devices: &mut HashMap<String, Devic
     // budget is a real bound, not only a bound on the published snapshot.
     devices.retain(|id, _| live.contains(id));
     let mut targets = Vec::new(); let mut teams=HashSet::new();let mut remaining = MAX_TARGETS;
+    let media=default_render_id(enumerator,eMultimedia);let communications=default_render_id(enumerator,eCommunications);
     let mut registered = devices.values().map(|d| d.sessions.len()).sum();
     for (id, endpoint) in endpoints {
         if signals.shared.stop.load(Ordering::Acquire) { break; }
-        if !devices.contains_key(&id) {
-            match Device::new(&endpoint, signals) { Ok(device) => { devices.insert(id.clone(), device); }, Err(_) => continue }
+        if !devices.contains_key(&id){devices.insert(id.clone(),Device::new(&endpoint,signals));}
+        if let Some(device)=devices.get_mut(&id){
+            if let Some(target)=device.output_target(&id,media.as_deref(),communications.as_deref()){targets.push(target);}
+            match device.refresh(signals,&mut remaining,&mut registered,&mut teams){
+                Ok(native)=>targets.extend(native),
+                Err(_)=>{registered=registered.saturating_sub(device.sessions.len());device.reset_sessions();}
+            }
         }
-        if let Some(device) = devices.get_mut(&id) { targets.extend(device.refresh(signals, &mut remaining, &mut registered,&mut teams).map_err(|e| e.to_string())?); }
     }
     if count != 0 && devices.is_empty() && !signals.shared.stop.load(Ordering::Acquire) {
-        return Err("Core Audio session notifications are unavailable".into());
+        return Err("Core Audio output metadata is unavailable".into());
     }
     Ok((targets,teams))
 }
@@ -479,7 +550,7 @@ fn retain_communications(ids: &mut HashMap<String, Instant>, targets: &[AudioTar
 
 fn proposal_ids(targets:&mut [AudioTarget],communications:&HashMap<String,Instant>,teams:&HashSet<String>)->HashSet<String> {
     // A correlated communication event is stronger than the Teams fallback.
-    targets.sort_by_key(|target|(target.teams_root.is_some(),!communications.contains_key(&target.session_id),!teams.contains(&target.session_id)));
+    targets.sort_by_key(|target|(target.output.is_some(),target.teams_root.is_some(),!communications.contains_key(&target.session_id),!teams.contains(&target.session_id)));
     let mut ids:HashSet<_>=communications.keys().cloned().collect();
     ids.extend(teams.iter().cloned());
     ids
@@ -492,7 +563,7 @@ mod tests {
     fn early_duck_is_not_lost_but_unknown_ids_expire() {
         let start = Instant::now(); let mut ids = HashMap::from([("instance".into(), start)]);
         retain_communications(&mut ids, &[], start + Duration::from_secs(1)); assert_eq!(ids.len(), 1);
-        let target = AudioTarget { key: 1, label: "Fake".into(), pid: 1, process_started: 1, session_id: "instance".into(), broad_capture: false,teams_root:None,source_peak:None };
+        let target = AudioTarget { key: 1, label: "Fake".into(), pid: 1, process_started: 1, session_id: "instance".into(), broad_capture: false,teams_root:None,source_peak:None,output:None };
         retain_communications(&mut ids, &[target], start + Duration::from_secs(9)); assert_eq!(ids.len(), 1);
         retain_communications(&mut ids, &[], start + Duration::from_secs(20)); assert!(ids.is_empty());
     }
@@ -514,7 +585,7 @@ mod tests {
     }
     #[test]
     fn active_teams_can_offer_consent_without_a_new_duck_event_but_cannot_capture() {
-        let mut teams=AudioTarget { key:0,label:"Microsoft Teams · msedgewebview2.exe".into(),pid:5,process_started:50,session_id:"teams-active".into(),broad_capture:true,teams_root:None,source_peak:None };
+        let mut teams=AudioTarget { key:0,label:"Microsoft Teams · msedgewebview2.exe".into(),pid:5,process_started:50,session_id:"teams-active".into(),broad_capture:true,teams_root:None,source_peak:None,output:None };
         let unrelated=AudioTarget {label:"msedgewebview2.exe".into(),session_id:"outlook".into(),..teams.clone()};
         let communications=HashMap::new();let mut targets=vec![unrelated,teams.clone()];
         assert!(proposal_ids(&mut targets,&communications,&HashSet::new()).is_empty(),"Display labels never grant a Teams hint");
@@ -527,8 +598,8 @@ mod tests {
     }
     #[test]
     fn exact_communications_event_precedes_teams_audio_hint() {
-        let mut targets=vec![AudioTarget{key:0,label:"Microsoft Teams · ms-teams.exe".into(),pid:5,process_started:50,session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:None},
-            AudioTarget{key:0,label:"Discord.exe".into(),pid:6,process_started:60,session_id:"communication".into(),broad_capture:false,teams_root:None,source_peak:None}];
+        let mut targets=vec![AudioTarget{key:0,label:"Microsoft Teams · ms-teams.exe".into(),pid:5,process_started:50,session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:None,output:None},
+            AudioTarget{key:0,label:"Discord.exe".into(),pid:6,process_started:60,session_id:"communication".into(),broad_capture:false,teams_root:None,source_peak:None,output:None}];
         let ids=proposal_ids(&mut targets,&HashMap::from([("communication".into(),Instant::now())]),&HashSet::from(["teams".into()]));
         let mut state=State::default();state.catalog(targets,&ids).unwrap();
         assert_eq!(state.snapshot.candidates[0].session_id,"communication");
@@ -536,7 +607,7 @@ mod tests {
     }
     #[test]
     fn stream_owner_change_retires_old_identity_and_requires_new_consent() {
-        let old=AudioTarget{key:0,label:"Teams audio".into(),pid:5,process_started:50,session_id:"same-instance".into(),broad_capture:true,teams_root:None,source_peak:None};
+        let old=AudioTarget{key:0,label:"Teams audio".into(),pid:5,process_started:50,session_id:"same-instance".into(),broad_capture:true,teams_root:None,source_peak:None,output:None};
         let ids=HashSet::from([old.session_id.clone()]);let mut state=State::default();
         state.catalog(vec![old.clone()],&ids).unwrap();let old_key=state.snapshot.candidates[0].key;
         let generation=state.begin_capture(old_key).unwrap();assert!(state.listening(generation));
@@ -605,7 +676,7 @@ mod tests {
     #[test]
     fn whole_teams_tree_is_a_separate_manual_choice_even_after_exact_is_ignored(){
         let exact=AudioTarget{key:0,label:"Teams processo".into(),pid:40,process_started:400,
-            session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:Some(100)};
+            session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:Some(100),output:None};
         let tree=AudioTarget{label:"Teams intera app".into(),teams_root:Some((20,200)),broad_capture:true,..exact.clone()};
         let mut targets=vec![tree.clone(),exact.clone()];
         let ids=proposal_ids(&mut targets,&HashMap::new(),&HashSet::from(["teams".into()]));
@@ -616,6 +687,41 @@ mod tests {
         assert_ne!(exact_key,tree_key);assert_eq!(state.snapshot.suggested,Some(exact_key));
         state.decline(exact_key);state.catalog(vec![tree,exact],&ids).unwrap();
         assert!(state.snapshot.suggested.is_none(),"Ignoring the exact suggestion must not automatically propose the broader tree");
+    }
+
+    #[test]
+    fn output_identity_rejects_missing_changed_or_inactive_devices_without_default_fallback(){
+        let id="{0.0.0.00000000}.{selected-headphones}";
+        assert!(output_identity_matches(id,Some(id),true));
+        assert!(!output_identity_matches(id,Some("different-current-default"),true));
+        assert!(!output_identity_matches(id,None,true));
+        assert!(!output_identity_matches(id,Some(id),false));
+        assert!(!valid_output_id(""));assert!(!valid_output_id("speaker\0microphone"));
+        assert!(!valid_output_id(&"x".repeat(MAX_ID_UNITS)));
+        assert!(!valid_output_id(&"😀".repeat(MAX_ID_UNITS/2)),"Bound UTF-16 units, not UTF-8 bytes or scalar count");
+    }
+    #[test]
+    fn only_active_render_endpoints_can_become_output_sources(){
+        assert!(render_endpoint_active(eRender,DEVICE_STATE_ACTIVE));
+        assert!(!render_endpoint_active(eCapture,DEVICE_STATE_ACTIVE));
+        for state in [DEVICE_STATE_DISABLED,DEVICE_STATE_NOTPRESENT,DEVICE_STATE_UNPLUGGED]{assert!(!render_endpoint_active(eRender,state));}
+    }
+    #[test]
+    fn default_marker_changes_do_not_redirect_the_explicit_output_identity(){
+        let chosen="headphones-A";
+        let first=output_target(chosen,"Cuffie",Some(chosen),Some(chosen),Some(200));
+        let later=output_target(chosen,"Cuffie rinominate",Some("speakers-B"),Some("headset-C"),Some(0));
+        assert!(first.label.contains("predefinita e comunicazioni"));
+        assert!(!later.label.contains("predefinita"));assert_eq!(first.output,Some(chosen.into()));
+        assert_eq!(first.pid,0);assert!(first.teams_root.is_none());assert!(same_identity(&first,&later));
+        assert!(!same_identity(&first,&output_target("headphones-B","Cuffie",None,None,None)));
+        let mut rows=vec![first];
+        let ids=proposal_ids(&mut rows,&HashMap::new(),&HashSet::new());
+        assert!(ids.is_empty(),"Merely listing an output never signals a call");
+        let mut state=State::default();state.catalog(rows,&ids).unwrap();
+        assert!(state.snapshot.suggested.is_none());assert!(state.snapshot.capture.is_none());
+        let key=state.snapshot.candidates[0].key;
+        state.catalog(vec![later],&HashSet::new()).unwrap();assert_eq!(state.snapshot.candidates[0].key,key);
     }
 
 }
