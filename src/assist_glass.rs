@@ -9,6 +9,7 @@ use windows::Win32::System::Registry::{RegGetValueW,HKEY_CURRENT_USER,RRF_RT_REG
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW,SPI_GETHIGHCONTRAST,SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+use crate::assist_style;
 
 #[repr(C)]
 struct HighContrast {size:u32,flags:u32,scheme:*mut u16}
@@ -47,13 +48,22 @@ pub fn apply(hwnd:HWND,dpi:u32,graphite:bool)->bool {
     if enabled {
         let _=attributes(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&BOOL(1));
         let _=attributes(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&DWMWCP_ROUND);
+        // Documented DWM frame roles; text editors remain opaque in the caller.
+        let _=attributes(hwnd,DWMWA_BORDER_COLOR,&assist_style::FRAME_EDGE);
+        let _=attributes(hwnd,DWMWA_CAPTION_COLOR,&assist_style::BODY);
+        let _=attributes(hwnd,DWMWA_TEXT_COLOR,&assist_style::TEXT);
         let px=|dip:u32|((u64::from(dip)*u64::from(dpi.max(1))+48)/96).max(1) as i32;
-        let margins=MARGINS{cxLeftWidth:px(8),cxRightWidth:px(8),cyTopHeight:px(40),cyBottomHeight:px(8)};
+        let edge=px(assist_style::GLASS_EDGE_DIP);
+        let margins=MARGINS{cxLeftWidth:edge,cxRightWidth:edge,cyTopHeight:px(assist_style::GLASS_HEADER_DIP),cyBottomHeight:edge};
         accepted=attributes(hwnd,DWMWA_SYSTEMBACKDROP_TYPE,&DWMSBT_TRANSIENTWINDOW)
             && unsafe{DwmExtendFrameIntoClientArea(hwnd,&margins)}.is_ok();
     }
     if !accepted {
         let _=attributes(hwnd,DWMWA_SYSTEMBACKDROP_TYPE,&DWMSBT_NONE);
+        let _=attributes(hwnd,DWMWA_BORDER_COLOR,&DWMWA_COLOR_DEFAULT);
+        let _=attributes(hwnd,DWMWA_CAPTION_COLOR,&DWMWA_COLOR_DEFAULT);
+        let _=attributes(hwnd,DWMWA_TEXT_COLOR,&DWMWA_COLOR_DEFAULT);
+        let _=attributes(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&DWMWCP_DEFAULT);
         unsafe{let _=DwmExtendFrameIntoClientArea(hwnd,&MARGINS::default());}
     }
     accepted

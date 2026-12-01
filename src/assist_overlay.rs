@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::assist_layout::{self, Monitor, PlacementError, ScreenRect};
 use crate::codex_bridge::AnswerKey;
 use crate::call_panel_size::{self, SizeDip};
+use crate::call_panel_position::{self, PositionDip};
 use crate::{theme, worker};
 
 const MAX_ROWS: usize = 128;
@@ -318,9 +319,12 @@ impl OverlayManager {
         };
         let queue = Rc::clone(self.queue.get_or_insert_with(|| Rc::new(ActionQueue { actions: RefCell::new(VecDeque::new()), wake: Cell::new(self.wake) })));
         if dashboard && self.dashboard.is_none() { self.dashboard = Some(OverlayWindow::create(Kind::Dashboard, monitor.work, Rc::clone(&queue), None)?); }
-        if call && self.call_size.is_none() { self.call_size = Some(Rc::new(CallResizeState::new(call_panel_size::load(), available_work))); }
+        if call && self.call_size.is_none() {
+            let state=CallResizeState::new(call_panel_size::load(),available_work);
+            state.position.replace(call_panel_position::load());self.call_size=Some(Rc::new(state));
+        }
         if let Some(size) = &self.call_size {
-            size.work.set(available_work);
+            size.work.set(available_work);*size.device.borrow_mut()=monitor.device.clone();
             size.dashboard.set(self.dashboard.as_ref().map(|window| window.hwnd).unwrap_or_default());
         }
         if call && self.call.is_none() { self.call = Some(OverlayWindow::create(Kind::Call, monitor.work, queue, self.call_size.clone())?); }
@@ -330,12 +334,15 @@ impl OverlayManager {
             .map(|w| unsafe { GetDpiForWindow(w.hwnd) }).unwrap_or(96);
         for _ in 0..2 {
             let preferred = self.call_size.as_ref().map(|size| size.preferred.get()).unwrap_or_default();
-            let layout = match assist_layout::overlay_rects_sized(available_work, dpi, dashboard, call, preferred) {
+            let floating=call&&self.call_size.as_ref().is_some_and(|size|size.manual());
+            let layout = match panel_layout(available_work,dpi,dashboard,call,preferred,floating) {
                 Ok(layout) => layout, Err(error) => { self.unavailable(error); return Ok(()); }
             };
             if let (Some(window), Some(rect)) = (&self.dashboard, layout.dashboard) { window.position(rect, dpi)?; }
             if let (Some(window), Some(rect)) = (&self.call, layout.call) {
-                if !window.state.resize.as_ref().is_some_and(|size| size.sizing.get()) { window.position(rect, dpi)?; }
+                if !window.state.resize.as_ref().is_some_and(|size| size.sizing.get()) {
+                    let rect=window.state.resize.as_ref().map_or(rect,|size|size.place(rect,dpi));window.position(rect, dpi)?;
+                }
             }
             let actual = [&self.dashboard, &self.call].into_iter().flatten().next().map(|w| unsafe { GetDpiForWindow(w.hwnd) }).unwrap_or(dpi);
             if actual == dpi { break; }
@@ -407,17 +414,28 @@ enum Content { Dashboard(DashboardView), Call(CallView) }
 struct CallResizeState {
     preferred: Cell<SizeDip>, work: Cell<ScreenRect>, dashboard: Cell<HWND>,
     sizing: Cell<bool>, changed: Cell<bool>, save_failed: Cell<bool>,
+    position: RefCell<Option<PositionDip>>, device: RefCell<String>, moving:Cell<bool>,
+    position_changed:Cell<bool>, position_failed:Cell<bool>, gesture_start:Cell<Option<ScreenRect>>,
 }
 impl CallResizeState {
     fn new(preferred: SizeDip, work: ScreenRect) -> Self {
         Self { preferred: Cell::new(preferred), work: Cell::new(work), dashboard: Cell::new(HWND::default()),
-            sizing: Cell::new(false), changed: Cell::new(false), save_failed: Cell::new(false) }
+            sizing: Cell::new(false), changed: Cell::new(false), save_failed: Cell::new(false),
+            position:RefCell::new(None),device:RefCell::new(String::new()),moving:Cell::new(false),position_changed:Cell::new(false),position_failed:Cell::new(false),gesture_start:Cell::new(None) }
+    }
+    fn manual(&self)->bool {self.position.borrow().as_ref().is_some_and(|position|position.device==*self.device.borrow())}
+    fn place(&self,rect:ScreenRect,dpi:u32)->ScreenRect {
+        self.position.borrow().as_ref().and_then(|position|call_panel_position::place(position,&self.device.borrow(),self.work.get(),dpi,rect.width(),rect.height())).unwrap_or(rect)
+    }
+    fn remember(&self,rect:ScreenRect,dpi:u32){
+        if let Some(position)=call_panel_position::from_rect(&self.device.borrow(),self.work.get(),dpi,rect){
+            if self.position.borrow().as_ref()!=Some(&position){self.position.replace(Some(position));self.position_changed.set(true);}
+        }
     }
     fn persist(&self, hwnd: HWND) {
-        if !self.changed.replace(false) { return; }
-        let failed = call_panel_size::save(self.preferred.get()).is_err();
-        self.save_failed.set(failed);
-        set_text(hwnd, if failed { "NotchLite · Assistente call · dimensione non salvata" } else { "NotchLite · Assistente call" });
+        if self.changed.replace(false)||self.save_failed.get(){self.save_failed.set(call_panel_size::save(self.preferred.get()).is_err());}
+        if self.position_changed.replace(false)||self.position_failed.get(){self.position_failed.set(call_panel_position::save(self.position.borrow().as_ref()).is_err());}
+        set_text(hwnd, if self.save_failed.get()||self.position_failed.get(){"NotchLite · Assistente call · layout non salvato"}else{"NotchLite · Assistente call"});
     }
     fn dashboard_window(&self) -> Option<HWND> {
         let hwnd = self.dashboard.get();
@@ -444,7 +462,7 @@ fn clear_dashboard_peer(closed: HWND) {
         }
     }
 }
-struct PaintResources { font: HFONT, heading: HFONT, background: HBRUSH, input: HBRUSH, highlight: HBRUSH,
+struct PaintResources { font: HFONT, heading: HFONT, body:HFONT, label:HFONT, background: HBRUSH, input: HBRUSH, highlight: HBRUSH,
     bg: COLORREF, fg: COLORREF, accent: COLORREF, accent_fg: COLORREF, input_bg: COLORREF, border_color: COLORREF, high_contrast:bool }
 impl PaintResources {
     fn new(dpi: u32, kind: Kind) -> Result<Self> {
@@ -454,25 +472,41 @@ impl PaintResources {
         let input_bg = if contrast {bg} else {color(if kind == Kind::Call { theme::card() } else { theme::card_hover() }, theme::bg())};
         let accent = if contrast {COLORREF(unsafe{GetSysColor(COLOR_HIGHLIGHT)})} else {color(theme::accent(), theme::bg())};
         let accent_fg = if contrast {COLORREF(unsafe{GetSysColor(COLOR_HIGHLIGHTTEXT)})} else {bg};
-        let font = unsafe { CreateFontW(-scale(if kind == Kind::Call { 15 } else { 13 }, dpi), 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0,
+        let graphite_call=kind==Kind::Call&&theme::graphite()&&!contrast;
+        let bg=if graphite_call{crate::assist_style::BODY}else{bg};let fg=if graphite_call{crate::assist_style::TEXT}else{fg};
+        let input_bg=if graphite_call{crate::assist_style::SURFACE}else{input_bg};let accent=if graphite_call{crate::assist_style::ACCENT}else{accent};
+        let accent_fg=if graphite_call{bg}else{accent_fg};
+        let family=if kind==Kind::Call{crate::assist_style::font_family()}else{w!("Segoe UI")};
+        let font = unsafe { CreateFontW(-scale(if kind == Kind::Call { crate::assist_style::UI_DIP } else { 13 }, dpi), 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0,
             DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32,
-            CLEARTYPE_QUALITY.0 as u32, DEFAULT_PITCH.0 as u32, w!("Segoe UI")) };
+            CLEARTYPE_QUALITY.0 as u32, DEFAULT_PITCH.0 as u32, family) };
         if font.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay font")); }
-        let heading = unsafe { CreateFontW(-scale(if kind == Kind::Call { 16 } else { 13 }, dpi), 0, 0, 0, FW_SEMIBOLD.0 as i32, 0, 0, 0,
+        let heading = unsafe { CreateFontW(-scale(if kind == Kind::Call { crate::assist_style::TITLE_DIP } else { 13 }, dpi), 0, 0, 0, FW_SEMIBOLD.0 as i32, 0, 0, 0,
             DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32,
-            CLEARTYPE_QUALITY.0 as u32, DEFAULT_PITCH.0 as u32, w!("Segoe UI")) };
+            CLEARTYPE_QUALITY.0 as u32, DEFAULT_PITCH.0 as u32, family) };
+        let create_text=|dip:i32,weight:i32|unsafe{CreateFontW(-scale(dip,dpi),0,0,0,weight,0,0,0,DEFAULT_CHARSET.0 as u32,OUT_DEFAULT_PRECIS.0 as u32,CLIP_DEFAULT_PRECIS.0 as u32,CLEARTYPE_QUALITY.0 as u32,DEFAULT_PITCH.0 as u32,family)};
+        let body=if kind==Kind::Call{create_text(crate::assist_style::BODY_DIP,FW_NORMAL.0 as i32)}else{HFONT::default()};
+        let label=if kind==Kind::Call{create_text(crate::assist_style::LABEL_DIP,FW_SEMIBOLD.0 as i32)}else{HFONT::default()};
         let background = unsafe { CreateSolidBrush(bg) }; let input = unsafe { CreateSolidBrush(input_bg) };
-        let border_color = if contrast {fg} else {color(theme::border(), theme::bg())};
+        let border_color = if contrast {fg} else if graphite_call{crate::assist_style::BORDER}else{color(theme::border(), theme::bg())};
         let highlight = unsafe { CreateSolidBrush(accent) };
-        let resources = Self { font, heading, background, input, highlight, bg, fg, accent, accent_fg, input_bg, border_color, high_contrast:contrast };
-        if heading.is_invalid() || background.is_invalid() || input.is_invalid() || highlight.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay resources")); }
+        let resources = Self { font, heading, body, label, background, input, highlight, bg, fg, accent, accent_fg, input_bg, border_color, high_contrast:contrast };
+        if (kind==Kind::Call&&(body.is_invalid()||label.is_invalid())) || heading.is_invalid() || background.is_invalid() || input.is_invalid() || highlight.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay resources")); }
         Ok(resources)
     }
+}
+fn control_font(paint:&PaintResources,id:i32,kind:Kind)->HFONT{
+    if id==99{return paint.heading;}
+    if kind==Kind::Call{
+        if matches!(id,CALL_TRANSCRIPT|CALL_SUGGESTION){return paint.body;}
+        if matches!(id,CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL){return paint.label;}
+    }paint.font
 }
 impl Drop for PaintResources {
     fn drop(&mut self) { unsafe {
         if !self.font.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.font.0)); }
         if !self.heading.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.heading.0)); }
+        for font in [self.body,self.label]{if !font.is_invalid(){let _=DeleteObject(HGDIOBJ(font.0));}}
         if !self.background.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.background.0)); }
         if !self.input.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.input.0)); }
         if !self.highlight.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.highlight.0)); }
@@ -497,7 +531,7 @@ impl OverlayWindow {
             call_controls:Cell::new(false),glass:Cell::new(false),review_hotkey:Cell::new(ReviewHotkey::Inactive) });
         let hwnd = unsafe {
             let instance = GetModuleHandleW(None)?;
-            let class = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: instance.into(), lpszClassName: w!("NotchLiteAssistOverlay"),
+            let class = WNDCLASSW { style:CS_DBLCLKS, lpfnWndProc: Some(wndproc), hInstance: instance.into(), lpszClassName: w!("NotchLiteAssistOverlay"),
                 hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS { return Err(Error::from_win32()); }
             CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT | WS_EX_TOPMOST, w!("NotchLiteAssistOverlay"),
@@ -543,7 +577,7 @@ impl OverlayWindow {
 fn update_resources(hwnd:HWND,state:&WindowState,dpi:u32)->Result<()> {
     let next=PaintResources::new(dpi,state.kind)?;
     // Native children must stop referring to the old HFONT before it drops.
-    for (id,child) in state.controls.borrow().iter() {unsafe{SendMessageW(*child,WM_SETFONT,WPARAM((if *id==99{next.heading.0}else{next.font.0})as usize),LPARAM(1));}}
+    for (id,child) in state.controls.borrow().iter() {unsafe{SendMessageW(*child,WM_SETFONT,WPARAM(control_font(&next,*id,state.kind).0 as usize),LPARAM(1));}}
     let previous=state.paint.replace(next);drop(previous);state.dpi.set(dpi);
     if state.kind==Kind::Call {state.glass.set(crate::assist_glass::apply(hwnd,dpi,theme::graphite()));}
     unsafe{let _=InvalidateRect(hwnd,None,true);}Ok(())
@@ -585,10 +619,10 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
             0, 0, 1, 1, hwnd, HMENU(id as usize as *mut core::ffi::c_void), GetModuleHandleW(None)?, None)? };
         state.controls.borrow_mut().push((id, control));
         let paint = state.paint.borrow();
-        unsafe { SendMessageW(control, WM_SETFONT, WPARAM((if id == 99 { paint.heading.0 } else { paint.font.0 }) as usize), LPARAM(0)); }
+        unsafe { SendMessageW(control, WM_SETFONT, WPARAM(control_font(&paint,id,state.kind).0 as usize), LPARAM(0)); }
         Ok(())
     };
-    child(99, w!("STATIC"), if state.kind == Kind::Dashboard { "Codex dashboard" } else { "Call" }, 0, false)?;
+    if state.kind==Kind::Dashboard {child(99,w!("STATIC"),"Codex dashboard",0,false)?;}
     child(CLOSE, w!("BUTTON"), if state.kind == Kind::Call { "Chiudi" } else { "Close" }, 0, true)?;
     if state.kind == Kind::Dashboard {
         for id in [CONNECTION, USAGE, RESOURCES, STATUS] { child(id, w!("STATIC"), "", 0, false)?; }
@@ -735,7 +769,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
 fn resize_label(state: &WindowState) {
     if let Some(resize) = &state.resize {
         let size = resize.preferred.get();
-        set_text(state.control(CALL_RESIZE), if resize.save_failed.get() { "Non salvato" }
+        set_text(state.control(CALL_RESIZE), if resize.save_failed.get()||resize.position_failed.get() { "Non salvato" }
             else if size.width > SizeDip::COMPACT.width || size.height > SizeDip::COMPACT.height { "Compatto" } else { "Ingrandisci" });
     }
 }
@@ -743,6 +777,20 @@ fn resize_label(state: &WindowState) {
 /// Apply the same bounded layout as periodic refresh, without any coordinator or audio action.
 fn resize_call(hwnd: HWND, state: &WindowState, requested: SizeDip, drag: Option<&mut RECT>) -> Result<()> {
     let Some(resize) = &state.resize else { return Ok(()); };
+    if resize.manual(){
+        let fit=assist_layout::overlay_rects_sized(resize.work.get(),state.dpi.get(),false,true,requested)
+            .ok().and_then(|layout|layout.call).ok_or_else(||Error::new(E_FAIL,"Call panel does not fit its monitor"))?;
+        let mut current=RECT::default();
+        if let Some(proposed)=drag.as_ref(){current=**proposed;}else{unsafe{GetWindowRect(hwnd,&mut current)?;}}
+        let candidate=ScreenRect{left:current.left,top:current.top,right:current.left.saturating_add(fit.width()),bottom:current.top.saturating_add(fit.height())};
+        let rect=call_panel_position::clamp_rect(resize.work.get(),candidate).ok_or_else(||Error::new(E_FAIL,"Invalid call panel bounds"))?;
+        resize.remember(rect,state.dpi.get());
+        if let Some(proposed)=drag{*proposed=RECT{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom};}
+        else{unsafe{SetWindowPos(hwnd,None,rect.left,rect.top,rect.width(),rect.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;}}
+        let actual=SizeDip::from_pixels(rect.width(),rect.height(),state.dpi.get()).ok_or_else(||Error::new(E_FAIL,"Invalid DPI"))?;
+        if resize.preferred.replace(actual)!=actual{resize.changed.set(true);}
+        resize_label(state);return Ok(());
+    }
     let peer = resize.dashboard_window();
     let dashboard = peer.is_some();
     let layout = assist_layout::overlay_rects_sized(resize.work.get(), state.dpi.get(), dashboard, true, requested)
@@ -1094,6 +1142,23 @@ unsafe fn draw_call_button(state: &WindowState, item: &DRAWITEMSTRUCT) {
     let _ = RestoreDC(item.hDC, saved);
 }
 
+fn panel_layout(work:ScreenRect,dpi:u32,dashboard:bool,call:bool,size:SizeDip,floating:bool)->std::result::Result<assist_layout::OverlayRects,PlacementError>{
+    if call&&floating {
+        let call=assist_layout::overlay_rects_sized(work,dpi,false,true,size)?.call;
+        let dashboard=if dashboard{assist_layout::overlay_rects_sized(work,dpi,true,false,size)?.dashboard}else{None};
+        Ok(assist_layout::OverlayRects{dashboard,call})
+    }else{assist_layout::overlay_rects_sized(work,dpi,dashboard,call,size)}
+}
+fn caption_drag_hit(x:i32,y:i32,width:i32,dpi:u32)->bool {
+    x>=scale(8,dpi)&&x<width-scale(158,dpi)&&y>=scale(6,dpi)&&y<scale(36,dpi)
+}
+unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
+    let saved=SaveDC(dc);if saved==0{return;}
+    let paint=state.paint.borrow();SelectObject(dc,HGDIOBJ(paint.heading.0));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,paint.fg);
+    let mut bounds=RECT{left:scale(12,state.dpi.get()),top:scale(8,state.dpi.get()),right:client.right-scale(158,state.dpi.get()),bottom:scale(36,state.dpi.get())};
+    let mut label:Vec<u16>="Assistente call".encode_utf16().collect();
+    DrawTextW(dc,&mut label,&mut bounds,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);let _=RestoreDC(dc,saved);
+}
 unsafe fn draw_call_cards(dc: HDC, state: &WindowState, client: RECT) {
     if state.call_controls.get(){return;}
     let Ok(body) = assist_layout::call_reader_rects(client.right, client.bottom, state.dpi.get()) else { return; };
@@ -1103,7 +1168,7 @@ unsafe fn draw_call_cards(dc: HDC, state: &WindowState, client: RECT) {
     SelectObject(dc, GetStockObject(DC_PEN)); SetDCPenColor(dc, paint.border_color);
     for i in 0..2 {
         let label = body.labels[i]; let editor = body.editors[i];
-        let _ = RoundRect(dc, label.left, label.top - 1, label.right, editor.bottom + 1, scale(10, state.dpi.get()), scale(10, state.dpi.get()));
+        let _ = RoundRect(dc, label.left, label.top - 1, label.right, editor.bottom + 1, scale(14, state.dpi.get()), scale(14, state.dpi.get()));
     }
     let _ = RestoreDC(dc, saved);
 }
@@ -1149,7 +1214,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             }
             else if id == CALL_RESIZE && notification == BN_CLICKED {
                 if let Some(size) = &state.resize {
-                    if size.save_failed.get() { size.changed.set(true); }
+                    if size.save_failed.get()||size.position_failed.get() { size.changed.set(true);size.position_changed.set(true); }
                     else {
                         let current = size.preferred.get();
                         let target = if current.width > SizeDip::COMPACT.width || current.height > SizeDip::COMPACT.height { SizeDip::COMPACT } else { SizeDip::EXPANDED };
@@ -1174,12 +1239,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 let edge = scale(6, state.dpi.get());
                 let left = x >= rect.left && x < rect.left + edge;
                 let bottom = y < rect.bottom && y >= rect.bottom - edge;
-                return LRESULT(if left && bottom { HTBOTTOMLEFT } else if left { HTLEFT } else if bottom { HTBOTTOM } else { HTCLIENT } as isize);
+                return LRESULT(if left && bottom { HTBOTTOMLEFT } else if left { HTLEFT } else if bottom { HTBOTTOM } else if caption_drag_hit(x.saturating_sub(rect.left),y.saturating_sub(rect.top),rect.right.saturating_sub(rect.left),state.dpi.get()) { HTCAPTION } else { HTCLIENT } as isize);
             }
         }
         WM_GETMINMAXINFO if state.kind == Kind::Call => {
             if let (Some(size), Some(info)) = (&state.resize, (lparam.0 as *mut MINMAXINFO).as_mut()) {
-                if let Ok(layout) = assist_layout::overlay_rects_sized(size.work.get(), state.dpi.get(), size.dashboard_window().is_some(), true, SizeDip { width: 4096, height: 4096 }) {
+                if let Ok(layout) = assist_layout::overlay_rects_sized(size.work.get(), state.dpi.get(), !size.manual()&&size.dashboard_window().is_some(), true, SizeDip { width: 4096, height: 4096 }) {
                     if let Some(call) = layout.call {
                         info.ptMinTrackSize = POINT { x: scale(300, state.dpi.get()), y: scale(480, state.dpi.get()) };
                         info.ptMaxTrackSize = POINT { x: call.width(), y: call.height() };
@@ -1188,7 +1253,29 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 }
             }
         }
-        WM_ENTERSIZEMOVE if state.kind == Kind::Call => { if let Some(size) = &state.resize { size.sizing.set(true); } return LRESULT(0); }
+        WM_ENTERSIZEMOVE if state.kind == Kind::Call => {
+            if let Some(size)=&state.resize{
+                size.sizing.set(true);size.moving.set(false);let mut rect=RECT::default();
+                size.gesture_start.set(GetWindowRect(hwnd,&mut rect).ok().map(|_|ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom}));
+            }return LRESULT(0);
+        }
+        WM_MOVING if state.kind==Kind::Call=>{
+            if let(Some(size),Some(rect))=(&state.resize,(lparam.0 as *mut RECT).as_mut()){
+                let proposed=ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom};
+                if let Some(bounded)=call_panel_position::clamp_rect(size.work.get(),proposed){
+                    *rect=RECT{left:bounded.left,top:bounded.top,right:bounded.right,bottom:bounded.bottom};size.moving.set(true);
+                }else{let _=GetWindowRect(hwnd,rect);}
+            }return LRESULT(1);
+        }
+        WM_NCLBUTTONDBLCLK if state.kind==Kind::Call&&wparam.0==HTCAPTION as usize=>{
+            if let Some(size)=&state.resize{
+                let previous=size.position.replace(None);let changed=size.position_changed.get();
+                match resize_call(hwnd,state,size.preferred.get(),None){
+                    Ok(())=>{size.position_changed.set(true);size.persist(hwnd);},
+                    Err(_)=>{size.position.replace(previous);size.position_changed.set(changed);state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per la posizione predefinita. Il pannello resta dove lo hai spostato.".into()));},
+                }
+            }return LRESULT(0);
+        }
         WM_SIZING if state.kind == Kind::Call => {
             if let Some(rect) = (lparam.0 as *mut RECT).as_mut() {
                 if let Some(requested) = SizeDip::from_pixels(rect.right.saturating_sub(rect.left), rect.bottom.saturating_sub(rect.top), state.dpi.get()) {
@@ -1203,6 +1290,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // Escape may restore the original native rect instead of the last proposal.
                 let mut actual = RECT::default();
                 if GetWindowRect(hwnd, &mut actual).is_ok() {
+                    let final_rect=ScreenRect{left:actual.left,top:actual.top,right:actual.right,bottom:actual.bottom};
+                    if size.moving.replace(false)&&size.gesture_start.take().is_some_and(|start|start.left!=actual.left||start.top!=actual.top){size.remember(final_rect,state.dpi.get());}
                     if let Some(final_size) = SizeDip::from_pixels(actual.right.saturating_sub(actual.left), actual.bottom.saturating_sub(actual.top), state.dpi.get()) {
                         if resize_call(hwnd, state, final_size, None).is_ok() { size.persist(hwnd); }
                     }
@@ -1241,7 +1330,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     let body=RECT{left:edge,top:scale(40,state.dpi.get()),right:rect.right-edge,bottom:rect.bottom-edge};
                     FillRect(dc,&body,state.paint.borrow().background);
                 }else{FillRect(dc, &rect, state.paint.borrow().background);}
-                if state.kind == Kind::Call { draw_call_cards(dc, state, rect); }
+                if state.kind == Kind::Call { draw_call_title(dc,state,rect);draw_call_cards(dc, state, rect); }
             } }
             let _ = EndPaint(hwnd, &ps); return LRESULT(0);
         }
@@ -1255,6 +1344,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             if id == STATUS { if let Ok(content) = state.content.try_borrow() { if let Content::Dashboard(view) = &*content {
                 if let Some(row) = view.rows.iter().find(|r| Some(&r.id) == view.selected_id.as_ref()) { ink = attention_color(row, ink); }
             } } }
+            if matches!(id,CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL)&&!resources.high_contrast&&theme::graphite(){ink=crate::assist_style::SECONDARY;}
             if id == CALL_STATUS && !resources.high_contrast { if let Ok(content) = state.content.try_borrow() { if let Content::Call(view) = &*content { if view.listening { ink = COLORREF(0x005858FF); } } } }
             SetTextColor(dc, ink); SetBkColor(dc, if is_input { resources.input_bg } else { resources.bg });
             return LRESULT(if is_input { resources.input.0 } else { resources.background.0 } as isize);
@@ -1275,6 +1365,30 @@ mod tests {
         size.dashboard.set(HWND(0x1234usize as *mut core::ffi::c_void));
         assert!(size.dashboard_window().is_none());
         assert!(size.dashboard.get().is_invalid());
+    }
+    #[test]
+    fn caption_drag_does_not_take_controls_resize_edges_or_editor_selection() {
+        for dpi in [96,120,144,192] {
+            let px=|value|scale(value,dpi);let width=px(420);
+            assert!(caption_drag_hit(px(20),px(18),width,dpi));
+            for (x,y) in [(2,18),(350,18),(20,44),(20,200)]{assert!(!caption_drag_hit(px(x),px(y),width,dpi));}
+        }
+    }
+    #[test]
+    fn manual_layout_keeps_size_and_position_when_dashboard_visibility_changes() {
+        let work=ScreenRect{left:-1080,top:190,right:0,bottom:1920};
+        let desired=SizeDip{width:1000,height:900};
+        let alone=panel_layout(work,96,false,true,desired,true).unwrap().call.unwrap();
+        let both=panel_layout(work,96,true,true,desired,true).unwrap().call.unwrap();
+        assert_eq!((alone.width(),alone.height()),(both.width(),both.height()));
+        let size=CallResizeState::new(desired,work);*size.device.borrow_mut()="secondary".into();
+        size.remember(ScreenRect{left:-1050,top:500,right:-50,bottom:1400},96);
+        assert!(size.manual());assert_eq!(size.place(alone,96),size.place(both,96));
+        *size.device.borrow_mut()="different display".into();assert!(!size.manual());
+        assert_eq!(size.place(both,96),both);
+        let narrow=ScreenRect{left:0,top:0,right:640,bottom:1000};
+        assert!(panel_layout(narrow,96,true,true,SizeDip::COMPACT,true).is_ok());
+        assert!(panel_layout(narrow,96,true,true,SizeDip::COMPACT,false).is_err(),"Reset must retain the manual position when anchored peers cannot fit");
     }
     #[test]
     fn disabled_manager_has_no_windows_queue_or_retained_provider_data() {

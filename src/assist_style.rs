@@ -1,0 +1,51 @@
+// Original NotchLite module. SPDX-License-Identifier: Apache-2.0
+//! Call-reader roles. Opaque reading surfaces accompany the native glass frame.
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::COLORREF;
+
+pub const BODY_DIP:i32=16;
+pub const UI_DIP:i32=13;
+pub const TITLE_DIP:i32=17;
+pub const LABEL_DIP:i32=12;
+pub const GLASS_EDGE_DIP:u32=8;
+pub const GLASS_HEADER_DIP:u32=40;
+
+/// A system font, already used by the notch. GDI performs system substitution
+/// on Windows versions where the variable family is unavailable.
+pub fn font_family()->PCWSTR {w!("Segoe UI Variable Text")}
+
+const fn rgb(value:u32)->COLORREF {
+    COLORREF(((value>>16)&255)|(value&0x00ff00)|((value&255)<<16))
+}
+pub const BODY:COLORREF=rgb(0x171A1F);
+pub const SURFACE:COLORREF=rgb(0x21252C);
+pub const TEXT:COLORREF=rgb(0xF0F3F6);
+pub const SECONDARY:COLORREF=rgb(0xADB6C1);
+pub const BORDER:COLORREF=rgb(0x46505C);
+pub const ACCENT:COLORREF=rgb(0xACC6DA);
+pub const FRAME_EDGE:COLORREF=rgb(0x59636F);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn luminance(color:COLORREF)->f64 {
+        let channel=|shift:u32|{
+            let value=f64::from((color.0>>shift)&255)/255.0;
+            if value<=0.04045 {value/12.92}else{((value+0.055)/1.055).powf(2.4)}
+        };
+        channel(0)*0.2126+channel(8)*0.7152+channel(16)*0.0722
+    }
+    fn contrast(a:COLORREF,b:COLORREF)->f64 {
+        let (a,b)=(luminance(a),luminance(b));
+        (a.max(b)+0.05)/(a.min(b)+0.05)
+    }
+    #[test]
+    fn reader_and_secondary_text_keep_aa_contrast_on_opaque_surfaces() {
+        for surface in [BODY,SURFACE] {
+            for ink in [TEXT,SECONDARY,ACCENT] {
+                assert!(contrast(ink,surface)>=4.5,"Text must remain readable without a backdrop");
+            }
+        }
+        assert!(contrast(BODY,ACCENT)>=4.5,"Primary action keeps dark readable text");
+    }
+}

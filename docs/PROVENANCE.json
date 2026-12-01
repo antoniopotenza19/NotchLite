@@ -28,14 +28,14 @@
     "performance_measured": false,
     "package_integrity_checked": true,
     "measurement_script_smoke_test": "passed on PowerShell process; not an app benchmark",
-    "rust_tests_passed": 226,
+    "rust_tests_passed": 233,
     "visual_interaction_tested": false,
     "visual_test_limitation": "No desktop input, screenshots or native dialogs. New task controls reviewed in source, file fixtures and pure geometry tests; no current normal GUI startup.",
     "performance_report": "docs/PERFORMANCE-0.1.13.md",
     "compiler": "rustc 1.100.0 x86_64-pc-windows-gnu",
     "previous_build_app_run": false,
     "previous_build_performance_measured": false,
-    "review_validation": "docs/loops/output19/VALIDATION.json",
+    "review_validation": "docs/loops/glass20/VALIDATION.json",
     "last_gui_observed_version": "0.1.2",
     "last_performance_measured_version": "0.1.13",
     "historical_performance_report": "docs/PERFORMANCE-0.1.2.md",
@@ -61,9 +61,9 @@
     "active_chat_bridge_evidence": "docs/review/iteration-9/VALIDATION.json",
     "call_resize_implemented": true,
     "call_backend_evidence": "docs/loops/output19/VALIDATION.json",
-    "performance_scope": "No 0.1.18 GUI/CPU/RAM benchmark; only a chosen-output level check, without ASR/AI.",
+    "performance_scope": "No 0.1.19 resource benchmark or normal GUI launch; pure geometry/contrast tests and privacy metadata only.",
     "installed_binary_verified": true,
-    "preview_scope": "Explicit chosen render output, all app audio there; bounded level-only hardware test succeeded. Teams and ASR on this route remain unverified.",
+    "preview_scope": "Graphite glass typography and remembered within-monitor call-panel drag. Native rendering/drag/sharing remain untested.",
     "headless_text_tasks_synthetic_tested": true,
     "headless_text_resource_report": "docs/loops/validation/INTEGRATION.json",
     "historical_ui_performance_scope": "Installed native UI, main notch and 640x900 DIP call panel visible, fresh restart, no transcription started. Listening-off status checked after sample. Excludes Whisper, Codex daemon, other processes and GPU memory.",
@@ -80,7 +80,9 @@
     "teams_tree_source_live_tested": false,
     "output_device_capture_implemented": true,
     "output_device_levels_runtime_tested": true,
-    "headphones_capture_tested": false
+    "headphones_capture_tested": false,
+    "call_panel_drag_implemented": true,
+    "call_panel_drag_native_tested": false
   },
   "modified_upstream_files": [
     ".github/workflows/ci.yml",
@@ -144,8 +146,8 @@
     "tools/set_icon.py"
   ],
   "binary": {
-    "sha256": "fa3d7186c8b59e65f43bf317df4c08226386d487dcf9c9a096d54e4f48adcfcb",
-    "bytes": 2577408
+    "sha256": "9202f529d292c472b247f3fed1d035b1b68a4afc7aee9917da24711e38dbf087",
+    "bytes": 2586112
   },
   "new_source_files": [
     "src/assist.rs",
@@ -176,14 +178,16 @@
     "src/profile.rs",
     "src/window_policy.rs",
     "src/call_tasks.rs",
-    "examples/manual_review_replay.rs"
+    "examples/manual_review_replay.rs",
+    "src/assist_style.rs",
+    "src/call_panel_position.rs"
   ],
   "review_methods": [
     "project-local Graphify AST workflow",
     "project-local Ponytail implementation and review guidance with MIT provenance",
     "three-agent review with independent verification"
   ],
-  "version": "0.1.18",
+  "version": "0.1.19",
   "visual_reference": {
     "url": "https://www.instagram.com/p/DgEXHeggzMe/",
     "product": "Noci Share",
