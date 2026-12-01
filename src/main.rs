@@ -4,6 +4,7 @@
 mod anim;
 mod assist;
 mod assist_glass;
+mod assist_style;
 mod assist_layout;
 mod assist_metrics;
 mod assist_overlay;
@@ -14,6 +15,7 @@ mod call_stt;
 mod call_session;
 mod call_coach;
 mod call_panel_size;
+mod call_panel_position;
 mod codex_bridge;
 mod codex_server;
 mod codex_diagnostic;
