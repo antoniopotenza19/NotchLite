@@ -1,0 +1,15 @@
+{
+  "updated": true,
+  "installedVersion": "0.1.21",
+  "binary": {
+    "sha256": "eb088a3252bf479fd746970e0c4b8fa7593cf4b6ec80403a3d1a8373c5c290ff",
+    "bytes": 2597376
+  },
+  "previousVersion": "0.1.20",
+  "previousBinarySha256": "0f9d796382357f49a3c6761deaf96dfef2633011f9e460a0a5b885a37c27cd5e",
+  "settingsWhisperAndExistingPanelLayoutUnchanged": true,
+  "normalAppStarted": false,
+  "desktopUsed": false,
+  "nativeDragTested": false,
+  "screenSharingTested": false
+}

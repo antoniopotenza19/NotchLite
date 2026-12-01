@@ -1,6 +1,6 @@
 # Registro dei loop â€” 30 novembre 2026
 
-Stato corrente: preview 0.1.20 su `agent/cross-monitor-panel`, con notch che si riduce da sola e pannello call trascinabile tra monitor. [Registro e limiti attuali](float21/STATUS.md). I dati seguenti conservano il ciclo originario 0.1.14.
+Stato corrente: preview 0.1.21 su `agent/panel-interaction-polish`, con timer di riduzione, annullamento dei gesti e selezione del testo live corretti. [Registro e limiti attuali](polish22/STATUS.md). I dati seguenti conservano il ciclo originario 0.1.14.
 
 Il primo ciclo Ã¨ completato nel branch `agent/coordinator`, preview 0.1.14.
 Il checkout principale e la preview installata 0.1.13 restano invariati.

@@ -1,4 +1,4 @@
-# Grafite, caratteri e movimento — preview 0.1.20
+# Grafite, caratteri e movimento — preview 0.1.21
 
 La notch e il pannello call condividono la famiglia di sistema **Segoe UI
 Variable Text** e gli stessi colori Graphite: sfondo `#14171B`, superficie
@@ -52,6 +52,21 @@ un avviso. **Ingrandisci/Compatto** e i bordi di ridimensionamento restano
 utilizzabili. Le dimensioni usano `call-panel-size.json`; **Non salvato**
 consente di ritentare il salvataggio dal pulsante.
 
+La 0.1.21 conserva le attese della notch anche quando Windows consegna un
+vecchio evento timer dopo la riapertura. **Esc** durante uno spostamento o
+ridimensionamento ripristina preferenze e pannelli del gesto annullato.
+
+## Leggere e copiare il testo live
+
+Seleziona il testo come in un normale editor. Nuove parole conservano la
+selezione quando il prefisso resta invariato; la coda non viene seguita
+mentre selezioni. Una sostituzione o rimozione di quella parte della
+cronologia cancella la selezione, per evitare di copiare parole diverse.
+Le posizioni rispettano UTF-16, emoji e ritorni a capo Windows. La sola
+visualizzazione usa CRLF; il testo originale e gli export non sono riscritti.
+Aggiornamenti testuali o dei contatori non riposizionano tutti i controlli:
+la geometria viene gestita da dimensioni, DPI e passaggio Lettura/Controlli.
+
 ## Vetro e protezione
 
 DWM richiede Graphite, Windows 11 build 22621+, composizione e trasparenza
@@ -65,8 +80,9 @@ anche dal client: [comportamento e limiti](SCREEN-PRIVACY.md).
 
 ## Verifiche e limiti
 
-[Registro corrente](loops/float21/STATUS.md): test, compilazione, review
-indipendente, metadati font e privacy. Non sono stati usati desktop,
+[Registro corrente](loops/polish22/STATUS.md): test, compilazione e review
+indipendente. La verifica del font su DC in memoria resta nel
+[registro precedente](loops/float21/FONT-METADATA.json). Non sono stati usati desktop,
 screenshot, call reali o microfono. Movimento reale, temporizzazione Windows,
 resa visiva, DPI nativo e condivisione devono ancora essere osservati.
 Nessun nuovo benchmark RAM/CPU accompagna questa modifica.
