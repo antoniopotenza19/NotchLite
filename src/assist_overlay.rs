@@ -205,7 +205,11 @@ impl OverlayManager {
     pub fn sync(&mut self, config: OverlayConfig) -> Result<OverlayAvailability> {
         if config.codex_dashboard != self.config.codex_dashboard { self.dashboard_closed = false; }
         if config.call_panel != self.config.call_panel { self.suppressed_call = None; }
-        if config.monitor_device != self.config.monitor_device { self.auto_device = None; }
+        if self.reset_manual_position_on_monitor_change(config.monitor_device.as_deref()) {
+            if let Some(size)=&self.call_size {
+                size.position_failed.set(call_panel_position::save(None).is_err());
+            }
+        }
         self.config = config;
         if !self.config.codex_dashboard { self.dashboard = None; self.dashboard_view = DashboardView::default(); }
         if !self.config.call_panel {
@@ -221,6 +225,16 @@ impl OverlayManager {
         })();
         if result.is_err() { self.close_after_error(); }
         result
+    }
+    fn reset_manual_position_on_monitor_change(&mut self,device:Option<&str>)->bool {
+        if device==self.config.monitor_device.as_deref(){return false;}
+        self.auto_device=None;
+        // Explicit settings selection can recover an unplugged saved display;
+        // topology refreshes and unchanged settings retain the chosen identity.
+        if let Some(size)=&self.call_size {
+            size.position.replace(None);size.position_changed.set(false);
+        }
+        true
     }
     pub fn display_changed(&mut self) -> Result<OverlayAvailability> {
         // Hide before enumeration so an unplugged display cannot become a
@@ -300,54 +314,82 @@ impl OverlayManager {
     fn refresh_placement(&mut self) -> Result<()> {
         self.prune_closed();
         if !self.config.codex_dashboard && !self.config.call_panel { self.shutdown(); return Ok(()); }
+        // Native move/size loops continue dispatching messages. Transcript/view
+        // refresh must not overwrite the in-progress destination with the last
+        // saved display. Real topology events clear sizing before reaching here.
+        if self.call.as_ref().and_then(|w|w.state.resize.as_ref()).is_some_and(|s|s.sizing.get()) {
+            return Ok(());
+        }
         let monitors = match enumerate_monitors() {
             Ok(monitors) => monitors,
             Err(error) => { self.unavailable(PlacementError::MissingSecondary); return Err(error); }
         };
         let requested = self.config.monitor_device.as_deref().or(self.auto_device.as_deref());
-        let monitor = match assist_layout::select_secondary(&monitors, requested) {
-            Ok(monitor) => monitor.clone(), Err(error) => { self.unavailable(error); return Ok(()); }
-        };
-        if self.config.monitor_device.is_none() { self.auto_device = Some(monitor.device.clone()); }
+        let anchor = assist_layout::select_secondary(&monitors, requested).cloned();
+        if self.config.monitor_device.is_none() {
+            if let Ok(monitor) = &anchor { self.auto_device = Some(monitor.device.clone()); }
+        }
         let dashboard = self.config.codex_dashboard && !self.dashboard_closed;
         let call = self.config.call_panel && self.call_view.visible && self.suppressed_call != Some(self.call_view.candidate_key);
         if !call { self.call = None; }
         if !dashboard && !call { self.availability = OverlayAvailability::Ready; return Ok(()); }
-        let available_work = match assist_layout::work_below_main(monitor.work, self.owned_main_bounds()?) {
-            Ok(work) => work,
-            Err(error) => { self.unavailable(error); return Ok(()); }
-        };
-        let queue = Rc::clone(self.queue.get_or_insert_with(|| Rc::new(ActionQueue { actions: RefCell::new(VecDeque::new()), wake: Cell::new(self.wake) })));
-        if dashboard && self.dashboard.is_none() { self.dashboard = Some(OverlayWindow::create(Kind::Dashboard, monitor.work, Rc::clone(&queue), None)?); }
+        let main = self.owned_main_bounds()?;
+        // Keep the original display identity. Explicit manual placement is the
+        // only route onto a primary display; unplugging never selects a fallback.
+        let mut areas = Vec::new();
+        for monitor in &monitors {
+            if let Ok(work) = assist_layout::work_below_main(monitor.work, main) {
+                areas.push(Monitor { work, ..monitor.clone() });
+            }
+        }
         if call && self.call_size.is_none() {
-            let state=CallResizeState::new(call_panel_size::load(),available_work);
+            let state=CallResizeState::new(call_panel_size::load(),monitors.first().map(|m|m.work).unwrap_or(main));
             state.position.replace(call_panel_position::load());self.call_size=Some(Rc::new(state));
         }
+        let anchor_area = anchor.as_ref().ok().and_then(|a|areas.iter().find(|m|m.device==a.device)).cloned();
+        let saved_device = self.call_size.as_ref().and_then(|size|size.position.borrow().as_ref().map(|p|p.device.clone()));
+        let call_monitor = if let Some(device)=saved_device.as_deref() {
+            areas.iter().find(|m|m.device==device).cloned()
+        } else { anchor_area.clone() };
+        if dashboard && anchor_area.is_none() || call && call_monitor.is_none() {
+            self.unavailable(anchor.err().unwrap_or(PlacementError::MissingSecondary));return Ok(());
+        }
+        let queue = Rc::clone(self.queue.get_or_insert_with(|| Rc::new(ActionQueue { actions: RefCell::new(VecDeque::new()), wake: Cell::new(self.wake) })));
+        if dashboard && self.dashboard.is_none() { self.dashboard = Some(OverlayWindow::create(Kind::Dashboard, anchor_area.as_ref().unwrap().work, Rc::clone(&queue), None)?); }
         if let Some(size) = &self.call_size {
-            size.work.set(available_work);*size.device.borrow_mut()=monitor.device.clone();
+            size.anchor.replace(anchor_area.clone());size.monitors.replace(areas);
+            if let Some(monitor)=&call_monitor {size.work.set(monitor.work);*size.device.borrow_mut()=monitor.device.clone();}
             size.dashboard.set(self.dashboard.as_ref().map(|window| window.hwnd).unwrap_or_default());
         }
-        if call && self.call.is_none() { self.call = Some(OverlayWindow::create(Kind::Call, monitor.work, queue, self.call_size.clone())?); }
-        // A hidden window is first placed on the selected display. Query its
-        // actual DPI, not the notch's primary-display/system DPI.
-        let mut dpi = [&self.dashboard, &self.call].into_iter().flatten().next()
-            .map(|w| unsafe { GetDpiForWindow(w.hwnd) }).unwrap_or(96);
-        for _ in 0..2 {
-            let preferred = self.call_size.as_ref().map(|size| size.preferred.get()).unwrap_or_default();
-            let floating=call&&self.call_size.as_ref().is_some_and(|size|size.manual());
-            let layout = match panel_layout(available_work,dpi,dashboard,call,preferred,floating) {
-                Ok(layout) => layout, Err(error) => { self.unavailable(error); return Ok(()); }
-            };
-            if let (Some(window), Some(rect)) = (&self.dashboard, layout.dashboard) { window.position(rect, dpi)?; }
-            if let (Some(window), Some(rect)) = (&self.call, layout.call) {
-                if !window.state.resize.as_ref().is_some_and(|size| size.sizing.get()) {
-                    let rect=window.state.resize.as_ref().map_or(rect,|size|size.place(rect,dpi));window.position(rect, dpi)?;
+        if call && self.call.is_none() { self.call = Some(OverlayWindow::create(Kind::Call, call_monitor.as_ref().unwrap().work, queue, self.call_size.clone())?); }
+        // Each window can now have a different DPI. Correct each independently
+        // after the initial hidden placement, without confusing a user move with
+        // a real display-topology change.
+        let mut placement_error=None;
+        'windows: for window in [&self.dashboard,&self.call].into_iter().flatten() {
+            let monitor=if window.state.kind==Kind::Call {call_monitor.as_ref().unwrap()} else {anchor_area.as_ref().unwrap()};
+            let mut dpi=unsafe{GetDpiForWindow(window.hwnd)}.max(96);
+            for _ in 0..2 {
+                let size=self.call_size.as_ref();
+                let preferred=size.map(|s|s.preferred.get()).unwrap_or_default();
+                let floating=window.state.kind==Kind::Call&&size.is_some_and(|s|s.manual());
+                let share=dashboard&&call&&!size.is_some_and(|s|s.manual());
+                let layout=match panel_layout(monitor.work,dpi,
+                    window.state.kind==Kind::Dashboard||share,
+                    window.state.kind==Kind::Call||share,preferred,floating) {
+                    Ok(layout)=>layout,Err(error)=>{placement_error=Some(error);break 'windows;}
+                };
+                let rect=if window.state.kind==Kind::Call {layout.call} else {layout.dashboard};
+                if let Some(rect)=rect {
+                    if !window.state.resize.as_ref().is_some_and(|s|s.sizing.get()) {
+                        let rect=window.state.resize.as_ref().map_or(rect,|s|s.place(rect,dpi));window.position(rect,dpi)?;
+                    }
                 }
+                let actual=unsafe{GetDpiForWindow(window.hwnd)};
+                if actual==0||actual==dpi {break;}dpi=actual;
             }
-            let actual = [&self.dashboard, &self.call].into_iter().flatten().next().map(|w| unsafe { GetDpiForWindow(w.hwnd) }).unwrap_or(dpi);
-            if actual == dpi { break; }
-            dpi = actual;
         }
+        if let Some(error)=placement_error {self.unavailable(error);return Ok(());}
         if let Some(window) = &self.dashboard { window.dashboard(&self.dashboard_view); window.show(); }
         if let Some(window) = &self.call { window.call(&self.call_view); window.show(); }
         self.availability = OverlayAvailability::Ready;
@@ -416,12 +458,15 @@ struct CallResizeState {
     sizing: Cell<bool>, changed: Cell<bool>, save_failed: Cell<bool>,
     position: RefCell<Option<PositionDip>>, device: RefCell<String>, moving:Cell<bool>,
     position_changed:Cell<bool>, position_failed:Cell<bool>, gesture_start:Cell<Option<ScreenRect>>,
+    monitors:RefCell<Vec<Monitor>>, anchor:RefCell<Option<Monitor>>, placing:Cell<bool>,
+    gesture_position:RefCell<Option<PositionDip>>,
 }
 impl CallResizeState {
     fn new(preferred: SizeDip, work: ScreenRect) -> Self {
         Self { preferred: Cell::new(preferred), work: Cell::new(work), dashboard: Cell::new(HWND::default()),
             sizing: Cell::new(false), changed: Cell::new(false), save_failed: Cell::new(false),
-            position:RefCell::new(None),device:RefCell::new(String::new()),moving:Cell::new(false),position_changed:Cell::new(false),position_failed:Cell::new(false),gesture_start:Cell::new(None) }
+            position:RefCell::new(None),device:RefCell::new(String::new()),moving:Cell::new(false),position_changed:Cell::new(false),position_failed:Cell::new(false),gesture_start:Cell::new(None),
+            monitors:RefCell::new(Vec::new()),anchor:RefCell::new(None),placing:Cell::new(false),gesture_position:RefCell::new(None) }
     }
     fn manual(&self)->bool {self.position.borrow().as_ref().is_some_and(|position|position.device==*self.device.borrow())}
     fn place(&self,rect:ScreenRect,dpi:u32)->ScreenRect {
@@ -558,7 +603,10 @@ impl OverlayWindow {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         if dpi == 0 { return Err(Error::new(E_FAIL, "Overlay DPI is unavailable")); }
         if self.state.dpi.get() != dpi { self.update_resources(dpi)?; }
-        unsafe { SetWindowPos(self.hwnd, None, rect.left, rect.top, rect.width(), rect.height(), SWP_NOZORDER | SWP_NOACTIVATE)?; }
+        if let Some(size)=&self.state.resize {size.placing.set(true);}
+        let positioned=unsafe { SetWindowPos(self.hwnd, None, rect.left, rect.top, rect.width(), rect.height(), SWP_NOZORDER | SWP_NOACTIVATE) };
+        if let Some(size)=&self.state.resize {size.placing.set(false);}
+        positioned?;
         layout_controls(self.hwnd, &self.state);
         resize_label(&self.state);
         Ok(())
@@ -1255,25 +1303,58 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         }
         WM_ENTERSIZEMOVE if state.kind == Kind::Call => {
             if let Some(size)=&state.resize{
-                size.sizing.set(true);size.moving.set(false);let mut rect=RECT::default();
+                size.sizing.set(true);size.moving.set(false);size.gesture_position.replace(size.position.borrow().clone());let mut rect=RECT::default();
                 size.gesture_start.set(GetWindowRect(hwnd,&mut rect).ok().map(|_|ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom}));
             }return LRESULT(0);
         }
         WM_MOVING if state.kind==Kind::Call=>{
             if let(Some(size),Some(rect))=(&state.resize,(lparam.0 as *mut RECT).as_mut()){
                 let proposed=ScreenRect{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom};
-                if let Some(bounded)=call_panel_position::clamp_rect(size.work.get(),proposed){
+                let mut cursor=POINT::default();
+                // Follow the drag handle, not the panel centre. Clamping to the
+                // old monitor's bounds would otherwise trap it at their border.
+                let destination=if GetCursorPos(&mut cursor).is_ok() {
+                    call_panel_position::monitor_at(&size.monitors.borrow(),cursor.x,cursor.y).cloned()
+                } else {None};
+                if let Some(monitor)=destination {
+                    if call_panel_position::drag_rect(monitor.work,proposed).is_some(){
+                        size.work.set(monitor.work);*size.device.borrow_mut()=monitor.device;
+                    }
+                }
+                if let Some(bounded)=call_panel_position::drag_rect(size.work.get(),proposed){
                     *rect=RECT{left:bounded.left,top:bounded.top,right:bounded.right,bottom:bounded.bottom};size.moving.set(true);
                 }else{let _=GetWindowRect(hwnd,rect);}
             }return LRESULT(1);
         }
         WM_NCLBUTTONDBLCLK if state.kind==Kind::Call&&wparam.0==HTCAPTION as usize=>{
             if let Some(size)=&state.resize{
-                let previous=size.position.replace(None);let changed=size.position_changed.get();
-                match resize_call(hwnd,state,size.preferred.get(),None){
-                    Ok(())=>{size.position_changed.set(true);size.persist(hwnd);},
-                    Err(_)=>{size.position.replace(previous);size.position_changed.set(changed);state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per la posizione predefinita. Il pannello resta dove lo hai spostato.".into()));},
-                }
+                let anchor=size.anchor.borrow().clone();
+                if let Some(anchor)=anchor {
+                    let mut original=RECT::default();
+                    if GetWindowRect(hwnd,&mut original).is_err(){return LRESULT(0);}
+                    let previous=size.position.replace(None);let position_changed=size.position_changed.get();
+                    let previous_device=size.device.replace(anchor.device);let previous_work=size.work.replace(anchor.work);
+                    let preferred=size.preferred.get();let changed=size.changed.get();
+                    let peer=size.dashboard_window().and_then(|peer|{let mut rect=RECT::default();GetWindowRect(peer,&mut rect).ok().map(|_|(peer,rect))});
+                    size.placing.set(true);
+                    let result=resize_call(hwnd,state,preferred,None).and_then(|_|resize_call(hwnd,state,preferred,None));
+                    match result {
+                        Ok(())=>{size.position_changed.set(true);size.persist(hwnd);},
+                        Err(_)=>{
+                            size.position.replace(previous);size.device.replace(previous_device);size.work.set(previous_work);
+                            size.preferred.set(preferred);size.changed.set(changed);size.position_changed.set(position_changed);
+                            // The first pass may already have crossed a DPI
+                            // boundary before the final anchor fit fails. Roll
+                            // back physical windows as well as saved metadata.
+                            if let Some((peer,rect))=peer{let _=SetWindowPos(peer,None,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,SWP_NOZORDER|SWP_NOACTIVATE);}
+                            if SetWindowPos(hwnd,None,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOZORDER|SWP_NOACTIVATE).is_err(){
+                                size.sizing.set(false);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
+                            }
+                            state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per la posizione predefinita. Il pannello resta dove lo hai spostato.".into()));
+                        },
+                    }
+                    size.placing.set(false);resize_label(state);
+                }else{state.queue.push(OverlayAction::CallToolNotice("Il monitor predefinito non è disponibile. Il pannello resta dove lo hai spostato.".into()));}
             }return LRESULT(0);
         }
         WM_SIZING if state.kind == Kind::Call => {
@@ -1287,13 +1368,28 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         WM_EXITSIZEMOVE if state.kind == Kind::Call => {
             if let Some(size) = &state.resize {
                 size.sizing.set(false);
-                // Escape may restore the original native rect instead of the last proposal.
                 let mut actual = RECT::default();
                 if GetWindowRect(hwnd, &mut actual).is_ok() {
                     let final_rect=ScreenRect{left:actual.left,top:actual.top,right:actual.right,bottom:actual.bottom};
-                    if size.moving.replace(false)&&size.gesture_start.take().is_some_and(|start|start.left!=actual.left||start.top!=actual.top){size.remember(final_rect,state.dpi.get());}
-                    if let Some(final_size) = SizeDip::from_pixels(actual.right.saturating_sub(actual.left), actual.bottom.saturating_sub(actual.top), state.dpi.get()) {
-                        if resize_call(hwnd, state, final_size, None).is_ok() { size.persist(hwnd); }
+                    let start=size.gesture_start.take();
+                    let moved=size.moving.replace(false)&&start.is_some_and(|start|start.left!=actual.left||start.top!=actual.top);
+                    if let Some(monitor)=call_panel_position::monitor_for_rect(&size.monitors.borrow(),final_rect).cloned() {
+                        size.work.set(monitor.work);*size.device.borrow_mut()=monitor.device;
+                    }
+                    if moved {size.remember(final_rect,state.dpi.get());}
+                    let requested=if moved {Some(size.preferred.get())} else {SizeDip::from_pixels(actual.right.saturating_sub(actual.left),actual.bottom.saturating_sub(actual.top),state.dpi.get())};
+                    if let Some(requested)=requested {
+                        size.placing.set(true);
+                        let result=resize_call(hwnd,state,requested,None);
+                        if result.is_ok() {size.persist(hwnd);} else if let Some(start)=start {
+                            // A destination too small at its actual DPI cannot
+                            // leave a clipped, unreachable or newly saved panel.
+                            size.position.replace(size.gesture_position.borrow().clone());
+                            if let Some(monitor)=call_panel_position::monitor_for_rect(&size.monitors.borrow(),start).cloned(){size.work.set(monitor.work);size.device.replace(monitor.device);}
+                            let _=SetWindowPos(hwnd,None,start.left,start.top,start.width(),start.height(),SWP_NOZORDER|SWP_NOACTIVATE);
+                            state.queue.push(OverlayAction::CallToolNotice("Il pannello non entra in questo monitor. Prova a ridurlo prima di spostarlo.".into()));
+                        }
+                        size.placing.set(false);
                     }
                 }
                 resize_label(state);
@@ -1310,6 +1406,27 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         }
         WM_DWMCOMPOSITIONCHANGED | WM_THEMECHANGED if state.kind==Kind::Call => {
             let _=update_resources(hwnd,state,state.dpi.get());return LRESULT(0);
+        }
+        WM_DPICHANGED if state.kind==Kind::Call&&state.resize.as_ref().is_some_and(|s|s.sizing.get()||s.placing.get())=>{
+            let dpi=(wparam.0&0xffff) as u32;
+            if dpi>0&&update_resources(hwnd,state,dpi).is_ok(){
+                if let (Some(size),Some(suggested))=(&state.resize,(lparam.0 as *const RECT).as_ref()) {
+                    let proposed=ScreenRect{left:suggested.left,top:suggested.top,right:suggested.right,bottom:suggested.bottom};
+                    if let Ok(layout)=assist_layout::overlay_rects_sized(size.work.get(),dpi,false,true,size.preferred.get()) {
+                        if let Some(fit)=layout.call {
+                            let candidate=ScreenRect{right:proposed.left.saturating_add(fit.width()),bottom:proposed.top.saturating_add(fit.height()),..proposed};
+                            if let Some(rect)=call_panel_position::clamp_rect(size.work.get(),candidate){
+                                let _=SetWindowPos(hwnd,None,rect.left,rect.top,rect.width(),rect.height(),SWP_NOZORDER|SWP_NOACTIVATE);
+                            }
+                        }
+                    }
+                }
+                layout_controls(hwnd,state);return LRESULT(0);
+            }
+            // Resource failure is handled by the same fail-closed transition as
+            // an actual topology change, never by leaving stale DPI resources.
+            if let Some(size)=&state.resize {size.sizing.set(false);size.moving.set(false);}
+            reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => {
             reset_review_hotkey(hwnd,state);
@@ -1389,6 +1506,38 @@ mod tests {
         let narrow=ScreenRect{left:0,top:0,right:640,bottom:1000};
         assert!(panel_layout(narrow,96,true,true,SizeDip::COMPACT,true).is_ok());
         assert!(panel_layout(narrow,96,true,true,SizeDip::COMPACT,false).is_err(),"Reset must retain the manual position when anchored peers cannot fit");
+    }
+    #[test]
+    fn explicit_primary_position_survives_refresh_and_default_anchor_is_independent() {
+        let primary=ScreenRect{left:0,top:200,right:1920,bottom:1080};
+        let secondary=ScreenRect{left:-1920,top:0,right:0,bottom:1080};
+        let size=CallResizeState::new(SizeDip::COMPACT,primary);
+        size.anchor.replace(Some(Monitor{device:"SECONDARY".into(),primary:false,work:secondary}));
+        size.device.replace("PRIMARY".into());
+        size.remember(ScreenRect{left:200,top:300,right:620,bottom:1020},96);
+        assert!(size.manual());
+        assert_eq!(size.position.borrow().as_ref().unwrap().device,"PRIMARY");
+        assert_eq!(size.anchor.borrow().as_ref().unwrap().device,"SECONDARY");
+        let default=panel_layout(primary,96,false,true,SizeDip::COMPACT,true).unwrap().call.unwrap();
+        assert_eq!(size.place(default,96).left,200);
+        // The already selected primary keeps its DIP offset after a DPI change.
+        let resized=ScreenRect{left:0,top:0,right:525,bottom:600};
+        assert_eq!(size.place(resized,120),ScreenRect{left:250,top:325,right:775,bottom:925});
+    }
+    #[test]
+    fn explicit_monitor_selection_recovers_missing_position_but_refresh_does_not() {
+        let mut manager=OverlayManager::new();
+        let size=Rc::new(CallResizeState::new(SizeDip::COMPACT,ScreenRect{left:0,top:0,right:1920,bottom:1080}));
+        let saved=PositionDip{device:"UNPLUGGED".into(),x:40,y:80};
+        size.position.replace(Some(saved.clone()));manager.call_size=Some(Rc::clone(&size));
+        assert!(!manager.reset_manual_position_on_monitor_change(None));
+        assert_eq!(*size.position.borrow(),Some(saved));
+        assert!(manager.reset_manual_position_on_monitor_change(Some("SECONDARY")));
+        assert!(size.position.borrow().is_none());
+        manager.config.monitor_device=Some("SECONDARY".into());
+        size.position.replace(Some(PositionDip{device:"PRIMARY".into(),x:10,y:20}));
+        assert!(!manager.reset_manual_position_on_monitor_change(Some("SECONDARY")));
+        assert_eq!(size.position.borrow().as_ref().unwrap().device,"PRIMARY");
     }
     #[test]
     fn disabled_manager_has_no_windows_queue_or_retained_provider_data() {

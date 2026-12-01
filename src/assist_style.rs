@@ -1,27 +1,27 @@
 // Original NotchLite module. SPDX-License-Identifier: Apache-2.0
 //! Call-reader roles. Opaque reading surfaces accompany the native glass frame.
-use windows::core::{w, PCWSTR};
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::COLORREF;
 
 pub const BODY_DIP:i32=16;
-pub const UI_DIP:i32=13;
-pub const TITLE_DIP:i32=17;
+pub const UI_DIP:i32=14;
+pub const TITLE_DIP:i32=15;
 pub const LABEL_DIP:i32=12;
 pub const GLASS_EDGE_DIP:u32=8;
 pub const GLASS_HEADER_DIP:u32=40;
 
 /// A system font, already used by the notch. GDI performs system substitution
 /// on Windows versions where the variable family is unavailable.
-pub fn font_family()->PCWSTR {w!("Segoe UI Variable Text")}
+pub fn font_family()->PCWSTR {crate::gfx::ui_font_family()}
 
 const fn rgb(value:u32)->COLORREF {
     COLORREF(((value>>16)&255)|(value&0x00ff00)|((value&255)<<16))
 }
-pub const BODY:COLORREF=rgb(0x171A1F);
-pub const SURFACE:COLORREF=rgb(0x21252C);
+pub const BODY:COLORREF=rgb(0x14171B);
+pub const SURFACE:COLORREF=rgb(0x20242B);
 pub const TEXT:COLORREF=rgb(0xF0F3F6);
 pub const SECONDARY:COLORREF=rgb(0xADB6C1);
-pub const BORDER:COLORREF=rgb(0x46505C);
+pub const BORDER:COLORREF=rgb(0x3B4654);
 pub const ACCENT:COLORREF=rgb(0xACC6DA);
 pub const FRAME_EDGE:COLORREF=rgb(0x59636F);
 

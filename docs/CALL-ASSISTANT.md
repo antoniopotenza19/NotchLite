@@ -1,4 +1,4 @@
-# Assistente chiamate — preview 0.1.19
+# Assistente chiamate — preview 0.1.20
 
 Abilita **Settings > Call assistant**. Il pannello parte in alto a destra sul
 secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
@@ -17,7 +17,7 @@ secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
 7. La trascrizione continua per la domanda successiva anche durante la generazione AI. Un doppio invio durante il lavoro viene ignorato. Dopo un errore, **Rispondi** riprova esplicitamente la stessa domanda sigillata senza aggiungervi le frasi nuove; non parte un nuovo tentativo automaticamente.
 8. **Stop** interrompe acquisizione e richieste AI, conservando il testo già visibile. **Close** chiude il pannello e interrompe il lavoro. Una nuova sessione richiede conferma.
 
-La scorciatoia è disponibile soltanto con sessione **Trascrivi + AI** confermata e pannello visibile, anche senza portarlo in primo piano. Durante il lavoro resta riservata ma non invia duplicati. Se Windows non la registra perché occupata, compare un avviso e **Rispondi** resta utilizzabile. Nascondere/minimizzare il pannello o Stop ritira la scorciatoia; cambio monitor/DPI o impostazioni richiede una nuova conferma del lavoro.
+La scorciatoia è disponibile soltanto con sessione **Trascrivi + AI** confermata e pannello visibile, anche senza portarlo in primo piano. Durante il lavoro resta riservata ma non invia duplicati. Se Windows non la registra perché occupata, compare un avviso e **Rispondi** resta utilizzabile. Nascondere/minimizzare il pannello o Stop ritira la scorciatoia; cambio reale della configurazione schermi o impostazioni richiede una nuova conferma. Il trascinamento manuale fra monitor conserva il lavoro.
 
 **Settings > Notch monitor** sposta la notch principale fra gli schermi.
 **Assistant monitor** sceglie separatamente il secondario dei pannelli.
@@ -33,13 +33,13 @@ il setup opzionale. Abilitare la pagina non conferma l'ascolto.
 
 La cornice DWM richiama un vetro leggero in Graphite, con corpo e aree di
 lettura opachi. **Segoe UI Variable Text** allinea il pannello alla notch:
-corpo 16, controlli 13, titolo 17 ed etichette 12 DIP. Il sistema può sostituire
+corpo 16, controlli 14, titolo 15 ed etichette 12 DIP. Il sistema può sostituire
 il font se non disponibile. Trasparenza, contrasto elevato e risparmio
 energetico conservano un fallback opaco; non ci sono nuovi timer o font da
 scaricare. [Stile e limiti](APPEARANCE.md).
 
-Trascina il titolo **Assistente call** per muovere il box all’interno del
-monitor scelto in **Assistant monitor**, sotto la notch. Trascrizione e AI
+Trascina il titolo **Assistente call** per muovere il box anche fra
+primo e secondo monitor, sotto la notch. Trascrizione e AI
 continuano durante il gesto. Il pannello resta interamente nello spazio
 disponibile e ricorda posizione relativa in DIP e monitor, senza ricaricare
 settings o scrivere a ogni movimento. La misura resta nel file separato
@@ -51,7 +51,8 @@ mostrato un avviso. Il resize dai bordi già disponibili e i pulsanti
 Ingrandisci/Compatto restano attivi. In modalità manuale puoi collocare il
 box sopra la dashboard; gli aggiornamenti del testo non lo riancorano.
 **Non salvato** sul pulsante permette di riprovare il salvataggio del layout.
-Per cambiare schermo usa Assistant monitor, con la normale nuova conferma.
+Il doppio clic ripristina il secondario scelto in Assistant monitor. Cambiare
+l’impostazione o scollegare uno schermo mantiene la normale nuova conferma.
 
 Il box resta una finestra separata `WS_EX_TOOLWINDOW`, con richiesta di
 esclusione dalle catture applicata prima di mostrarla. Spostarlo conserva
@@ -129,7 +130,7 @@ del solo Whisper. La RAM della GUI durante una call reale non è misurata.
 
 ## Verifiche
 
-La 0.1.19 è stata letta nel sorgente, con **233 test locali passati e build release** riportati dal coordinatore sugli stessi sorgenti congelati. Impronte e limiti correnti sono nel [registro glass20](loops/glass20/STATUS.md). Non sono stati provati desktop, resa visiva del vetro/font, trascinamento reale, hotkey, condivisione di una finestra o RAM della nuova UI. La misura di uscita audio qui sotto resta una prova storica della 0.1.18.
+La 0.1.20 ha **237 test locali e build release passati** su sorgenti congelati. Impronte e limiti sono nel [registro float21](loops/float21/STATUS.md). Il controllo GDI su DC in memoria conferma la famiglia richiesta senza creare finestre; non prova la resa visiva. Desktop, trascinamento reale, DPI nativo, tempi della notch, hotkey, condivisione e RAM della nuova UI restano da collaudare. La misura di uscita audio qui sotto resta storica della 0.1.18.
 
 I test di layout e segmentazione sono distinti dalle prove su file audio e dalla cattura reale. Stato, build e misure effettive della preview **0.1.18** sono in [output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato 226 test locali e build GNU su sorgenti fermi, più la lettura di sette uscite e una sessione nativa senza cattura.
 

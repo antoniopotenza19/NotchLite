@@ -135,6 +135,9 @@ pub struct TextStyle {
     pub font: Font,
 }
 
+/// Shared system family for the notch and native assistant controls.
+pub fn ui_font_family() -> PCWSTR { w!("Segoe UI Variable Text") }
+
 impl TextStyle {
     pub const fn new(size: f32, weight: Weight, color: Color) -> Self {
         Self { size, weight, color, align: Align::Left, font: Font::Ui }
@@ -193,7 +196,7 @@ impl Resources {
             return Ok(f.clone());
         }
         let family = match style.font {
-            Font::Ui => w!("Segoe UI Variable Text"),
+            Font::Ui => ui_font_family(),
             Font::Icons => w!("Segoe Fluent Icons"),
             Font::Emoji | Font::EmojiMono => w!("Segoe UI Emoji"),
             Font::Script => w!("Segoe Script"),

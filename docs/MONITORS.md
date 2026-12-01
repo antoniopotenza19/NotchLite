@@ -22,6 +22,11 @@ In questo modo il testo non finisce dietro la notch e il pannello non salta
 quando la capsula si apre o si chiude. Su schermi piccoli possono restare
 indisponibili, invece di sovrapporre i controlli o spostarsi sul primario.
 
-Spostare i pannelli o ricaricare le impostazioni interrompe una trascrizione
-in corso; per riprenderla serve una nuova conferma. Le impostazioni tray e
+Dalla 0.1.20 puoi trascinare il titolo Assistente call anche sul primario:
+la scelta manuale viene ricordata e conserva la trascrizione. La dashboard
+resta sul secondario. Il doppio clic sul titolo ripristina l’ancoraggio.
+Il monitor ricordato deve esistere e contenere il pannello; nessun ripiego
+automatico sostituisce la tua scelta. Ricaricare le impostazioni o cambiare
+realmente la configurazione degli schermi interrompe l’ascolto; per riprenderlo
+serve una nuova conferma. Le impostazioni tray e
 cattura sono descritte in [SCREEN-PRIVACY.md](SCREEN-PRIVACY.md).
