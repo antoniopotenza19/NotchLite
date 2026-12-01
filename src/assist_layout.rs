@@ -96,7 +96,6 @@ pub struct CallControlsRects {
     pub language: ScreenRect,
     pub resize: ScreenRect,
     pub import: ScreenRect,
-    pub export: ScreenRect,
     /// Transcript action, AI action, ignore, stop.
     pub buttons: [ScreenRect; 4],
 }
@@ -106,10 +105,8 @@ pub struct CallReaderRects {
     pub status: ScreenRect,
     pub labels: [ScreenRect; 2],
     pub editors: [ScreenRect; 2],
-    /// Resize and Stop remain available without opening configuration.
-    pub buttons: [ScreenRect; 2],
-    pub tasks: [ScreenRect; 4],
-    pub export: ScreenRect,
+    /// One row: resize, explicit AI review, Stop.
+    pub buttons: [ScreenRect; 3],
 }
 
 /// Reading view: the setup form never takes space from the two live text panes.
@@ -126,18 +123,18 @@ pub fn call_reader_rects(width: i32, height: i32, dpi: u32) -> Result<CallReader
     let mut y=i64::from(status.bottom)+gap;
     let buttons_y=i64::from(height)-margin-px(28);
     let label_height=px(20);
-    let task_y=buttons_y-px(32);
-    let editor_space=task_y-y-label_height*2-gap*5;
+    let editor_space=buttons_y-y-label_height*2-gap*5;
     let first=editor_space*3/5;let second=editor_space-first;
     if first<px(48) || second<px(48) || content_width<px(180) {return Err(PlacementError::InsufficientSpace);}
     let transcript_label=rect(margin,y,content_width,label_height)?;y+=label_height+gap;
     let transcript=rect(margin,y,content_width,first)?;y+=first+gap*2;
     let suggestion_label=rect(margin,y,content_width,label_height)?;y+=label_height+gap;
     let suggestion=rect(margin,y,content_width,second)?;
-    let task_width=(content_width-px(12))/4;
-    Ok(CallReaderRects{tasks:[rect(margin,task_y,task_width,px(28))?,rect(margin+task_width+px(4),task_y,task_width,px(28))?,rect(margin+task_width*2+px(8),task_y,task_width,px(28))?,rect(margin+task_width*3+px(12),task_y,task_width,px(28))?],
-        export:rect(margin+px(100),buttons_y,px(76),px(28))?,status,labels:[transcript_label,suggestion_label],editors:[transcript,suggestion],
-        buttons:[rect(margin,buttons_y,px(96),px(28))?,rect(i64::from(width)-margin-px(76),buttons_y,px(76),px(28))?]})
+    let review_width=content_width-px(96)-px(76)-px(4)*2;
+    if review_width<px(80){return Err(PlacementError::InsufficientSpace);}
+    Ok(CallReaderRects{status,labels:[transcript_label,suggestion_label],editors:[transcript,suggestion],
+        buttons:[rect(margin,buttons_y,px(96),px(28))?,rect(margin+px(100),buttons_y,review_width,px(28))?,
+            rect(i64::from(width)-margin-px(76),buttons_y,px(76),px(28))?]})
 }
 
 /// Native client geometry shared by rendering and tests; the header occupies 28 DIP.
@@ -169,7 +166,7 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
     let target_width=(content_width-gap)*3/5;
     let target=rect(margin,i64::from(row.top),target_width,px(28))?;
     let language=rect(margin+target_width+gap,i64::from(row.top),content_width-target_width-gap,px(28))?;
-    Ok(CallControlsRects { information, target, language, resize, import:rect(margin+px(100),y+px(8),px(76),px(28))?, export:rect(i64::from(width)-margin-px(76),y+px(8),px(76),px(28))?,
+    Ok(CallControlsRects { information, target, language, resize, import:rect(margin+px(100),y+px(8),px(76),px(28))?,
         buttons: [rect(margin, mode_y, button_width, px(28))?, rect(margin + button_width + gap, mode_y, button_width, px(28))?,
             rect(margin, buttons_y, button_width, px(28))?, rect(margin + button_width + gap, buttons_y, button_width, px(28))?] })
 }
@@ -300,7 +297,7 @@ mod tests {
                 assert!(body.language.right<=width-px(12));
                 assert!(bottom<body.resize.top);
                 assert!(body.resize.bottom<body.buttons[0].top);
-                assert!(body.resize.right<body.import.left && body.import.right<body.export.left);
+                assert!(body.resize.right<body.import.left && body.import.right<=width-px(12));
                 assert!(body.information[5].height()>=px(52));
                 assert!(body.buttons[0].right < body.buttons[1].left);
                 assert!(body.buttons[0].bottom < body.buttons[2].top);
@@ -330,7 +327,7 @@ mod tests {
                 let reader=call_reader_rects(width,height,dpi).unwrap();
                 let setup=call_controls_rects(width,height,dpi).unwrap();
                 assert!(reader.editors[0].top<setup.information[2].bottom);
-                assert!(reader.editors[0].height()+reader.editors[1].height()>=px(220));
+                assert!(reader.editors[0].height()+reader.editors[1].height()>=px(250));
                 assert!(reader.status.bottom<reader.labels[0].top);
                 for i in 0..2 {
                     assert!(reader.labels[i].bottom<reader.editors[i].top);
@@ -338,17 +335,21 @@ mod tests {
                 }
                 assert!(reader.editors[0].bottom<reader.labels[1].top);
                 assert!(reader.editors[1].bottom<reader.buttons[0].top);
-                assert!(reader.editors[1].bottom<reader.tasks[0].top);
-                for task in reader.tasks {assert!(task.left>=px(12)&&task.right<=width-px(12));assert!(task.width()>=px(64));assert!(task.bottom<reader.buttons[0].top);}
-                assert!(reader.tasks.windows(2).all(|pair|pair[0].right<pair[1].left));
-                assert!(reader.buttons[0].right<reader.export.left && reader.export.right<reader.buttons[1].left);
-                assert!(reader.buttons[0].right<reader.buttons[1].left);
-                assert!(reader.buttons[1].bottom<=height-px(12));
+                for button in reader.buttons {
+                    assert_eq!(button.top,reader.buttons[0].top);
+                    assert!(button.left>=px(12)&&button.right<=width-px(12));
+                    assert!(button.height()>=px(28));
+                }
+                assert!(reader.buttons.windows(2).all(|pair|pair[0].right<pair[1].left));
+                assert!(reader.buttons[1].width()>=px(92),"Rispondi keeps readable space even at minimum width");
+                assert!(reader.buttons[2].bottom<=height-px(12));
             }
         }
         assert!(call_reader_rects(180,480,96).is_err());
         assert!(call_reader_rects(300,240,96).is_err());
         assert!(call_reader_rects(300,480,0).is_err());
+        let minimum=call_reader_rects(300,480,96).unwrap();
+        assert_eq!(minimum.editors[0].height()+minimum.editors[1].height(),264,"The removed task row returns32DIP to reading");
     }
     #[test]
     fn enlarged_call_reflows_dashboard_and_keeps_top_right_anchor_at_each_dpi() {

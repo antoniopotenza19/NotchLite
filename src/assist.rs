@@ -54,7 +54,7 @@ fn audio_diagnostics(audio:&AudioSnapshot)->String {
     let source=if capture.output.is_some(){"uscita audio scelta (tutte le app su questa uscita)".into()}else{format!("processo sessione {} · processo catturato {}",capture.pid,capture.teams_root.map_or(capture.pid,|root|root.0))};
     let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"non disponibile".into());
     let health=audio.input_health;
-    format!("Diagnosi audio · {source}\nMassimi dal consenso: sorgente {} / 32768 (campionata ogni 2 s), PCM {} / 32768\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
+    format!("Diagnosi audio · {source}\nLivelli: sorgente {} / 32768 (non campionata durante ascolto), PCM {} / 32768 (massimo dal consenso)\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
         meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
 }
 

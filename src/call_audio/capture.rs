@@ -12,6 +12,9 @@ static ACTIVATIONS: AtomicUsize = AtomicUsize::new(0);
 const MAX_ACTIVATIONS: usize = 2;
 const MAX_PACKET_FRAMES: usize = SAMPLE_RATE as usize;
 const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(10);
+// Capacity reserve, not a sleep or batching delay. Continue draining on events
+// or the existing 20ms timeout. Zero asks Windows for its minimum buffer.
+const OUTPUT_BUFFER_DURATION: i64 = 200 * 10_000; // 200ms in 100ns units
 
 #[link(name = "ntdll")]
 extern "system" { fn RtlGetVersion(version: *mut OSVERSIONINFOW) -> i32; }
@@ -146,14 +149,14 @@ impl SourceGuard {
 
 /// Both routes request the same bounded PCM format. The output endpoint has
 /// already been checked as eRender, before any IAudioClient is activated.
-fn start_stream(client:IAudioClient,shared:&Arc<Shared>,generation:u64)->Result<Option<Stream>,String>{
+fn start_stream(client:IAudioClient,shared:&Arc<Shared>,generation:u64,buffer_duration:i64)->Result<Option<Stream>,String>{
     if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Ok(None);}
     let format = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: SAMPLE_RATE,
         nAvgBytesPerSec: SAMPLE_RATE * 2, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
     unsafe {
         client.Initialize(AUDCLNT_SHAREMODE_SHARED,
             AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-            0, 0, &format, None).map_err(|error|format!("Cannot initialize loopback PCM: {error}"))?;
+            buffer_duration, 0, &format, None).map_err(|error|format!("Cannot initialize loopback PCM: {error}"))?;
         client.SetEventHandle(shared.wake.handle()).map_err(|error|format!("Cannot register audio-ready event: {error}"))?;
     }
     let capture:IAudioCaptureClient=unsafe{client.GetService()}.map_err(|error|format!("Cannot obtain audio buffers: {error}"))?;
@@ -187,7 +190,7 @@ impl Capture {
             if shared.wanted_generation.load(Ordering::Acquire)!=generation{return Err("Output capture was revoked before activation".into());}
             let client:IAudioClient=unsafe{endpoint.Activate(CLSCTX_ALL,None)}
                 .map_err(|error|format!("Cannot activate the selected output: {error}"))?;
-            let stream=start_stream(client,shared,generation)?;
+            let stream=start_stream(client,shared,generation,OUTPUT_BUFFER_DURATION)?;
             return Ok(Self{target,generation,source:SourceGuard::Output(endpoint),activation:None,stream});
         }
         let process=windows::Process::open(target.pid).ok_or("The selected call process is no longer available")?;
@@ -217,7 +220,7 @@ impl Capture {
             unsafe{pending.operation.GetActivateResult(&mut result,&mut object)}.map_err(|error|format!("Cannot complete audio activation: {error}"))?;
             result.ok().map_err(|error|format!("Process-loopback activation failed: {error}"))?;
             let client=object.ok_or("Windows returned no audio interface")?.cast::<IAudioClient>().map_err(|_|"Windows returned an incompatible audio interface")?;
-            self.stream=start_stream(client,shared,self.generation)?;
+            self.stream=start_stream(client,shared,self.generation,0)?;
             self.activation=None;
         }
         let Some(stream) = &mut self.stream else { return Ok(()); };
@@ -232,7 +235,7 @@ impl Capture {
             if frames == 0 { break; }
             if frames as usize > MAX_PACKET_FRAMES { return Err("Audio packet exceeded the bounded capture format".into()); }
             if flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 && !stream.first_packet {
-                return Err("Audio discontinuity: capture stopped; confirm again to resume".into());
+                return Err("Interruzione del flusso audio: l'ascolto è stato fermato per non usare una domanda incompleta. Premi Trascrivi (o Trascrivi + AI) per riprendere.".into());
             }
             stream.first_packet = false;
             let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0;

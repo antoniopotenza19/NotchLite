@@ -59,11 +59,7 @@ const CALL_TRANSCRIPT_LABEL: i32 = 212;
 const CALL_SUGGESTION_LABEL: i32 = 213;
 const CALL_RESIZE: i32 = 214;
 const CALL_CONTROLS: i32 = 215;
-const CALL_SUMMARY: i32 = 216;
-const CALL_TRANSLATE_IT: i32 = 217;
-const CALL_TRANSLATE_EN: i32 = 218;
 const CALL_IMPORT: i32 = 219;
-const CALL_EXPORT: i32 = 220;
 const CALL_LANGUAGE: i32 = 221;
 const CALL_REVIEW: i32 = 222;
 const REVIEW_HOTKEY_ID: i32 = 0x4e4c;
@@ -696,7 +692,7 @@ fn text(hwnd: HWND, max: usize) -> Option<String> {
 fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
     let child = |id: i32, class: PCWSTR, value: &str, extra: u32, tab: bool| -> Result<()> {
         let value = wide(value);
-        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP | CALL_REVIEW | CALL_SUMMARY | CALL_TRANSLATE_IT | CALL_TRANSLATE_EN | CALL_IMPORT | CALL_EXPORT) { BS_OWNERDRAW as u32 } else { 0 };
+        let button_style = if state.kind == Kind::Call && matches!(id, CLOSE | CALL_RESIZE | CALL_CONTROLS | CONFIRM | CONFIRM_AI | DECLINE | STOP | CALL_REVIEW | CALL_IMPORT) { BS_OWNERDRAW as u32 } else { 0 };
         let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(extra | button_style) | if tab { WS_TABSTOP } else { WINDOW_STYLE(0) };
         let control = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR(value.as_ptr()), style,
             0, 0, 1, 1, hwnd, HMENU(id as usize as *mut core::ffi::c_void), GetModuleHandleW(None)?, None)? };
@@ -732,11 +728,7 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_REVIEW, w!("BUTTON"), "Rispondi", 0, true)?;
-        child(CALL_SUMMARY, w!("BUTTON"), "Riassumi", 0, true)?;
-        child(CALL_TRANSLATE_IT, w!("BUTTON"), "Trad.IT", 0, true)?;
-        child(CALL_TRANSLATE_EN, w!("BUTTON"), "Trad.EN", 0, true)?;
         child(CALL_IMPORT, w!("BUTTON"), "Importa", 0, true)?;
-        child(CALL_EXPORT, w!("BUTTON"), "Esporta", 0, true)?;
         child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto AI - UTF-8, max 2048 byte", 0, false)?;
         child(CALL_CONTEXT, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL) as u32 | WS_VSCROLL.0, true)?;
         unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
@@ -811,7 +803,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         set_text(state.control(CALL_CONTROLS),if controls {"Lettura"}else{"Controlli"});
         set_text(state.control(99),if controls {"Controlli"}else{"Call"});
         for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT_LABEL,CALL_CONTEXT,CONFIRM,CONFIRM_AI,DECLINE,CALL_IMPORT] {visible(state.control(id),controls);}
-        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_REVIEW,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN] {visible(state.control(id),!controls);}
+        for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_REVIEW] {visible(state.control(id),!controls);}
         let position=|id,rect:ScreenRect|place(id,rect.left,rect.top,rect.width(),rect.height());
         let text_rects=if controls {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
@@ -822,15 +814,14 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
             position(CALL_TARGET,ScreenRect{bottom:body.target.top+px(220),..body.target});
             position(CALL_LANGUAGE,ScreenRect{bottom:body.language.top+px(160),..body.language});
             unsafe { SendMessageW(state.control(CALL_TARGET), CB_SETDROPPEDWIDTH, WPARAM(body.information[3].width() as usize), LPARAM(0)); }
-            position(CALL_RESIZE,body.resize);position(CALL_IMPORT,body.import);position(CALL_EXPORT,body.export);
+            position(CALL_RESIZE,body.resize);position(CALL_IMPORT,body.import);
             for (id,rect) in [CONFIRM,CONFIRM_AI,DECLINE,STOP].into_iter().zip(body.buttons){position(id,rect);}
             None
             }else{None}
         }else{
             if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi) {
-                position(CALL_STATUS,body.status);position(CALL_EXPORT,body.export);
-                for (id,rect) in [CALL_REVIEW,CALL_SUMMARY,CALL_TRANSLATE_IT,CALL_TRANSLATE_EN].into_iter().zip(body.tasks){position(id,rect);}
-                position(CALL_RESIZE,body.buttons[0]);position(STOP,body.buttons[1]);
+                position(CALL_STATUS,body.status);
+                for (id,rect) in [CALL_RESIZE,CALL_REVIEW,STOP].into_iter().zip(body.buttons){position(id,rect);}
                 Some((body.labels,body.editors))
             }else{None}
         };
@@ -1006,11 +997,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     enabled(state.control(CALL_LANGUAGE), !view.listening && !view.task_busy && !view.review_pending);
     enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy && !view.review_pending);
     enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy && !view.review_pending);
-    enabled(state.control(CALL_EXPORT), !view.export_text.is_empty());
     enabled(state.control(CALL_REVIEW),review_action(view,true).is_some());
-    enabled(state.control(CALL_SUMMARY), view.can_summarize && !view.task_busy && !view.review_pending);
-    enabled(state.control(CALL_TRANSLATE_IT), view.can_translate && !view.task_busy && !view.review_pending);
-    enabled(state.control(CALL_TRANSLATE_EN), view.can_translate && !view.task_busy && !view.review_pending);
     if context_needs_update(state.initialized.get(),&previous,view) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
         set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
@@ -1105,8 +1092,6 @@ fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
         CALL_REVIEW=>review_action(view,true),
         CONFIRM | CONFIRM_AI if view.can_listen && !view.listening && !view.task_busy && !view.review_pending => view.candidate_key.map(|candidate_key| OverlayAction::ConfirmCall { candidate_key, context: String::new(), with_ai: id == CONFIRM_AI, language: view.language }),
         DECLINE if !view.listening => view.candidate_key.map(|candidate_key| OverlayAction::DeclineCall { candidate_key }),
-        CALL_SUMMARY if view.can_summarize && !view.task_busy && !view.review_pending => Some(OverlayAction::SummarizeCall { context: String::new() }),
-        CALL_TRANSLATE_IT | CALL_TRANSLATE_EN if view.can_translate && !view.task_busy && !view.review_pending => Some(OverlayAction::TranslateCall { english: id==CALL_TRANSLATE_EN, context: String::new() }),
         STOP => Some(OverlayAction::StopCall),
         _ => None,
     }
@@ -1115,18 +1100,13 @@ fn call_action(view: &CallView, id: i32) -> Option<OverlayAction> {
 fn command(state: &WindowState, id: i32, notification: u32) {
     if state.updating.get() { return; }
     if id == CLOSE && notification == BN_CLICKED { close_action(state); return; }
-    if notification==BN_CLICKED && matches!(id,CALL_IMPORT|CALL_EXPORT) && state.kind==Kind::Call {
+    if notification==BN_CLICKED && id==CALL_IMPORT && state.kind==Kind::Call {
         let view={let content=state.content.borrow();if let Content::Call(view)=&*content {view.clone()}else{return}};
         let owner=unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)};
-        if id==CALL_IMPORT && state.call_controls.get() && !view.listening && !view.task_busy && !view.review_pending {
+        if state.call_controls.get() && !view.listening && !view.task_busy && !view.review_pending {
             match crate::call_tasks::import(owner) {
                 Ok(Some(text))=>{state.queue.push(OverlayAction::ImportCallContext{text});},
                 Ok(None)=>{},Err(error)=>{state.queue.push(OverlayAction::CallToolNotice(error));}
-            }
-        } else if id==CALL_EXPORT && !view.export_text.is_empty() {
-            match crate::call_tasks::export(owner,&view.export_text) {
-                Ok(true)=>{state.queue.push(OverlayAction::CallToolNotice("Testo esportato nel file scelto.".into()));},
-                Ok(false)=>{},Err(error)=>{state.queue.push(OverlayAction::CallToolNotice(error));}
             }
         }
         return;
@@ -1194,7 +1174,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
                     let Some((target,selected))=selected_call_options(view,target_index,language_index) else {return};
                     *candidate_key=target;*language=selected;
                 }
-                if let OverlayAction::ConfirmCall { context, .. } | OverlayAction::SummarizeCall { context } | OverlayAction::TranslateCall { context, .. } = &mut action {
+                if let OverlayAction::ConfirmCall { context, .. } = &mut action {
                     let Some(value) = text(state.control(CALL_CONTEXT), 2048) else { return; };
                     *context = value;
                 }
@@ -1801,12 +1781,16 @@ mod tests {
     }
 
     #[test]
-    fn finite_text_actions_are_explicit_and_stop_is_available_without_audio() {
-        let mut view=CallView {can_summarize:true,can_translate:true,..Default::default()};
-        assert!(matches!(call_action(&view,CALL_SUMMARY),Some(OverlayAction::SummarizeCall{..})));
-        assert!(matches!(call_action(&view,CALL_TRANSLATE_EN),Some(OverlayAction::TranslateCall{english:true,..})));
-        view.task_busy=true;
-        assert!(!view.listening); assert!(call_action(&view,CALL_SUMMARY).is_none());assert!(call_action(&view,CALL_TRANSLATE_IT).is_none());
+    fn only_review_is_an_ai_action_and_retired_command_ids_are_inert() {
+        let mut view=CallView {visible:true,listening:true,ai_enabled:true,can_review:true,
+            can_summarize:true,can_translate:true,export_text:"retained transcript".into(),..Default::default()};
+        assert_eq!(call_action(&view,CALL_REVIEW),Some(OverlayAction::RequestCallReview));
+        // Retired native IDs: Riassumi, Trad.IT, Trad.EN, Esporta. Capability
+        // data retained by the backend must not reactivate these UI commands.
+        for id in [216,217,218,220] {assert_eq!(call_action(&view,id),None);}
+        view.ai_enabled=false;assert_eq!(call_action(&view,CALL_REVIEW),None);
+        view.listening=false;view.task_busy=true;
+        assert_eq!(call_action(&view,CALL_REVIEW),None);
         assert_eq!(call_action(&view,STOP),Some(OverlayAction::StopCall));
         let queue=ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())};
         queue.push(OverlayAction::SummarizeCall{context:String::new()});queue.push(OverlayAction::TranslateCall{english:false,context:String::new()});queue.push(OverlayAction::StopCall);
