@@ -16,6 +16,21 @@ pub fn payload(value: &str) -> Vec<u16> {
     result
 }
 
+/// RichEdit indexes paragraphs using one CR, including when input used CRLF.
+/// Keep this representation for both the payload and native selection checks.
+pub fn rich_payload(value: &str) -> Vec<u16> {
+    let mut result=Vec::with_capacity(value.len()+1);
+    let mut previous_cr=false;
+    for mut ch in value.chars() {
+        if ch=='\0' {ch='\u{FFFD}';}
+        if ch=='\n' {
+            if !previous_cr {result.push(13);}
+        }else {result.extend_from_slice(ch.encode_utf16(&mut [0;2]));}
+        previous_cr=ch=='\r';
+    }
+    result.push(0);result
+}
+
 /// Both slices exclude their terminating NUL; selection positions are native
 /// UTF-16 units. Keep a selection only when its entire preceding text is stable.
 /// Replaced or trimmed history must not silently select unrelated words.
@@ -39,6 +54,15 @@ mod tests {
     fn native_payload_has_consistent_line_breaks_and_no_embedded_terminator() {
         assert_eq!(payload("a\nb\r\nc\0🚀"), "a\r\nb\r\nc\u{FFFD}🚀\0".encode_utf16().collect::<Vec<_>>());
         assert_eq!(payload(""), vec![0]);
+    }
+
+    #[test]
+    fn rich_payload_uses_native_cr_positions_and_preserves_surrogates() {
+        let value=rich_payload("a\r\nb\nc\rd\0🚀\n");
+        assert_eq!(value,"a\rb\rc\rd\u{FFFD}🚀\r\0".encode_utf16().collect::<Vec<_>>());
+        let old=rich_payload("Q\r\nC++ 🚀");let next=rich_payload("Q\nC++ 🚀\nnext");
+        assert!(retains_selection(&old[..old.len()-1],&next[..next.len()-1],6,8));
+        assert!(!retains_selection(&old[..old.len()-1],&next[..next.len()-1],7,8));
     }
 
     #[test]

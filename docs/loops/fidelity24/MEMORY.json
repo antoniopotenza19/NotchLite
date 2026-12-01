@@ -1,0 +1,57 @@
+{
+  "baseline": {
+    "scenario": "Three separate processes render one synthetic hidden call reader at native DPI96 then exit; no normal shell, ASR or AI. Sampling every5ms; may miss final allocation peak. Not idle/live-call RAM.",
+    "binarySha256": "73396ce2a8ebaa64592753500596092be176334c3e7b16088924ff9c329a5a8c",
+    "runs": [
+      {
+        "observedPeakWorkingSetBytes": 15376384,
+        "observedPeakPrivateBytes": 3416064,
+        "samples": 13,
+        "elapsedMillis": 78
+      },
+      {
+        "observedPeakWorkingSetBytes": 15396864,
+        "observedPeakPrivateBytes": 3428352,
+        "samples": 12,
+        "elapsedMillis": 62
+      },
+      {
+        "observedPeakWorkingSetBytes": 15368192,
+        "observedPeakPrivateBytes": 3383296,
+        "samples": 12,
+        "elapsedMillis": 79
+      }
+    ],
+    "medianObservedPeakWorkingSetBytes": 15376384,
+    "medianObservedPeakPrivateBytes": 3416064
+  },
+  "current": {
+    "scenario": "Three separate processes render one synthetic hidden call reader at native DPI96 then exit; no normal shell, ASR or AI. Sampling every5ms; may miss final allocation peak. Not idle/live-call RAM.",
+    "binarySha256": "6927e13e04401c992e951eef6c7de1423b0848041a7eee37c87191eb944ea7f1",
+    "runs": [
+      {
+        "observedPeakWorkingSetBytes": 17235968,
+        "observedPeakPrivateBytes": 3575808,
+        "samples": 11,
+        "elapsedMillis": 63
+      },
+      {
+        "observedPeakWorkingSetBytes": 17235968,
+        "observedPeakPrivateBytes": 3567616,
+        "samples": 10,
+        "elapsedMillis": 62
+      },
+      {
+        "observedPeakWorkingSetBytes": 17276928,
+        "observedPeakPrivateBytes": 3571712,
+        "samples": 10,
+        "elapsedMillis": 63
+      }
+    ],
+    "medianObservedPeakWorkingSetBytes": 17235968,
+    "medianObservedPeakPrivateBytes": 3571712
+  },
+  "medianWorkingSetDeltaBytes": 1859584,
+  "medianPrivateDeltaBytes": 155648,
+  "liveCallOrIdleBudgetMeasured": false
+}

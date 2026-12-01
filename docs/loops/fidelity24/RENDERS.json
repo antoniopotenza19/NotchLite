@@ -1,0 +1,1337 @@
+{
+  "binarySha256": "6927e13e04401c992e951eef6c7de1423b0848041a7eee37c87191eb944ea7f1",
+  "profileHashesUnchanged": true,
+  "desktopUsed": false,
+  "normalAppStarted": false,
+  "outputs": [
+    {
+      "file": "reference-96.bmp",
+      "sha256": "226be71d346b6520095368cfe38e2f1f20d8376bd9369ed6739ce2dfbe99f21c",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 65,
+                "x": 0,
+                "y": 24
+              },
+              {
+                "line": 2,
+                "utf16Index": 131,
+                "x": 0,
+                "y": 48
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 64,
+                "x": 0,
+                "y": 25
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": true,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "reference",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "idle-96.bmp",
+      "sha256": "ad9359c0c995ff10d132119086291090a08777e6027ab4c034bb6a91ee91962a",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": false,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "idle",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "busy-96.bmp",
+      "sha256": "0ea2e269022c8ce8da8c62ea1b702933c5f4ee35da6dff8399789bb47da1be07",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 65,
+                "x": 0,
+                "y": 24
+              },
+              {
+                "line": 2,
+                "utf16Index": 131,
+                "x": 0,
+                "y": 48
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 64,
+                "x": 0,
+                "y": 25
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": false,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "busy",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "controls-96.bmp",
+      "sha256": "b0e82ecb45ebff3fbaa873c196b264381f1b7db519f95d781e5660f791863820",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          201,
+          223,
+          203,
+          224,
+          221,
+          219,
+          210,
+          209,
+          202,
+          225,
+          206,
+          211,
+          207,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 1,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 1,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": false,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "controls",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "details-96.bmp",
+      "sha256": "86fc14385ba38913f6aeb600c6ad80b953845e852991546813cd36ccc4509705",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          201,
+          223,
+          203,
+          224,
+          221,
+          202,
+          225,
+          206,
+          211,
+          207,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 1,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 1,
+                "y": 0
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": {
+          "audioCaptureStarted": false,
+          "longSelectedLabelVisibleInDetails": true,
+          "stableKeyOnlyChangeRefreshedDetails": true
+        },
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": false,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· dispositivo sintetico con nome lungo per verificare lâ€™identitÃ  completa della sorgente Â· A",
+          "Uscita audio Â· dispositivo sintetico con nome lungo per verificare lâ€™identitÃ  completa della sorgente Â· B"
+        ],
+        "sourceComboSelectedIndex": 1,
+        "state": "details",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "selection-96.bmp",
+      "sha256": "54234aebf76d18d5eec04136918525508ba498cec1833ccd20f3c5342cf63e41",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 360,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": {
+          "answerParagraph": {
+            "actualLineAdvancePixels": 24,
+            "leadingDip": 24,
+            "nativeDpi": 96,
+            "rule": 4,
+            "twips": 360
+          },
+          "appendedSelectionPreserved": true,
+          "clipboardReadOrWritten": false,
+          "fontRecreationPreservedSelectionAndViewport": true,
+          "formattingPreservedUnicodeSelection": true,
+          "literalRtfLookalikePreserved": true,
+          "manuallyScrolledAppendPreserved": true,
+          "nativeCrAndUtf16": true,
+          "nativeWheelScrolledOverflow": true,
+          "osMonitorDpiTransitionTested": false,
+          "palettePreservedSelectionAndViewport": true,
+          "questionParagraph": {
+            "actualLineAdvancePixels": 25,
+            "leadingDip": 25,
+            "nativeDpi": 96,
+            "rule": 4,
+            "twips": 375
+          },
+          "replacedSelectionCleared": true,
+          "scrollAfter": 200,
+          "scrollAfterWheel": 275,
+          "scrollBefore": 200,
+          "selectedEmojiPreserved": true,
+          "tailAfter": 2062,
+          "tailBefore": 1962,
+          "tailFollowedAppend": true
+        },
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 65,
+                "x": 0,
+                "y": 24
+              },
+              {
+                "line": 2,
+                "utf16Index": 131,
+                "x": 0,
+                "y": 48
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 255,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": -2062
+              },
+              {
+                "line": 1,
+                "utf16Index": 15,
+                "x": 0,
+                "y": -2037
+              },
+              {
+                "line": 2,
+                "utf16Index": 30,
+                "x": 0,
+                "y": -2012
+              },
+              {
+                "line": 3,
+                "utf16Index": 45,
+                "x": 0,
+                "y": -1987
+              },
+              {
+                "line": 4,
+                "utf16Index": 60,
+                "x": 0,
+                "y": -1962
+              },
+              {
+                "line": 5,
+                "utf16Index": 75,
+                "x": 0,
+                "y": -1937
+              },
+              {
+                "line": 6,
+                "utf16Index": 90,
+                "x": 0,
+                "y": -1912
+              },
+              {
+                "line": 7,
+                "utf16Index": 105,
+                "x": 0,
+                "y": -1887
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": false,
+        "requestedDpi": 96,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 15,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 19,
+            "internalLeading": 5,
+            "logicalHeight": -14,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 12,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 15,
+            "internalLeading": 4,
+            "logicalHeight": -11,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 13,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 16,
+            "internalLeading": 4,
+            "logicalHeight": -12,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 14,
+            "descent": 3,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 17,
+            "internalLeading": 4,
+            "logicalHeight": -13,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "selection",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 560
+      }
+    },
+    {
+      "file": "reference-144.bmp",
+      "sha256": "1db5bbdbe3d4b58b45717df65d852948d5cb9a34aa3bac604533a63400f9eda1",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 540,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 390,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 65,
+                "x": 0,
+                "y": 24
+              },
+              {
+                "line": 2,
+                "utf16Index": 131,
+                "x": 0,
+                "y": 48
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 390,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 64,
+                "x": 0,
+                "y": 25
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": true,
+        "requestedDpi": 144,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 28,
+            "descent": 7,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 35,
+            "internalLeading": 9,
+            "logicalHeight": -26,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 23,
+            "descent": 5,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 28,
+            "internalLeading": 7,
+            "logicalHeight": -21,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 18,
+            "descent": 4,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 22,
+            "internalLeading": 5,
+            "logicalHeight": -17,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 19,
+            "descent": 5,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 24,
+            "internalLeading": 6,
+            "logicalHeight": -18,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 28,
+            "descent": 7,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 35,
+            "internalLeading": 9,
+            "logicalHeight": -26,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 22,
+            "descent": 5,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 27,
+            "internalLeading": 7,
+            "logicalHeight": -20,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "reference",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 840
+      }
+    },
+    {
+      "file": "reference-192.bmp",
+      "sha256": "05be2cd796d5c7c8ef877dd13d59fc5711223fc88bd49225d18f8282efa16325",
+      "metadata": {
+        "aiInvoked": false,
+        "appSettingsReadOrWritten": false,
+        "audioCapture": false,
+        "capturePolicyDisabled": false,
+        "desktopCaptured": false,
+        "dwmShadowRendered": false,
+        "height": 720,
+        "hiddenTopLevelCreated": true,
+        "hotkeyRegistered": false,
+        "microphoneOpened": false,
+        "nativeControlIdsPrinted": [
+          100,
+          215,
+          214,
+          200,
+          222,
+          212,
+          213,
+          204,
+          205,
+          208
+        ],
+        "nativeOsPreferencesRead": true,
+        "nativeReaderRegression": null,
+        "nativeReaders": {
+          "answer": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 510,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 65,
+                "x": 0,
+                "y": 24
+              },
+              {
+                "line": 2,
+                "utf16Index": 131,
+                "x": 0,
+                "y": 48
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 360,
+            "textColor": 16184304,
+            "typographyOptions": 1,
+            "weight": 400
+          },
+          "question": {
+            "face": "Segoe UI Variable Text",
+            "heightTwips": 510,
+            "linePositions": [
+              {
+                "line": 0,
+                "utf16Index": 0,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "line": 1,
+                "utf16Index": 64,
+                "x": 0,
+                "y": 25
+              }
+            ],
+            "paragraphRule": 4,
+            "paragraphTwips": 375,
+            "textColor": 14932691,
+            "typographyOptions": 1,
+            "weight": 400
+          }
+        },
+        "nativeSourceIdentityRegression": null,
+        "nativeWindowDpi": 96,
+        "note": "Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata.",
+        "otherWindowsRead": false,
+        "referenceHotkeyHintSynthetic": true,
+        "requestedDpi": 192,
+        "resolvedFonts": {
+          "answer": {
+            "ascent": 37,
+            "descent": 9,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 46,
+            "internalLeading": 12,
+            "logicalHeight": -34,
+            "weight": 400
+          },
+          "heading": {
+            "ascent": 30,
+            "descent": 7,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 37,
+            "internalLeading": 9,
+            "logicalHeight": -28,
+            "weight": 600
+          },
+          "key": {
+            "ascent": 24,
+            "descent": 6,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 30,
+            "internalLeading": 8,
+            "logicalHeight": -22,
+            "weight": 500
+          },
+          "label": {
+            "ascent": 26,
+            "descent": 6,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 32,
+            "internalLeading": 8,
+            "logicalHeight": -24,
+            "weight": 500
+          },
+          "question": {
+            "ascent": 37,
+            "descent": 9,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 46,
+            "internalLeading": 12,
+            "logicalHeight": -34,
+            "weight": 400
+          },
+          "status": {
+            "ascent": 28,
+            "descent": 7,
+            "externalLeading": 0,
+            "face": "Segoe UI Variable Text",
+            "height": 35,
+            "internalLeading": 9,
+            "logicalHeight": -26,
+            "weight": 400
+          }
+        },
+        "sameProductionPaintAndControls": true,
+        "sourceComboItems": [
+          "Uscita audio Â· esempio"
+        ],
+        "sourceComboSelectedIndex": 0,
+        "state": "reference",
+        "sttInvoked": false,
+        "syntheticFixtureOnly": true,
+        "topLevelShown": false,
+        "width": 1120
+      }
+    }
+  ]
+}

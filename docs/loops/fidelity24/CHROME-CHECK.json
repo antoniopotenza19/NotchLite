@@ -1,0 +1,7 @@
+{
+  "scope": "Bright pixels (all RGB>=200) within the 2px closed combo border bands; excludes captions, system DWM and expanded popup",
+  "baselineBrightBorderPixels": 659,
+  "currentBrightBorderPixels": 0,
+  "passed": true,
+  "nativePixelsAltered": false
+}

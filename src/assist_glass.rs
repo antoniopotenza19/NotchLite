@@ -43,13 +43,13 @@ pub fn apply(hwnd:HWND,dpi:u32,graphite:bool)->bool {
     let composing=unsafe{DwmIsCompositionEnabled()}.is_ok_and(|value|value.as_bool());
     let mut power=SYSTEM_POWER_STATUS::default();
     let saver=unsafe{GetSystemPowerStatus(&mut power)}.ok().map(|_|power.SystemStatusFlag!=0);
-    let enabled=graphite&&version_ok&&supported(version.dwMajorVersion,version.dwBuildNumber,composing,transparency_enabled(),contrast_setting(),saver);
+    let contrast=contrast_setting();
+    let enabled=graphite&&version_ok&&supported(version.dwMajorVersion,version.dwBuildNumber,composing,transparency_enabled(),contrast,saver);
     let mut accepted=false;
     if enabled {
         let _=attributes(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&BOOL(1));
         let _=attributes(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&DWMWCP_ROUND);
         // Documented DWM frame roles; text editors remain opaque in the caller.
-        let _=attributes(hwnd,DWMWA_BORDER_COLOR,&assist_style::FRAME_EDGE);
         let _=attributes(hwnd,DWMWA_CAPTION_COLOR,&assist_style::BODY);
         let _=attributes(hwnd,DWMWA_TEXT_COLOR,&assist_style::TEXT);
         let px=|dip:u32|((u64::from(dip)*u64::from(dpi.max(1))+48)/96).max(1) as i32;
@@ -60,12 +60,16 @@ pub fn apply(hwnd:HWND,dpi:u32,graphite:bool)->bool {
     }
     if !accepted {
         let _=attributes(hwnd,DWMWA_SYSTEMBACKDROP_TYPE,&DWMSBT_NONE);
-        let _=attributes(hwnd,DWMWA_BORDER_COLOR,&DWMWA_COLOR_DEFAULT);
         let _=attributes(hwnd,DWMWA_CAPTION_COLOR,&DWMWA_COLOR_DEFAULT);
         let _=attributes(hwnd,DWMWA_TEXT_COLOR,&DWMWA_COLOR_DEFAULT);
         let _=attributes(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&DWMWCP_DEFAULT);
         unsafe{let _=DwmExtendFrameIntoClientArea(hwnd,&MARGINS::default());}
     }
+    // Keep the graphite border policy independent of backdrop availability.
+    // Falling back to an opaque surface must not restore a light system edge.
+    // High contrast and an unavailable contrast setting retain the OS policy.
+    let border=if graphite&&contrast==Some(false){DWMWA_COLOR_NONE}else{DWMWA_COLOR_DEFAULT};
+    let _=attributes(hwnd,DWMWA_BORDER_COLOR,&border);
     accepted
 }
 
