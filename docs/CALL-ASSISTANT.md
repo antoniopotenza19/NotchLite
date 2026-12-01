@@ -1,7 +1,7 @@
-# Assistente chiamate — preview 0.1.18
+# Assistente chiamate — preview 0.1.19
 
-Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
-secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
+Abilita **Settings > Call assistant**. Il pannello parte in alto a destra sul
+secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
 **Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
 
 **Trascrivi** acquisisce la sorgente confermata — processo oppure uscita audio — e la trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
@@ -28,6 +28,37 @@ se non hai scorso manualmente verso l'alto. [Monitor e limiti](MONITORS.md).
 
 Sul PC di sviluppo il runtime locale è già preparato. Su un altro PC serve
 il setup opzionale. Abilitare la pagina non conferma l'ascolto.
+
+## Pannello grafite e posizione libera
+
+La cornice DWM richiama un vetro leggero in Graphite, con corpo e aree di
+lettura opachi. **Segoe UI Variable Text** allinea il pannello alla notch:
+corpo 16, controlli 13, titolo 17 ed etichette 12 DIP. Il sistema può sostituire
+il font se non disponibile. Trasparenza, contrasto elevato e risparmio
+energetico conservano un fallback opaco; non ci sono nuovi timer o font da
+scaricare. [Stile e limiti](APPEARANCE.md).
+
+Trascina il titolo **Assistente call** per muovere il box all’interno del
+monitor scelto in **Assistant monitor**, sotto la notch. Trascrizione e AI
+continuano durante il gesto. Il pannello resta interamente nello spazio
+disponibile e ricorda posizione relativa in DIP e monitor, senza ricaricare
+settings o scrivere a ogni movimento. La misura resta nel file separato
+`call-panel-size.json`; la posizione usa `call-panel-position.json`.
+
+Un **doppio clic sul titolo** ripristina la posizione automatica in alto a
+destra. Se i pannelli non entrano, la posizione manuale è mantenuta e viene
+mostrato un avviso. Il resize dai bordi già disponibili e i pulsanti
+Ingrandisci/Compatto restano attivi. In modalità manuale puoi collocare il
+box sopra la dashboard; gli aggiornamenti del testo non lo riancorano.
+**Non salvato** sul pulsante permette di riprovare il salvataggio del layout.
+Per cambiare schermo usa Assistant monitor, con la normale nuova conferma.
+
+Il box resta una finestra separata `WS_EX_TOOLWINDOW`, con richiesta di
+esclusione dalle catture applicata prima di mostrarla. Spostarlo conserva
+l’HWND e la richiesta. Per condividere una singola finestra mantieni
+**Exclude from capture** attivo e controlla l’anteprima nel client usato:
+la protezione Windows non garantisce tutti i percorsi di acquisizione.
+[Condivisione e limiti](SCREEN-PRIVACY.md).
 
 ## Chat AI
 
@@ -97,6 +128,8 @@ su Stop; un crash può lasciare residui. Vedere
 del solo Whisper. La RAM della GUI durante una call reale non è misurata.
 
 ## Verifiche
+
+La 0.1.19 è stata letta nel sorgente, con **233 test locali passati e build release** riportati dal coordinatore sugli stessi sorgenti congelati. Impronte e limiti correnti sono nel [registro glass20](loops/glass20/STATUS.md). Non sono stati provati desktop, resa visiva del vetro/font, trascinamento reale, hotkey, condivisione di una finestra o RAM della nuova UI. La misura di uscita audio qui sotto resta una prova storica della 0.1.18.
 
 I test di layout e segmentazione sono distinti dalle prove su file audio e dalla cattura reale. Stato, build e misure effettive della preview **0.1.18** sono in [output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato 226 test locali e build GNU su sorgenti fermi, più la lettura di sette uscite e una sessione nativa senza cattura.
 

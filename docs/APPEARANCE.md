@@ -1,44 +1,112 @@
-# Aspetto grafite — 0.1.11
+# Grafite, vetro e tipografia — preview 0.1.19
 
-Il primo incremento visivo riguarda la notch e le sue pagine native. Non applica sfondi, temi di Windows, dock o widget desktop.
+La direzione conserva la notch nativa e il preset Graphite. Il pannello call
+usa una cornice di vetro DWM con un bordo discreto e angoli arrotondati
+richiesti a Windows; trascrizione, risposta AI e controlli restano su
+superfici opache. Il riferimento “liquid glass” riguarda questo trattamento
+materiale: il programma non aggiunge una simulazione di rifrazione, shader,
+trasparenza dell'intera finestra o animazioni decorative.
 
-| Preset | Pannello | Testo | Accento |
-|---|---|---|---|
+## Caratteri e colori
+
+Notch e pannello call chiedono **Segoe UI Variable Text**, già presente nel
+percorso DirectWrite della notch. Il pannello usa ora ruoli distinti:
+
+| Ruolo call | Dimensione logica |
+| --- | --- |
+| Trascrizione e risposta AI | 16 DIP, normale |
+| Controlli e pulsanti | 13 DIP, normale |
+| Titolo | 17 DIP, semibold |
+| Etichette delle due aree di lettura | 12 DIP, semibold |
+
+I DIP vengono convertiti al DPI del monitor. Il font è di sistema: nessun
+file viene scaricato o installato; GDI usa la sostituzione di sistema se la
+famiglia richiesta non è disponibile. La scelta del carattere non rende
+trasparente il testo.
+
+Con Graphite il corpo call è `#171A1F`, le superfici di lettura `#21252C`,
+il testo `#F0F3F6` e l'accento `#ACC6DA`. Testo secondario e bordo hanno ruoli
+separati. Il bordo esterno è un dettaglio neutro; l'accento resta riservato
+ad azione primaria e focus. In contrasto elevato vengono usati i colori
+Windows, invece di forzare questi valori.
+
+I preset della notch e delle pagine esistenti restano disponibili:
+
+| Preset | Sfondo principale | Testo | Accento |
+| --- | --- | --- | --- |
 | Original | Nero `#000000` | Bianco `#FFFFFF` | Verde originale |
-| Graphite | Grafite opaca `#14171B` | Bianco freddo `#F0F3F6` | Azzurro tenue `#ACC6DA` |
+| Graphite | Grafite `#14171B` | Bianco freddo `#F0F3F6` | Azzurro tenue `#ACC6DA` |
 | Midnight | Blu profondo `#11182D` | Bianco lavanda `#F3F1FF` | Lavanda `#BBA6FF` |
 | Rose | Prugna scuro `#21181F` | Bianco rosato `#FFF2F7` | Rosa `#F3A4C8` |
 
-La direzione segue l'interfaccia nativa compatta: Segoe UI Variable Text per i testi, icone Fluent già presenti, griglia e dimensioni della notch conservate. Carte e stati hover derivano dallo stesso colore di testo. Le etichette secondarie hanno opacità 82%, gli indizi 68%, per aumentare la leggibilità rispetto alla base. I quattro preset sono scuri; un tema chiaro richiede anche adattare badge, copertine e mascotte.
+In **Settings > Appearance**, ogni clic passa al preset successivo. Un
+profilo nuovo parte da Graphite; le preferenze esistenti sono conservate.
+Una chiave mancante o sconosciuta in un profilo esistente conserva Original.
+Il cambio riguarda NotchLite, senza applicare temi o sfondi a Windows.
+Cambiare le impostazioni durante un ascolto richiede una nuova conferma;
+il semplice trascinamento del pannello non ricarica le impostazioni.
 
-## Uso
+## Vetro nativo e fallback
 
-In Settings, la prima riga **Appearance** mostra il preset selezionato. Ogni clic passa al successivo: Original, Graphite, Midnight, Rose e di nuovo Original. Il cambio viene salvato in settings.txt e applicato alle pagine e al pannello senza riavviare i moduli già attivi. La [navigazione compatta](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/MODERN-NAVIGATION.md) è nuova nella 0.1.5.
+La cornice usa le API DWM documentate per materiale transitorio, colori del
+bordo e caption e preferenza di angoli arrotondati. La richiesta del vetro
+richiede Graphite, Windows 11 build 22621 o successiva, composizione e
+trasparenza attive, contrasto elevato disattivato e risparmio energetico
+non attivo. Un dato di accessibilità o alimentazione non disponibile non
+abilita il materiale. Negli altri casi si usa il pannello opaco e si
+ripristinano i colori DWM di sistema.
 
-Il primo avvio su una cartella dati nuova sceglie Graphite. Le configurazioni già presenti sono conservate: se appearance manca o contiene un valore sconosciuto, si usa Original. La sola chiave del preset non modifica la lista dei moduli o le altre preferenze. Un errore nella lettura preliminare o nella scrittura mostra un messaggio e non viene presentato come salvataggio riuscito.
+Il testo resta leggibile sul suo fondo anche senza vetro. Un esito positivo
+dell'API indica una richiesta accettata, non la resa osservata su quel PC.
+Non sono aggiunti dipendenze, timer, worker o download di font. Non è stato
+misurato un nuovo consumo RAM della GUI.
 
-Se la rilettura successiva da parte della shell fallisce, l'app conserva la configurazione attiva e attende una futura rilettura riuscita; non abilita i moduli opzionali. Al primo avvio, un errore di lettura impedisce di proseguire con una configurazione vuota. Un file valido e intenzionalmente vuoto conserva invece le semantiche originali delle chiavi mancanti.
+## Spostare e ridimensionare il pannello
 
-Il selettore mantiene il comportamento mouse della griglia Settings. Navigazione da tastiera e UI Automation della griglia restano da sviluppare.
+Trascina il titolo **Assistente call** per spostare il pannello all'interno
+del monitor scelto in **Settings > Assistant monitor**, nello spazio sotto
+la notch. Il gesto non sposta automaticamente la notch o cambia monitor.
+La finestra intera viene mantenuta nell'area disponibile, anche su monitor
+con coordinate globali negative. Per cambiare schermo usa l'impostazione
+Assistant monitor, con la normale nuova conferma del lavoro.
 
-## Costo e limiti
+La posizione è ricordata in `call-panel-position.json`, con identificatore
+del monitor e spostamenti relativi in DIP. Si scrive a fine gesto, non a
+ogni movimento, senza ricaricare settings o riavviare trascrizione e AI.
+I successivi aggiornamenti del testo non ripristinano l'ancoraggio.
 
-Quattro palette statiche e un selettore atomico di un byte. Nessuna dipendenza, timer, worker, immagine runtime, passaggio di sfocatura o richiesta di rete aggiunti. La risoluzione dei colori non legge file e non alloca memoria. Le risorse grafiche e la cache dei formati del testo vengono riutilizzate.
+Un **doppio clic sul titolo** ripristina la posizione automatica in alto a
+destra. Se i pannelli non entrano nello spazio richiesto, il pannello resta
+nella posizione manuale e compare un avviso. In posizione manuale può
+sovrapporsi alla dashboard per scelta dell'utente; il ripristino automatico
+riapplica la disposizione affiancata quando possibile.
 
-Un accento già catturato da una notifica in coda conserva il colore al momento della creazione. Emoji, copertine, badge sportivi e mascotte mantengono i loro colori. Non si tratta di Liquid Glass.
+**Ingrandisci** propone 640×900 DIP, **Compatto** 420×720 DIP; il bordo
+sinistro, inferiore e l'angolo inferiore sinistro mantengono il resize.
+Le dimensioni sono conservate separatamente in `call-panel-size.json` e
+restano limitate allo spazio disponibile. **Non salvato** segnala un errore
+nel layout: premi il pulsante per riprovare il salvataggio.
 
-I test verificano lettura/ciclo dei preset, conservazione delle impostazioni, fallimenti di persistenza e contrasto dei token di testo compositati sul pannello e sulla carta hover. Il contrasto dei singoli token non certifica accessibilità, sfumature delle animazioni, immagini o interfaccia completa.
+## Evidenza e limiti
 
-Le verifiche iniziali della 0.1.5 furono soltanto da riga di comando; la sua RAM non fu misurata. Il report della 0.1.2 resta storico. La 0.1.11 distingue test di contrasto/geometria, apertura richiesta della copia installata con lettura dei bounds delle sue finestre e misura UI inattiva, da resa visiva e gesti del mouse ancora da collaudare. Nessuna automazione del desktop o cattura della call è necessaria. L'immagine precedente nella documentazione resta uno schema offline, non una schermata della build.
+La verifica è una lettura dei sorgenti e dei ruoli di stile, con test puri
+di contrasto, geometria e persistenza. Il coordinatore ha completato
+**233 test locali e la build release** sugli stessi sorgenti congelati;
+impronte ed esiti sono nel [registro 0.1.19](loops/glass20/STATUS.md). Non sono stati aperti desktop,
+finestre o dialoghi, né fatti screenshot, trascinamenti reali o prove di
+condivisione per questa modifica. Contrasto dei token e geometrie non
+certificano accessibilità o resa visiva dell'intera schermata.
 
-## Pannello call e misure
+Questa tabella è un confronto del sorgente, non di screenshot:
 
-La 0.1.11 coordina pulsanti call, editor, etichette e selezione della notch con superfici opache. I pulsanti mantengono nome, focus e comportamento nativi; il focus usa un accento ad alto contrasto. La notch riutilizza una singola geometria corrente per corpo e bordo. Non sono introdotti timer di animazione o worker residenti.
+| Before | After | Why |
+| --- | --- | --- |
+| Segoe UI 15 DIP nel corpo call, 16 nel titolo | Variable Text con ruoli 16/13/17/12 DIP | Allineare il font alla notch e distinguere lettura e controlli |
+| Call ancorata in alto a destra | Titolo trascinabile, posizione relativa al monitor salvata a fine gesto | Collocare il testo mantenendo attivi i provider |
+| Cornice DWM senza ruoli cromatici dedicati | Bordo/caption neutri e reset ai valori di sistema nel fallback | Limitare il materiale alla cornice e rispettare le preferenze Windows |
+| Finestra separata con esclusione richiesta | Stesso HWND durante il movimento, esclusione mantenuta | Conservare il perimetro di cattura senza promettere ogni client |
 
-Nel pannello call, **Ingrandisci** propone 640×900 DIP e **Compatto** 420×720 DIP, limitati allo spazio disponibile. Il bordo sinistro, quello inferiore e l’angolo inferiore sinistro permettono misure personalizzate. La finestra resta ancorata in alto a destra sotto la notch; con la dashboard aperta le lascia almeno 320 DIP. Le dimensioni sono conservate in call-panel-size.json e vengono salvate solo a fine gesto o su azione esplicita, senza ricaricare i moduli. Un errore mostra **Non salvato** e permette di riprovare.
-
-Geometria, contrasto e compilazione sono verificati separatamente da resa visiva, focus, trascinamento reale e ridimensionamento durante una call. Il registro corrente è [iteration-12/VALIDATION.json](review/iteration-12/VALIDATION.json).
-
-## Pannello call 0.1.13
-
-Lettura e Controlli separano i testi dal modulo di configurazione. Con Graphite la cornice può usare Acrylic DWM nativo (Windows 11 22621+, composizione e trasparenza attive, senza contrasto elevato o risparmio energetico). Il corpo sotto il testo resta opaco; non viene applicata trasparenza all’intera finestra. Il fallback è grafite. Nessun nuovo timer, worker o dipendenza. Una richiesta DWM accettata non dimostra il blur effettivo: la resa visiva resta da collaudare senza usare il desktop.
+La protezione dalle catture è distinta dal materiale grafico: vedere
+[condivisione di una finestra e limiti](SCREEN-PRIVACY.md). I dati RAM/UI e
+le immagini delle versioni precedenti rimangono prove del loro scenario;
+non rappresentano una schermata o un benchmark della 0.1.19.

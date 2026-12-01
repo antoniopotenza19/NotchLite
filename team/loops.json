@@ -81,7 +81,7 @@
     "integrated-checks-pass",
     "documented-limitations"
   ],
-  "currentCycle": 19,
+  "currentCycle": 20,
   "cycle16": {
     "branches": {
       "agent/asr-models": "Whisper full/Turbo and matched glossary experiment",
@@ -137,5 +137,20 @@
     "audioSaved": false,
     "installedBinaryUpdated": true,
     "liveTeamsCallVerified": false
+  },
+  "cycle20": {
+    "branch": "agent/graphite-floating-panel",
+    "base": "agent/output-audio-capture",
+    "record": "docs/loops/glass20/STATUS.md",
+    "roles": [
+      "position geometry",
+      "graphite material/type",
+      "coordinator integration",
+      "independent static review"
+    ],
+    "desktopUsed": false,
+    "windowsCreated": false,
+    "screenSharingTested": false,
+    "installedBinaryUpdated": true
   }
 }
