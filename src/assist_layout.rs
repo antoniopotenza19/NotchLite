@@ -57,7 +57,7 @@ pub fn overlay_rects_sized(work: ScreenRect, dpi: u32, dashboard: bool, call: bo
     let available_h = i64::from(work.bottom) - i64::from(work.top) - margin * 2;
     let min_dashboard_w = px(320).max(1);
     let min_call_w = px(300).max(1);
-    if available_h < if dashboard { px(520) } else { px(480) } {
+    if available_h < if dashboard { px(520) } else { px(320) } {
         return Err(PlacementError::InsufficientSpace);
     }
     let (dashboard_w, call_w) = match (dashboard, call) {
@@ -109,32 +109,50 @@ pub struct CallReaderRects {
     pub buttons: [ScreenRect; 3],
 }
 
-/// Reading view: the setup form never takes space from the two live text panes.
-pub fn call_reader_rects(width: i32, height: i32, dpi: u32) -> Result<CallReaderRects, PlacementError> {
-    if width <= 0 || height <= 0 || dpi == 0 { return Err(PlacementError::InvalidGeometry); }
-    let px = |dip: i64| ((dip * i64::from(dpi) + 48) / 96).max(1);
-    let margin=px(12); let gap=px(8); let content_width=i64::from(width)-margin*2;
+/// Reader preferences remain independent from the taller temporary setup sheet.
+pub fn call_display_size(reader:crate::call_panel_size::SizeDip,controls:bool)->crate::call_panel_size::SizeDip {
+    if controls {crate::call_panel_size::SizeDip{width:reader.width.max(420),height:reader.height.max(560)}}else{reader}
+}
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct CallHeaderRects {
+    pub title:Option<ScreenRect>,pub status:ScreenRect,pub language:ScreenRect,
+    pub controls:ScreenRect,pub resize:ScreenRect,pub close:ScreenRect,
+}
+pub fn call_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementError>{
+    if dpi==0||dpi>65_535||width<=0{return Err(PlacementError::InvalidGeometry);}
+    let px=|dip:i32|((i64::from(dip)*i64::from(dpi)+48)/96)as i32;
+    if width<px(298){return Err(PlacementError::InsufficientSpace);}
+    let rect=|x:i32,y:i32,w:i32,h:i32|ScreenRect{left:x,top:px(y),right:x+w,bottom:px(y+h)};
+    let (title,status_x,language_x)=if width>=px(500){(Some(rect(px(24),16,px(140),24)),172,256)}
+        else if width>=px(420){(Some(rect(px(16),16,px(114),24)),138,214)}else{(None,16,100)};
+    Ok(CallHeaderRects{title,status:rect(px(status_x),16,px(if width>=px(420)&&width<px(500){68}else{76}),24),language:rect(px(language_x),16,px(48),24),
+        controls:rect(width-px(128),12,px(32),32),resize:rect(width-px(88),12,px(32),32),close:rect(width-px(48),12,px(32),32)})
+}
+
+/// One calm surface: two reading regions separated by a single rule.
+pub fn call_reader_rects(width:i32,height:i32,dpi:u32)->Result<CallReaderRects,PlacementError>{
+    if width<=0||height<=0||dpi==0{return Err(PlacementError::InvalidGeometry);}
+    let px=|dip:i64|((dip*i64::from(dpi)+48)/96).max(1);
+    let header=call_header_rects(width,dpi)?;
+    let margin=px(24);let content=i64::from(width)-margin*2;
     let rect=|left:i64,top:i64,w:i64,h:i64|->Result<ScreenRect,PlacementError>{
-        if w<=0 || h<=0 {return Err(PlacementError::InsufficientSpace);}
+        if w<=0||h<=0{return Err(PlacementError::InsufficientSpace);}
         Ok(ScreenRect{left:left.try_into().map_err(|_|PlacementError::InvalidGeometry)?,top:top.try_into().map_err(|_|PlacementError::InvalidGeometry)?,
             right:(left+w).try_into().map_err(|_|PlacementError::InvalidGeometry)?,bottom:(top+h).try_into().map_err(|_|PlacementError::InvalidGeometry)?})
     };
-    let status=rect(margin,margin+px(28),content_width,px(48))?;
-    let mut y=i64::from(status.bottom)+gap;
-    let buttons_y=i64::from(height)-margin-px(28);
-    let label_height=px(20);
-    let editor_space=buttons_y-y-label_height*2-gap*5;
-    let first=editor_space*3/5;let second=editor_space-first;
-    if first<px(48) || second<px(48) || content_width<px(180) {return Err(PlacementError::InsufficientSpace);}
-    let transcript_label=rect(margin,y,content_width,label_height)?;y+=label_height+gap;
-    let transcript=rect(margin,y,content_width,first)?;y+=first+gap*2;
-    let suggestion_label=rect(margin,y,content_width,label_height)?;y+=label_height+gap;
-    let suggestion=rect(margin,y,content_width,second)?;
-    let review_width=content_width-px(96)-px(76)-px(4)*2;
-    if review_width<px(80){return Err(PlacementError::InsufficientSpace);}
-    Ok(CallReaderRects{status,labels:[transcript_label,suggestion_label],editors:[transcript,suggestion],
-        buttons:[rect(margin,buttons_y,px(96),px(28))?,rect(margin+px(100),buttons_y,review_width,px(28))?,
-            rect(i64::from(width)-margin-px(76),buttons_y,px(76),px(28))?]})
+    let footer=i64::from(height)-px(56);let top=px(92);let labels_h=px(18);
+    let text_space=footer-px(16)-top-labels_h-px(36);
+    let first=text_space*2/5;let second=text_space-first;
+    if first<px(30)||second<px(40){return Err(PlacementError::InsufficientSpace);}
+    let label_a=rect(margin,px(68),content,labels_h)?;
+    let editor_a=rect(margin,top,content,first)?;
+    let label_b=rect(margin,i64::from(editor_a.bottom)+px(20),content,labels_h)?;
+    let editor_b=rect(margin,i64::from(label_b.bottom)+px(8),content,second)?;
+    let stop_width=if width>=px(420)as i32{px(116)}else{px(88)};
+    let review_width=px(208).min(content-stop_width-px(16));
+    Ok(CallReaderRects{status:header.status,labels:[label_a,label_b],editors:[editor_a,editor_b],
+        buttons:[header.resize,rect(i64::from(width)-margin-review_width,footer,review_width,px(40))?,rect(margin,footer,stop_width,px(40))?]})
 }
 
 /// Native client geometry shared by rendering and tests; the header occupies 28 DIP.
@@ -152,7 +170,7 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
             right: (left + w).try_into().map_err(|_| PlacementError::InvalidGeometry)?,
             bottom: (top + h).try_into().map_err(|_| PlacementError::InvalidGeometry)? })
     };
-    let mut y = margin + px(28);
+    let mut y = px(60);
     let mut information = [ScreenRect { left: 0, top: 0, right: 0, bottom: 0 }; 6];
     for (i, (control_height, advance)) in [(48, 52), (40, 44), (92, 96), (28, 32), (20, 20), (52, 56)].into_iter().enumerate() {
         information[i] = rect(margin, y, content_width, px(control_height))?;
@@ -268,7 +286,9 @@ mod tests {
         let work = ScreenRect { left: -1080, top: 0, right: 0, bottom: 600 };
         let main = ScreenRect { left: -860, top: 0, right: -220, bottom: 190 };
         let available = work_below_main(work, main).unwrap();
-        assert_eq!(overlay_rects(available, 96, false, true), Err(PlacementError::InsufficientSpace));
+        assert!(overlay_rects(available,96,false,true).is_ok(),"The new reader fits below the notch");
+        let too_short=ScreenRect{bottom:500,..work};
+        assert_eq!(overlay_rects(work_below_main(too_short,main).unwrap(),96,false,true),Err(PlacementError::InsufficientSpace));
         assert_eq!(work_below_main(work, ScreenRect { bottom: 600, ..main }), Err(PlacementError::InsufficientSpace));
         assert_eq!(work_below_main(work, ScreenRect { bottom: 0, ..main }), Err(PlacementError::InvalidGeometry));
         let extreme = ScreenRect { left: i32::MIN, top: i32::MIN, right: i32::MAX, bottom: i32::MAX };
@@ -278,7 +298,7 @@ mod tests {
     fn call_controls_keep_diagnostics_context_and_consent_separate_at_minimum_and_portrait_sizes() {
         for dpi in [96, 120, 144, 192] {
             let px = |dip: i64| ((dip * i64::from(dpi) + 48) / 96) as i32;
-            for height in [px(480), px(480) - 2, px(720), px(720) - 2] {
+            for height in [px(560), px(560) - 2, px(720), px(720) - 2] {
                 // The custom call frame has a full client; retain a conservative 2px regression case.
                 let width = px(300) - 2;
                 let body = call_controls_rects(width, height, dpi).unwrap();
@@ -319,37 +339,40 @@ mod tests {
         assert!(!scroll_is_at_end(i32::MIN, i32::MAX, u32::MAX, i32::MIN));
     }
     #[test]
-    fn call_reader_gives_live_text_the_space_instead_of_the_hidden_setup_form() {
-        for dpi in [96,120,144,192] {
-            let px=|dip:i64|((dip*i64::from(dpi)+48)/96) as i32;
-            for height in [px(480)-2,px(720),px(900)] {
-                let width=px(300)-2;
-                let reader=call_reader_rects(width,height,dpi).unwrap();
-                let setup=call_controls_rects(width,height,dpi).unwrap();
-                assert!(reader.editors[0].top<setup.information[2].bottom);
-                assert!(reader.editors[0].height()+reader.editors[1].height()>=px(250));
+    fn capsule_reader_fits_approved_footprint_and_keeps_actions_clear_at_each_dpi(){
+        for dpi in [96,120,144,192]{
+            let px=|dip:i64|((dip*i64::from(dpi)+48)/96)as i32;
+            for (width,height) in [(px(300)-2,px(320)),(px(560),px(360)),(px(640),px(900))]{
+                let reader=call_reader_rects(width,height,dpi).unwrap();let header=call_header_rects(width,dpi).unwrap();
                 assert!(reader.status.bottom<reader.labels[0].top);
-                for i in 0..2 {
-                    assert!(reader.labels[i].bottom<reader.editors[i].top);
-                    assert!(reader.editors[i].left>=px(12)&&reader.editors[i].right<=width-px(12));
-                }
                 assert!(reader.editors[0].bottom<reader.labels[1].top);
-                assert!(reader.editors[1].bottom<reader.buttons[0].top);
-                for button in reader.buttons {
-                    assert_eq!(button.top,reader.buttons[0].top);
-                    assert!(button.left>=px(12)&&button.right<=width-px(12));
-                    assert!(button.height()>=px(28));
-                }
-                assert!(reader.buttons.windows(2).all(|pair|pair[0].right<pair[1].left));
-                assert!(reader.buttons[1].width()>=px(92),"Rispondi keeps readable space even at minimum width");
-                assert!(reader.buttons[2].bottom<=height-px(12));
+                assert!(reader.labels[1].bottom<reader.editors[1].top);
+                assert!(reader.editors[1].bottom<reader.buttons[1].top);
+                assert!(reader.buttons[2].right<reader.buttons[1].left);
+                assert!(reader.buttons[1].width()>=px(140));
+                assert!(reader.buttons[2].bottom<=height-px(16));
+                assert_eq!(reader.buttons[0],header.resize);
+                assert!(header.status.right<=header.language.left);
+                assert!(header.language.right<header.controls.left);
+                assert!(header.controls.right<header.resize.left&&header.resize.right<header.close.left);
+                for editor in reader.editors{assert!(editor.left>=px(24)&&editor.right<=width-px(24));}
             }
         }
-        assert!(call_reader_rects(180,480,96).is_err());
-        assert!(call_reader_rects(300,240,96).is_err());
-        assert!(call_reader_rects(300,480,0).is_err());
-        let minimum=call_reader_rects(300,480,96).unwrap();
-        assert_eq!(minimum.editors[0].height()+minimum.editors[1].height(),264,"The removed task row returns32DIP to reading");
+        assert!(call_reader_rects(180,360,96).is_err());
+        assert!(call_reader_rects(560,240,96).is_err());
+        assert!(call_header_rects(560,u32::MAX).is_err());
+        assert!(call_reader_rects(560,360,0).is_err());
+    }
+    #[test]
+    fn controls_project_taller_without_changing_the_reader_preference(){
+        use crate::call_panel_size::SizeDip;
+        let reader=SizeDip::COMPACT;assert_eq!(reader,SizeDip{width:560,height:360});
+        let sheet=call_display_size(reader,true);assert_eq!(sheet,SizeDip{width:560,height:560});
+        assert!(call_reader_rects(reader.width,reader.height,96).is_ok());
+        assert!(call_controls_rects(reader.width,reader.height,96).is_err());
+        assert!(call_controls_rects(sheet.width,sheet.height,96).is_ok());
+        assert_eq!(call_display_size(reader,false),reader);
+        assert_eq!(call_display_size(SizeDip::EXPANDED,true),SizeDip::EXPANDED);
     }
     #[test]
     fn enlarged_call_reflows_dashboard_and_keeps_top_right_anchor_at_each_dpi() {

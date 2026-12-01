@@ -529,6 +529,7 @@ impl Assistant {
                 self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
             } else { "Suggerimenti AI disattivati".into() }
         } else { self.call_suggestion.clone() };
+        view.effective_language=self.call_session.as_ref().map(|session|session.recognition_language().to_string()).unwrap_or_default();
         view.ai_enabled=self.call_session.as_ref().is_some_and(|session|session.ai_enabled());
         view.review_pending=self.call_session.as_ref().is_some_and(|session|session.review_busy());
         view.can_review=self.text_task.is_none()&&view.listening&&self.call_session.as_ref().is_some_and(|session|session.can_review());
