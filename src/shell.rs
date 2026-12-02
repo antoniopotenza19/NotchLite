@@ -1,6 +1,6 @@
 // Modified for NotchLite: isolated identity, opt-in mascot timer, 16 ms transitions,
 // reentrant shutdown, Unicode input, page-edit lifecycle, fullscreen rendering suspension
-// explicit opening of the real panel, and idle collapse after hover/keyboard use.
+// explicit opening of the real panel, idle collapse, and the manual call reply action.
 //! The notch window: geometry and animation, header, page navigation, input
 //! routing, file drops and the tray icon.
 
@@ -169,6 +169,7 @@ struct App {
     page_ids: Vec<&'static str>,
     current: usize,
     nav_hover: Option<usize>,
+    call_hover: bool,
     battery: Battery,
     minute: u16,
     mascot: Mascot,
@@ -626,6 +627,8 @@ impl App {
         let title_index = self.nav_hover.filter(|&i| i < page_count).unwrap_or(current);
         let title = self.pages[title_index].title();
         let nav_hover = self.nav_hover;
+        let call_review = self.assistant.notch_review_state();
+        let call_hover = self.call_hover;
         let page_ids = &self.page_ids;
         let mascot = &self.mascot;
         let pages = &mut self.pages;
@@ -667,6 +670,7 @@ impl App {
                 ctx.opacity = alpha;
                 let p = expanded_panel;
                 if let Some(nav) = navigation::Layout::new(p, page_count) {
+                    if call_review.is_none() {
                     let cy = nav.status.center().y;
                     draw_battery(ctx, Point { x: nav.status.x + 8.0, y: cy }, battery);
                     ctx.text(&clock, Rect::new(nav.status.x + 22.0, p.y, 42.0, theme::HEADER_H),
@@ -677,6 +681,7 @@ impl App {
                     let date_w = ctx.measure_text(&date, &style);
                     if nav.status.w >= date_w + 72.0 {
                         ctx.text(&date, Rect::new(nav.status.x + 72.0, p.y, date_w, theme::HEADER_H), style);
+                    }
                     }
                     ctx.fill_rect(nav.pill.inset(0.0,2.0), 11.0, theme::card());
                     ctx.stroke_rect(nav.pill.inset(0.0,2.0),11.0,theme::border().with_alpha(0.7),0.7,false);
@@ -697,6 +702,9 @@ impl App {
                     ctx.line(Point{x:p.x+22.0,y:p.y+30.5},Point{x:p.right()-22.0,y:p.y+30.5},theme::border().with_alpha(0.45),0.6);
                 } else {
                     let header = Rect::new(p.x, 0.0, p.w, theme::HEADER_H);
+                    // The legacy header keeps its title/date, clipped before
+                    // the call action when not enough tabs fit in the pill.
+                    if call_review.is_some() { ctx.push_clip(Rect::new(p.x, p.y, p.w - 116.0, theme::HEADER_H)); }
 
                     ctx.text(&title, Rect::new(p.x + 14.0, 0.0, 110.0, theme::HEADER_H), TextStyle::new(14.5, Weight::Bold, theme::text()));
 
@@ -718,6 +726,7 @@ impl App {
                     ctx.text(&date, Rect::new(x, 0.0, date_w + 2.0, header.h), date_style);
                     x += date_w + 10.0;
                     ctx.text(&clock, Rect::new(x, 0.0, clock_w + 2.0, header.h), clock_style);
+                    if call_review.is_some() { ctx.pop_clip(); }
 
                     // Arrows.
                     let cy = body.center().y;
@@ -742,6 +751,16 @@ impl App {
                         dx += w + theme::DOT_GAP;
                     }
 
+                }
+
+                if let Some((enabled, busy)) = call_review {
+                    let button = navigation::call_review_button(p, page_count);
+                    let fill = if enabled && call_hover { theme::card_hover() } else { theme::card() };
+                    let color = if enabled { theme::accent() } else { theme::text_dim() };
+                    ctx.fill_rect(button, 10.0, fill);
+                    ctx.stroke_rect(button, 10.0, color.with_alpha(0.45), 0.7, false);
+                    ctx.text(if busy { "Attendi…" } else { "Rispondi" }, button,
+                        TextStyle::new(11.0, Weight::Semibold, color).align(Align::Center));
                 }
 
                 // Current page, sliding in during page changes.
@@ -842,8 +861,12 @@ impl App {
             let hit = navigation::Layout::new(self.expanded_panel(), self.pages.len()).and_then(|nav| nav.hit(pt));
             let hover_changed = hit != self.nav_hover;
             self.nav_hover = hit;
+            let call_hover = self.assistant.notch_review_state().is_some()
+                && navigation::call_review_button(self.expanded_panel(), self.pages.len()).contains(pt);
+            let call_changed = call_hover != self.call_hover;
+            self.call_hover = call_hover;
             let redraw = self.page_mouse(Mouse::Move(pt));
-            if (redraw || hover_changed) && !self.animating {
+            if (redraw || hover_changed || call_changed) && !self.animating {
                 self.redraw();
             }
         }
@@ -855,7 +878,8 @@ impl App {
     fn on_mouse_leave(&mut self) {
         self.hovering = false;
         let nav_changed = self.nav_hover.take().is_some();
-        let redraw = self.page_mouse(Mouse::Leave) || nav_changed;
+        let call_changed = std::mem::take(&mut self.call_hover);
+        let redraw = self.page_mouse(Mouse::Leave) || nav_changed || call_changed;
         self.arm_collapse(COLLAPSE_LEAVE_MS);
         if redraw && !self.animating {
             self.redraw();
@@ -908,6 +932,14 @@ impl App {
                 self.set_expanded(true);
             }
             // Opening must not also activate a control at the new layout.
+            return;
+        }
+        if self.assistant.notch_review_state().is_some()
+            && navigation::call_review_button(self.expanded_panel(), self.pages.len()).contains(pt) {
+            if down && !double && self.assistant.notch_review_state().is_some_and(|(enabled, _)| enabled) {
+                self.assistant.request_notch_review();
+                self.redraw();
+            }
             return;
         }
         if down {
@@ -984,6 +1016,7 @@ impl App {
     }
 
     fn on_tick(&mut self) {
+        let call_review = self.assistant.notch_review_state();
         self.assistant.tick();
         self.guard_z_order();
         let st = unsafe { GetLocalTime() };
@@ -991,7 +1024,7 @@ impl App {
             report_clock_error();
         }
         let battery = read_battery();
-        let mut redraw = st.wMinute != self.minute
+        let mut redraw = call_review != self.assistant.notch_review_state() || st.wMinute != self.minute
             || battery.percent != self.battery.percent
             || battery.plugged != self.battery.plugged;
         self.minute = st.wMinute;
@@ -1006,8 +1039,9 @@ impl App {
     }
 
     fn on_wake(&mut self) {
+        let call_review = self.assistant.notch_review_state();
         self.assistant.actions();
-        let mut redraw = false;
+        let mut redraw = call_review != self.assistant.notch_review_state();
         for page in &mut self.pages {
             redraw |= page.poll();
         }
@@ -1514,6 +1548,7 @@ pub fn run(open_panel: bool) -> Result<()> {
             page_ids: Vec::new(),
             current: 0,
             nav_hover: None,
+            call_hover: false,
             battery: read_battery(),
             minute: GetLocalTime().wMinute,
             mascot: Mascot::new(),

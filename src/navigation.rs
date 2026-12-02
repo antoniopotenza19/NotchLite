@@ -19,6 +19,14 @@ pub struct Layout {
     page_count: usize,
 }
 
+/// Same rectangle for painting and input; never covers a page or a nav tab.
+/// During an AI call the action replaces the header's passive status text.
+pub fn call_review_button(panel: Rect, page_count: usize) -> Rect {
+    let status = Layout::new(panel, page_count).map(|layout| layout.status)
+        .unwrap_or_else(|| Rect::new(panel.right() - MARGIN - 88.0, panel.y, 88.0, HEADER_H));
+    Rect::new(status.x, status.y + 2.0, status.w.min(88.0), 26.0)
+}
+
 impl Layout {
     pub fn new(panel: Rect, page_count: usize) -> Option<Self> {
         if page_count == 0 || page_count > MAX_TABS || panel.h < HEADER_H
@@ -151,6 +159,27 @@ mod tests {
             assert_eq!(layout.hit(Point { x: layout.pill.right() - 1.0, y: layout.pill.center().y }), None);
             assert_eq!(layout.hit(Point { x: layout.pill.right() + 1.0, y: layout.pill.center().y }), None);
             assert_eq!(layout.hit(Point { x: f32::NAN, y: layout.pill.y }), None);
+        }
+    }
+
+    #[test]
+    fn call_reply_fits_header_without_covering_pages_or_any_navigation_tab() {
+        for count in 0..=13 {
+            let p = panel();
+            let button = call_review_button(p, count);
+            assert!(button.x >= p.x && button.right() <= p.right());
+            assert!(button.y >= p.y && button.bottom() <= p.y + HEADER_H);
+            assert!(button.w >= 64.0 && button.h >= 24.0);
+            assert!(button.bottom() < p.y + 32.0, "The page starts below the header");
+            if let Some(nav) = Layout::new(p, count) {
+                assert!(button.right() < nav.pill.x);
+                assert_eq!(nav.hit(button.center()), None);
+                for index in 0..count {
+                    assert!(!button.contains(nav.tab(index).unwrap().center()));
+                }
+            }
+            let moved = call_review_button(p.offset(-250.0, 30.0), count);
+            assert_eq!(moved, button.offset(-250.0, 30.0));
         }
     }
 

@@ -126,6 +126,23 @@ fn merge(previous: &mut String, text: &str, overlaps: bool) -> String {
     suffix
 }
 
+/// The reader rolls over at the accepted key boundary, while the original
+/// transcript remains available for overlap removal and the sealed AI request.
+/// Late ASR results for that boundary must never reappear in the next question.
+#[derive(Default)]
+struct ReaderTranscript { after: u64, text: String }
+impl ReaderTranscript {
+    fn append(&mut self, id:u64, fresh:&str) {
+        if id<=self.after || fresh.is_empty(){return;}
+        if !self.text.is_empty(){self.text.push('\n');}
+        self.text.push_str(fresh);self.text=tail(&self.text,16_384);
+    }
+    fn clear_through(&mut self,boundary:u64) {
+        // A retry owns the original boundary; keep the speech accumulated since.
+        if boundary>self.after{self.after=boundary;self.text.clear();}
+    }
+}
+
 const MAX_DEFERRED:usize=4;
 const MAX_REVIEW_BYTES:usize=16_384;
 const MAX_REVIEW_UNITS:usize=256;
@@ -217,6 +234,7 @@ pub struct CallSession {
     stt: SttWorker,
     segmenter: Segmenter,
     pub transcript: String,
+    reader: ReaderTranscript,
     pub notice: Option<String>,
     pub suggestion: String,
     pub context: String,
@@ -241,7 +259,7 @@ impl CallSession {
         let stt=SttWorker::new(config)?;
         // Explicit AI mode grants a later key request. It starts no Coach,
         // account request or transcript submission while words accumulate.
-        Ok(Self { generation,stt,segmenter:Segmenter::default(),transcript:String::new(),notice,suggestion:String::new(),context,
+        Ok(Self { generation,stt,segmenter:Segmenter::default(),transcript:String::new(),reader:ReaderTranscript::default(),notice,suggestion:String::new(),context,
             with_ai,language,stopped:false,profile_label,next_segment:0,last_result:0,completed_results:0,empty_results:0,
             overlaps:BTreeMap::new(),latency:SegmentLatency::default(),queue:SegmentQueue::default(),review:ReviewStore::default() })
     }
@@ -278,6 +296,7 @@ impl CallSession {
             if text.trim().is_empty(){self.empty_results=self.empty_results.saturating_add(1);}
             let overlap=self.last_result.checked_add(1)==Some(result.segment_id)&&self.overlaps.get(&result.segment_id).copied().unwrap_or(false);
             let fresh=merge(&mut self.transcript,&text,overlap);
+            self.reader.append(result.segment_id,&fresh);
             self.last_result=result.segment_id;self.overlaps.retain(|id,_|*id>result.segment_id);
             if self.with_ai&&!self.review.append(result.segment_id,fresh){
                 self.notice=Some("Buffer domanda pieno (16 KiB o 256 frasi): la trascrizione continua, ma premi Stop e conferma una nuova sessione per inviare altre domande complete.".into());
@@ -294,8 +313,10 @@ impl CallSession {
             if let Some(segment)=self.segmenter.seal(){self.enqueue(segment)?;}
         }
         let boundary=self.review.begin(self.next_segment,self.last_result,&self.context,&self.language,Instant::now())?;
-        self.submit_next()?;Ok(boundary)
+        self.submit_next()?;
+        self.reader.clear_through(boundary);Ok(boundary)
     }
+    pub fn visible_transcript(&self)->&str{&self.reader.text}
     pub fn take_review(&mut self)->Result<Option<ReviewSnapshot>,String>{
         if self.stopped{return Ok(None);}
         Ok(self.review.take(self.last_result,Instant::now())?.map(|(boundary,text,context,language)|ReviewSnapshot{generation:self.generation,boundary,text,context,language}))
@@ -333,6 +354,7 @@ impl CallSession {
     pub fn reader_feedback(&self)->Option<&'static str>{
         if self.next_segment>self.last_result{Some("Trascrizione in elaborazione…")}
         else if self.segmenter.received_samples>=12*RATE as u64&&self.segmenter.voiced_samples==0{Some("Audio ricevuto, ma sotto la soglia vocale. Se l'altra persona sta parlando, controlla sorgente e volume in Controlli.")}
+        else if self.reader.after>0&&self.reader.text.is_empty(){Some("In ascolto per la prossima domanda…")}
         else if self.completed_results>0&&self.transcript.is_empty(){Some("Audio elaborato, nessuna parola riconosciuta. Controlla sorgente e lingua in Controlli.")}else{None}
     }
     pub fn stop(&mut self){
@@ -548,6 +570,39 @@ mod tests {
         assert_eq!(store.take(3,now).unwrap().unwrap(),ready);
         assert!(store.ack(2));assert_eq!(store.units.len(),1);assert_eq!(store.units[0].id,3);
         store.begin(3,3,"new context","en",now).unwrap();assert_eq!(store.take(3,now).unwrap().unwrap().1,"Next question");
+    }
+    #[test]
+    fn reader_rolls_over_before_late_asr_and_keeps_new_speech_during_reply_and_retry(){
+        let now=Instant::now();let mut store=ReviewStore::default();let mut reader=ReaderTranscript::default();let mut raw=String::new();
+        let first=merge(&mut raw,"Explain unique_ptr",false);reader.append(1,&first);store.append(1,first);
+        // The key seals segment 2 before its ASR result exists.
+        let boundary=store.begin(2,1,"","en",now).unwrap();reader.clear_through(boundary);
+        assert!(reader.text.is_empty());assert!(store.take(1,now).unwrap().is_none());
+        let tail=merge(&mut raw,"unique_ptr ownership?",true);reader.append(2,&tail);store.append(2,tail);
+        assert!(reader.text.is_empty(),"Late sealed text belongs only to the sent question");
+        // New speech arrives while the same reply is still in flight. Keeping
+        // raw history removes overlap without resurrecting its old words.
+        let next=merge(&mut raw,"ownership? And shared_ptr?",true);assert_eq!(next,"And shared_ptr?");
+        reader.append(3,&next);store.append(3,next);
+        let ready=store.take(3,now).unwrap().unwrap();assert_eq!(ready.1,"Explain unique_ptr\nownership?");
+        assert_eq!(reader.text,"And shared_ptr?");assert!(raw.contains("Explain unique_ptr"));
+        assert!(store.fail(boundary));
+        let retry=store.begin(3,3,"","en",now).unwrap();reader.clear_through(retry);
+        assert_eq!(reader.text,"And shared_ptr?","A retry must not consume the next question");
+        assert_eq!(store.take(3,now).unwrap().unwrap(),ready);assert!(store.ack(boundary));
+        let second=store.begin(3,3,"","en",now).unwrap();reader.clear_through(second);
+        assert!(reader.text.is_empty());assert_eq!(store.take(3,now).unwrap().unwrap().1,"And shared_ptr?");
+    }
+    #[test]
+    fn rejected_review_keeps_reader_and_unicode_reader_storage_stays_bounded(){
+        let now=Instant::now();let mut reader=ReaderTranscript::default();let mut store=ReviewStore::default();
+        reader.append(1,"Text remains visible");
+        if let Ok(boundary)=store.begin(0,0,"","en",now){reader.clear_through(boundary);}
+        assert_eq!(reader.text,"Text remains visible");
+        reader.append(2,&"è🙂".repeat(10_000));
+        assert!(reader.text.len()<=16_384);assert!(reader.text.ends_with("è🙂"));
+        reader.clear_through(2);reader.append(2,"late sealed words");reader.append(3,"Next question");
+        assert_eq!(reader.text,"Next question");
     }
     #[test]
     fn review_deadline_empty_and_overflow_fail_without_partial_upload(){
