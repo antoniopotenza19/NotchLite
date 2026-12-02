@@ -294,6 +294,24 @@ impl Assistant {
         self.render();
     }
 
+    /// State for the notch shortcut. Reading it never starts audio or Codex.
+    /// Returns (enabled, busy) only for the already confirmed AI call session.
+    pub fn notch_review_state(&self)->Option<(bool,bool)> {
+        if !self.config.call_panel{return None;}
+        let session=self.call_session.as_ref().filter(|session|session.ai_enabled())?;
+        let capture=self.audio.as_ref()?.capture.as_ref()?;
+        if capture.generation!=session.generation{return None;}
+        let busy=self.text_task.is_some()||session.review_busy();
+        Some((!busy&&capture.state==crate::call_audio::CapturePhase::Listening&&session.can_review(),busy))
+    }
+
+    pub fn request_notch_review(&mut self) {
+        let result=if self.notch_review_state().is_some_and(|(enabled,_)|enabled){self.request_call_review()}
+            else{Err("Risposta non disponibile: avvia Trascrivi + AI oppure attendi il lavoro corrente.".into())};
+        if let Err(error)=result{self.call_notice=Some(error.clone());self.note=Some(error);}
+        self.render();
+    }
+
     fn action(&mut self, action: OverlayAction) -> Result<(), String> {
         match action {
             OverlayAction::StartSharedServer => {
@@ -562,6 +580,7 @@ impl Assistant {
         if !active{return Err("Attendi che l'ascolto della sorgente confermata sia attivo.".into());}
         for chunk in monitor.take_boundary_audio(){if let Err(error)=session.push_audio(chunk){self.call_notice=Some(error.clone());self.stop_call();return Err(error);}}
         session.begin_review()?;
+        self.call_transcript=session.visible_transcript().into();
         self.call_notice=Some("Domanda acquisita: completo la trascrizione già ricevuta, poi la rileggo con AI. L'ascolto continua.".into());
         Ok(())
     }
@@ -673,7 +692,7 @@ impl Assistant {
             }
         }
         let result = session.tick();
-        self.call_transcript = session.transcript.clone(); self.call_suggestion = session.suggestion.clone();
+        self.call_transcript = session.visible_transcript().into(); self.call_suggestion = session.suggestion.clone();
         if let Some(notice) = &session.notice { self.call_notice = Some(notice.clone()); }
         if let Err(error) = result { self.call_notice = Some(error); self.stop_call(); }
     }
@@ -687,7 +706,7 @@ impl Assistant {
         if let Some(monitor) = &self.monitor { monitor.stop_capture(); }
         self.cancel_text_task();
         if let Some(mut session) = self.call_session.take() {
-            session.stop(); self.call_transcript = std::mem::take(&mut session.transcript);
+            self.call_transcript=session.visible_transcript().into();session.stop();
             self.call_suggestion = std::mem::take(&mut session.suggestion);
         }
     }
@@ -763,6 +782,14 @@ mod tests {
         let assistant = Assistant::new(); let call = assistant.call_view();
         assert!(!call.visible); assert!(!call.can_listen); assert!(!call.listening);
         assert!(assistant.bridge.is_none()); assert!(assistant.monitor.is_none());
+    }
+    #[test]
+    fn notch_shortcut_without_confirmed_ai_session_cannot_send_or_erase_text() {
+        let mut assistant=Assistant::new();assistant.config.call_panel=true;
+        assistant.call_transcript="Earlier unsent question".into();
+        assert_eq!(assistant.notch_review_state(),None);assistant.request_notch_review();
+        assert_eq!(assistant.call_transcript,"Earlier unsent question");assert!(assistant.call_notice.is_some());
+        assert!(assistant.call_session.is_none()&&assistant.monitor.is_none()&&assistant.text_task.is_none()&&assistant.server_start.is_none());
     }
     #[test]
     fn stopping_preserves_numeric_audio_diagnostics_without_call_content() {
