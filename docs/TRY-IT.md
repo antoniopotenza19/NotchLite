@@ -1,6 +1,8 @@
 # Provare NotchLite
 
-La preview di questo branch 0.1.29 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
+La preview di questo branch 0.1.30 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
+
+La **0.1.30** sceglie dal catalogo dell’account **GPT-6.2 Sol, Fast e ragionamento leggero** per la call. Preferisce Fast sui modelli Sol compatibili; GPT-6.1 Sol è l’alternativa se il nuovo modello non è disponibile. Standard è richiesto esplicitamente solo se Fast non viene pubblicizzato. Modello, tier e sforzo devono essere confermati dal server prima di inviare testo della call. Nei dettagli del task sono mostrati modello e velocità. Fast consuma più quota dell’abbonamento; non modifica le impostazioni globali di Codex e non usa API key. [Prove C++ e tempi misurati](loops/fast-coding28/STATUS.md).
 
 La **0.1.29** mostra la causa reale di un errore direttamente nell’area della risposta. Se Codex restituisce `Retry-After`, compare un conto alla rovescia e **Rispondi** resta bloccato fino alla scadenza, anche dopo Stop o nuova sessione. Alla scadenza occorre un clic esplicito: nessun invio automatico. Il servizio saturo è distinto dai limiti dell’abbonamento. Gli appunti intermedi delle domande lunghe possono superare il target di compressione di 512 byte: sono conservati integri fino a 4096 byte e suddivisi nuovamente prima dell’invio, mantenendo i limiti complessivi. [Prove e limiti](loops/ai-reliability27/STATUS.md).
 
@@ -68,7 +70,7 @@ Per la call tecnica in inglese apri **Controlli**, scegli sorgente e **EN · Eng
 
 Nella 0.1.21, **Esc** durante un gesto nativo conserva la dimensione desiderata e ripristina anche la dashboard modificata dal resize. Quando selezioni testo di trascrizione o risposta per copiarlo, l’arrivo di parole nuove conserva la selezione se il prefisso resta identico; mentre selezioni non segue automaticamente la coda. Se la parte selezionata è stata sostituita o rimossa dalla cronologia limitata, la selezione viene cancellata. Queste regole hanno regressioni sul codice, non un collaudo desktop.
 
-## Pannello attuale — 0.1.29
+## Pannello attuale — 0.1.30
 
 Riapri NotchLite dalla solita icona e apri Assistente call. A riposo, **Configura ascolto** apre soltanto Controlli; anche i tre punti nella testata permettono di aprirli. Verifica **Uscita audio · dispositivo che stai usando**, lingua **Auto** per parlato misto, poi avvia **Trascrivi + AI** per abilitare le richieste manuali. Durante l’ascolto premi **Rispondi** oppure **Ctrl+Caps Lock**; **Stop** arresta. La modalità **Trascrivi** lascia l’AI spenta. Non partono risposte automaticamente.
 

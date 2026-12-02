@@ -82,6 +82,7 @@ fn call_ai_failure_message(error:&str,retry_seconds:Option<u64>)->String{
 fn text_job_status(snapshot:&crate::call_ai::AiSnapshot)->String{
     let mut status=snapshot.status.clone();
     if let Some(model)=&snapshot.model{status=format!("{model} · {status}");}
+    if snapshot.model.is_some(){status.push_str(if snapshot.service_tier.as_deref()==Some("priority"){" · Fast · ragionamento leggero"}else{" · Standard · ragionamento leggero"});}
     status.push_str(&format!(" · {} richieste (avvio incluso)",snapshot.requests));
     if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · token noti {input} in/{output} out"));}
     if let Some(error)=&snapshot.last_error{status.push_str("\nErrore: ");status.push_str(&bounded_ai_error(error));}
