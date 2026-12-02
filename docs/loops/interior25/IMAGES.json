@@ -1,0 +1,48 @@
+{
+  "kind": "Real native memory renders with synthetic public text, not desktop screenshots",
+  "images": [
+    {
+      "file": "reference-native.png",
+      "sha256": "b036c8c0230cd07076d3e91bdf92f3eccc62f9d38965460a897a4546292670cf",
+      "sourceBmpSha256": "26d4e5668c11b85bf1a7640da08c69631c37971f5b98a017d42b5d64332370c0",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "controls-native.png",
+      "sha256": "28cc6d11ff921c6b5ca8ca8736af2dfc509d751bbf9416049e0ca0943b1a9cc0",
+      "sourceBmpSha256": "ee20498f02910aede6039b626e6655ce1fe9138493a5ef10e9db84dbe232ef6e",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "filled-context-native.png",
+      "sha256": "04505c5c2e4e2e7cba222b9124881f387eadcfad5ac85304afae3d638715af2f",
+      "sourceBmpSha256": "abf18a685d27978e12999f6f2bedb49e993622bf9be1d3628bb8b019c1d48981",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "idle-native.png",
+      "sha256": "9ae201c983f0bc94ddc65b08f1e2d84163559f6ad26d4ad7ed899a47ce2f4d82",
+      "sourceBmpSha256": "2d01a3d63681dcf9f952b6d708a5d934d86a09d0eee1f50ea35ab7d1bad9427c",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "controls-active-native.png",
+      "sha256": "c6c306af1b852970c0dac1e26bf3570099996273ff764a96e927721f815b98ad",
+      "sourceBmpSha256": "cf21af9f3107b251756176a60902a260a869c5036e24c39baeecd8b5e05b8766",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    },
+    {
+      "file": "controls-busy-native.png",
+      "sha256": "22f4e6874efb3e5220b02e967b3e94321801deb25fc87277440cb8bbfa79f8ab",
+      "sourceBmpSha256": "98117c12e8f9465296e1bc23a098f37614383b06b3083148b50f1b146f0edfea",
+      "nativePixelsRetouched": false,
+      "outsideRegionAlphaOnly": true
+    }
+  ],
+  "dwmShadowInvented": false
+}

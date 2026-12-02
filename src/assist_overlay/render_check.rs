@@ -29,7 +29,7 @@ fn request(args:&[OsString])->std::result::Result<Option<Request>,String>{
         match key{
             "--output-file" if output.is_none()=>output=Some(PathBuf::from(value)),
             "--dpi" if dpi.is_none()=>dpi=Some(value.to_str().and_then(|v|v.parse::<u32>().ok()).filter(|v|matches!(v,96|144|192)).ok_or("Use DPI96,144 or192")?),
-            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection")).ok_or("Use reference, idle, busy, controls, details or selection")?.to_string()),
+            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active or controls-busy")?.to_string()),
             _=>return Err("Use --call-render-check --output-file ABS.bmp [--dpi 96|144|192] [--state reference|idle|busy|controls]".into()),
         }
     }
@@ -77,16 +77,24 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
     let source=&tokens["fixture"];
     let mut view=CallView{visible:true,status:"Fixture pubblica, nessuna acquisizione".into(),scope:"Uscita audio sintetica · microfono escluso".into(),provider:"Profilo sintetico per il solo rendering".into(),
         candidates:vec![CallTarget{key:1,label:"Uscita audio · esempio".into()}],candidate_key:Some(1),can_listen:true,language:CallLanguage::Automatic,effective_language:"auto".into(),..Default::default()};
-    if state!="idle"&&state!="controls"&&state!="details"{
+    if !matches!(state,"idle"|"controls"|"details"|"setup"|"filled-context"){
         view.listening=true;view.ai_enabled=true;view.can_review=true;
         view.transcript=source["question"].as_str().ok_or("Fixture question missing")?.into();
         view.suggestion=source["answer"].as_str().ok_or("Fixture answer missing")?.into();
     }
     if state=="busy"{view.task_busy=true;view.can_review=false;}
-    if state=="controls"||state=="details"{
+    if matches!(state,"controls"|"details"|"filled-context"){
         view.status="Pronto · uscita sintetica selezionata".into();view.scope="Solo l’audio riprodotto dall’uscita scelta. Il microfono resta escluso; l’ascolto parte dopo la conferma.".into();
         view.provider="Diagnostica sintetica pubblica: nessun dispositivo è stato aperto. Esempio errore: campioni audio non disponibili. Verificare che l’uscita selezionata corrisponda a quella della call.\nTrascrizione locale · suggerimenti su richiesta · nessun invio eseguito.".into();
     }
+    if matches!(state,"controls-active"|"controls-busy"){
+        view.scope="Solo l’audio riprodotto dall’uscita scelta. Il microfono resta escluso.".into();
+        view.status=if state=="controls-active"{"Ascolto sintetico attivo"}else{"Elaborazione sintetica in corso"}.into();
+    }
+    if state=="controls-busy"{view.listening=false;view.task_busy=true;view.can_review=false;}
+    if state=="filled-context"{view.context_text="Call sul progetto C++. Obiettivo: spiegare proprietà esclusiva e durata delle risorse.".into();view.context_revision=1;}
+    if state=="error"{view.listening=false;view.can_review=false;view.status="Interruzione del flusso audio: ascolto fermato".into();}
+    if state=="transcribe-only"{view.ai_enabled=false;view.can_review=false;view.suggestion.clear();}
     if state=="details"{
         let prefix="Uscita audio · dispositivo sintetico con nome lungo per verificare l’identità completa della sorgente";
         view.candidates=vec![CallTarget{key:1,label:format!("{prefix} · A")},CallTarget{key:2,label:format!("{prefix} · B")}];
@@ -100,7 +108,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
     let _scope=FixtureScope::new();theme::apply(theme::Preset::Graphite);
     let result=(||->Result<(Vec<u8>,serde_json::Value)>{
         let mut view=fixture(&request.state).map_err(|e|Error::new(E_FAIL,e))?;
-        let controls=matches!(request.state.as_str(),"controls"|"details");
+        let controls=matches!(request.state.as_str(),"controls"|"details"|"filled-context");
         let size=assist_layout::call_display_size(SizeDip::COMPACT,controls);
         let(width,height)=(scale(size.width,request.dpi),scale(size.height,request.dpi));
         let queue=Rc::new(ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())});
@@ -110,6 +118,13 @@ pub(super) fn run()->std::result::Result<bool,String>{
         window.state.call_controls.set(controls);window.state.call_details.set(request.state=="details");
         window.position(ScreenRect{left:work.left,top:work.top,right:work.left+width,bottom:work.top+height},request.dpi)?;
         window.call(&view);
+        if matches!(request.state.as_str(),"controls-active"|"controls-busy"){
+            // Apply the active snapshot first, preserving the real startup
+            // transition; then reopen its controls without showing the window.
+            change_call_view(window.hwnd,&window.state,true)?;
+            layout_controls(window.hwnd,&window.state);
+        }
+        let setup_regression=if request.state=="setup"{Some(setup_regression(&window,&view)?)}else{None};
         let source_identity=if request.state=="details"{
             // Only the stable selection key changes; status, provider and scope
             // stay identical. Exercise the real snapshot-to-control refresh.
@@ -151,9 +166,21 @@ pub(super) fn run()->std::result::Result<bool,String>{
             let fonts=font_metadata(dib.dc,&window.state.paint.borrow());
             let readers=serde_json::json!({"question":native_rich::describe(window.state.control(CALL_TRANSCRIPT)),"answer":native_rich::describe(window.state.control(CALL_SUGGESTION))});
             let target=window.state.control(CALL_TARGET);let selected=SendMessageW(target,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0;
+            let activity_footer=if window.state.call_controls.get(){
+                let visible=|id|GetWindowLongPtrW(window.state.control(id),GWL_STYLE)as u32&WS_VISIBLE.0!=0;
+                let enabled=|id|windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(id)).as_bool();
+                let active=!setup_available(&view);
+                let footer_consistent=visible(STOP)==active&&[CONFIRM,CONFIRM_AI,DECLINE].into_iter().all(|id|visible(id)!=active);
+                let fields_disabled=[CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT,CALL_IMPORT].into_iter().all(|id|!enabled(id));
+                if !footer_consistent||(active&&!fields_disabled){return Err(Error::new(E_FAIL,"Activity controls must expose Stop only and disable source/context fields"));}
+                Some(serde_json::json!({"consistent":true,"active":active,"stopVisible":visible(STOP),"confirmVisible":visible(CONFIRM),"confirmAiVisible":visible(CONFIRM_AI),"declineVisible":visible(DECLINE),"allSourceAndContextFieldsDisabled":fields_disabled}))
+            }else{None};
             let metadata=serde_json::json!({"syntheticFixtureOnly":true,"state":request.state,"requestedDpi":request.dpi,"nativeWindowDpi":GetDpiForWindow(window.hwnd),"width":width,"height":height,"topLevelShown":false,"desktopCaptured":false,"otherWindowsRead":false,"sameProductionPaintAndControls":true,"hiddenTopLevelCreated":true,"nativeControlIdsPrinted":printed,"sourceComboSelectedIndex":selected,"sourceComboItems":view.candidates.iter().map(|v|v.label.clone()).collect::<Vec<_>>(),"resolvedFonts":fonts,"nativeReaders":readers,"nativeReaderRegression":regression,"capturePolicyDisabled":false,"hotkeyRegistered":false,"referenceHotkeyHintSynthetic":request.state=="reference","audioCapture":false,"microphoneOpened":false,"sttInvoked":false,"aiInvoked":false,"appSettingsReadOrWritten":false,"nativeOsPreferencesRead":true,"dwmShadowRendered":false,"note":"Production painter and WM_PRINT native children into an owned memory DIB; not a screenshot or real-call interaction check. Native text/leading scales with nativeWindowDpi; requested DPI alone only verifies layout geometry. Hidden combo WM_PRINT may omit its closed caption; inspect selected index/items in metadata."});
             let mut metadata=metadata;
             metadata["nativeSourceIdentityRegression"]=source_identity.clone().unwrap_or(serde_json::Value::Null);
+            metadata["nativeSetupRegression"]=setup_regression.clone().unwrap_or(serde_json::Value::Null);
+            metadata["controlsOpen"]=serde_json::json!(window.state.call_controls.get());
+            metadata["activityFooterConsistency"]=activity_footer.unwrap_or(serde_json::Value::Null);
             Ok((dib.bmp(),metadata))
         }})();
         window.state.review_hotkey.set(ReviewHotkey::Inactive);
@@ -165,6 +192,33 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+/// Exercise the real primary WM_COMMAND path and snapshot-driven footer changes.
+/// The owned hidden window never starts runtime workers or opens any device.
+fn setup_regression(window:&OverlayWindow,idle:&CallView)->Result<serde_json::Value>{unsafe{
+    let state=&window.state;
+    if state.call_controls.get()||!setup_available(idle)||review_action(idle,true).is_some()
+        ||text(state.control(CALL_REVIEW),128).as_deref()!=Some("Configura ascolto")
+        ||!windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(state.control(CALL_REVIEW)).as_bool(){
+        return Err(Error::new(E_FAIL,"Idle primary is not an enabled setup action"));
+    }
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_REVIEW as usize),LPARAM(state.control(CALL_REVIEW).0 as isize));
+    if !state.call_controls.get()||!state.queue.actions.borrow().is_empty(){return Err(Error::new(E_FAIL,"Setup must open controls without queued actions"));}
+    let visible_style=|id|GetWindowLongPtrW(state.control(id),GWL_STYLE)as u32&WS_VISIBLE.0!=0;
+    let footer=|active|visible_style(STOP)==active&&[CONFIRM,CONFIRM_AI,DECLINE].into_iter().all(|id|visible_style(id)!=active);
+    if !footer(false){return Err(Error::new(E_FAIL,"Idle setup footer is not consent-only"));}
+    for (busy,pending) in [(true,false),(false,true)]{
+        let next=CallView{task_busy:busy,review_pending:pending,..idle.clone()};window.call(&next);
+        if !state.call_controls.get()||!footer(true){return Err(Error::new(E_FAIL,"Busy/review snapshot did not preserve Stop in controls"));}
+    }
+    let listening=CallView{listening:true,ai_enabled:true,can_review:true,..idle.clone()};window.call(&listening);
+    if state.call_controls.get(){return Err(Error::new(E_FAIL,"Actual listening startup must close setup"));}
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_CONTROLS as usize),LPARAM(state.control(CALL_CONTROLS).0 as isize));
+    if !state.call_controls.get()||!footer(true){return Err(Error::new(E_FAIL,"Listening controls must preserve Stop"));}
+    window.call(idle);
+    if !state.call_controls.get()||!footer(false)||!state.queue.actions.borrow().is_empty(){return Err(Error::new(E_FAIL,"Idle restoration must not enqueue capture or AI actions"));}
+    Ok(serde_json::json!({"idlePrimaryEnabled":true,"actualPrimaryCommandOpenedControls":true,"allActionQueueEntries":0,"confirmCallQueued":false,"reviewQueued":false,"audioOrAiStartQueued":false,"busyAndReviewFooterShowStop":true,"listeningControlsShowStop":true,"actualListeningStartupClosesSetup":true,"idleRestorationShowsConsent":true,"topLevelShown":false}))
+}}
 
 unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
     let mut fonts=serde_json::Map::new();
@@ -189,5 +243,11 @@ unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
         let reference=fixture("reference").unwrap();assert!(reference.listening&&reference.can_review&&reference.ai_enabled);assert!(reference.transcript.contains("unique_ptr"));
         let busy=fixture("busy").unwrap();assert!(busy.task_busy&&!busy.can_review);
         let idle=fixture("idle").unwrap();assert!(!idle.listening&&idle.transcript.is_empty());
+        let setup=fixture("setup").unwrap();assert!(!setup.listening&&!setup.task_busy&&!setup.review_pending&&setup.transcript.is_empty());
+        assert!(!fixture("filled-context").unwrap().context_text.is_empty());
+        let error=fixture("error").unwrap();assert!(!error.listening&&!error.can_review&&!error.transcript.is_empty());
+        let transcription=fixture("transcribe-only").unwrap();assert!(transcription.listening&&!transcription.ai_enabled&&!transcription.can_review&&transcription.suggestion.is_empty());
+        let active=fixture("controls-active").unwrap();assert!(active.listening&&!active.task_busy);
+        let busy_controls=fixture("controls-busy").unwrap();assert!(!busy_controls.listening&&busy_controls.task_busy&&!busy_controls.can_review);
     }
 }

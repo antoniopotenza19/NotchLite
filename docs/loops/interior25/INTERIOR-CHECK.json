@@ -1,0 +1,29 @@
+{
+  "scope": "Native same-size before/after, interior only; excludes outer contour, header and footer. This quantifies changed pixels, not aesthetic quality.",
+  "baselineVersion": "0.1.25",
+  "currentVersion": "0.1.26",
+  "views": [
+    {
+      "view": "reference",
+      "interiorCrop": [
+        16,
+        56,
+        544,
+        296
+      ],
+      "minimumChannelDifference": 8,
+      "changedPixelFraction": 0.6695943813131313
+    },
+    {
+      "view": "controls",
+      "interiorCrop": [
+        16,
+        56,
+        544,
+        296
+      ],
+      "minimumChannelDifference": 8,
+      "changedPixelFraction": 0.4739583333333333
+    }
+  ]
+}
