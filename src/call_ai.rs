@@ -84,13 +84,14 @@ pub struct AiSnapshot {
     pub retry_after_seconds: Option<u64>,
     pub non_text_rejected: u64,
     pub model: Option<String>,
+    pub service_tier: Option<String>,
     pub busy: bool,
     pub cancellation_acknowledged: bool,
     pub preparation_millis: Option<u64>,
     pub last_sample_millis: Option<u64>,
 }
 impl Default for AiSnapshot {
-    fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
+    fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,service_tier:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
 }
 struct Input { sequence:u64, text:String }
 struct State { snapshot:AiSnapshot, pending:Option<Input>, latest_sequence:Option<u64>, context:String, task:TextTask }
@@ -202,8 +203,27 @@ fn sample_prompt(task:TextTask,context:&str,text:&str)->String{
     while low<high{let mid=(low+high)/2;if prompt(task.instruction(),context,&text[boundaries[mid]..]).len()<=MAX_PROMPT{high=mid;}else{low=mid+1;}}
     prompt(task.instruction(),context,&text[boundaries[low]..])
 }
-fn seed_params(cwd:&str,task:TextTask)->Value{
-    json!({"cwd":cwd,"modelProvider":"openai","allowProviderModelFallback":false,
+#[derive(Clone,Debug,PartialEq,Eq)]
+struct CallModel {model:String,tier:Option<String>}
+fn select_call_model(catalog:&Value)->Result<CallModel,String>{
+    let models=catalog["data"].as_array().ok_or("Catalogo modelli Codex non disponibile")?;
+    for need_fast in [true,false]{for wanted in ["gpt-6.2-sol","gpt-6.1-sol"]{
+        if let Some(model)=models.iter().find(|m|m["model"]==wanted&&m["hidden"]!=true
+            &&m["supportedReasoningEfforts"].as_array().is_some_and(|efforts|efforts.iter().any(|e|e["reasoningEffort"]=="low"))){
+            let fast=model["serviceTiers"].as_array().is_some_and(|tiers|tiers.iter().any(|tier|tier["id"]=="priority"));
+            if fast!=need_fast{continue;}
+            return Ok(CallModel{model:wanted.into(),tier:Some(if fast{"priority"}else{"default"}.into())});
+        }
+    }}
+    Err("Nessun modello Sol compatibile con risposte rapide disponibile nell'account Codex".into())
+}
+fn confirm_call_model(created:&Value,choice:&CallModel)->Result<(),String>{
+    if created["model"]!=choice.model{return Err("Codex non ha confermato il modello richiesto per la call".into());}
+    if created["serviceTier"].as_str()!=choice.tier.as_deref(){return Err("Codex non ha confermato la velocità richiesta per la call".into());}
+    if created["reasoningEffort"]!="low"{return Err("Codex non ha confermato il ragionamento leggero richiesto per la call".into());}Ok(())
+}
+fn seed_params(cwd:&str,task:TextTask,choice:&CallModel)->Value{
+    json!({"cwd":cwd,"model":choice.model,"serviceTier":choice.tier,"modelProvider":"openai","allowProviderModelFallback":false,
         "sandbox":"read-only","approvalPolicy":"untrusted","approvalsReviewer":"user","ephemeral":false,
         "environments":[],"runtimeWorkspaceRoots":[],"baseInstructions":task.instruction(),
         "config":{"features.hooks":false,"features.plugin_hooks":false,"features.apps":false,
@@ -303,16 +323,19 @@ fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),Str
     let until=Instant::now()+Duration::from_secs(2);loop{shared.active()?;if session.wire.send(&notification)?{break;}if Instant::now()>until{return Err("Codex occupato durante il collegamento".into());}thread::sleep(Duration::from_millis(20));}session.wire.flush()?;
     let account=session.rpc("account/read",json!({"refreshToken":false}),shared,8.0,false)?;
     if account["account"]["type"]!="chatgpt"{return Err("L'assistente call richiede accesso ChatGPT nel CLI ufficiale; le API key non vengono usate".into());}
+    let catalog=session.rpc("model/list",json!({"limit":100,"includeHidden":false}),shared,8.0,false)?;
+    let choice=select_call_model(&catalog)?;
     let root=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Cartella locale non disponibile")?).join("NotchLite").join("call-ai-seed");
     crate::call_coach::validate_local_path(&root)?;std::fs::create_dir_all(&root).map_err(|_|"Impossibile preparare la cartella tecnica AI")?;
     let cwd=root.to_str().ok_or("Percorso AI non rappresentabile")?;
     shared.update(|s|s.status="Preparazione della sessione AI…".into());
     let task=shared.lock().task;
-    let created=session.rpc("thread/start",seed_params(cwd,task),shared,15.0,false)?;
+    let created=session.rpc("thread/start",seed_params(cwd,task,&choice),shared,15.0,false)?;
     let seed=created["thread"]["id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128).ok_or("Codex non ha creato la sessione tecnica")?.to_owned();session.seed=Some(seed.clone());
     if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
     if created["modelProvider"]!="openai"||created["sandbox"]["type"]!="readOnly"||created["approvalPolicy"]!="untrusted"||created["approvalsReviewer"]!="user"{return Err("Codex non ha confermato le policy della sessione call".into());}
-    shared.update(|s|s.model=created["model"].as_str().map(|s|s.chars().take(100).collect()));
+    confirm_call_model(&created,&choice)?;
+    shared.update(|s|{s.model=Some(choice.model.clone());s.service_tier=choice.tier.clone();});
     let started=session.rpc("turn/start",json!({"threadId":seed,"environments":[],"input":[{"type":"text","text":SEED}],"effort":"low"}),shared,15.0,false)?;
     let turn=started["turn"]["id"].as_str().filter(|id|!id.is_empty()&&id.len()<=128).ok_or("Turno tecnico Codex non disponibile")?.to_owned();session.seed_turn=Some(turn.clone());
     if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
@@ -556,6 +579,14 @@ fn run_review_diagnostic(long:bool)->Result<bool,String>{
     let text=if long{format!("{}\n{question}",background.repeat(28))}else{question.into()};
     run_fixed_text_diagnostic(TextTask::for_review_language("auto"),if long{"review-long"}else{"review-short"},text)
 }
+fn coding_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
+    if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-coding-check")){return Ok(false);}
+    if args.len()!=1||args[0]!="--call-coding-check"{return Err("Usa soltanto --call-coding-check: tre domande C++ sintetiche fisse, nessun file o audio".into());}Ok(true)
+}
+fn run_coding_diagnostic()->Result<bool,String>{
+    let text="Three C++ questions. (1) What does std::move actually do? After std::string t = std::move(s), what can I safely assume about s? (2) For a nonempty std::vector<int>, I save begin(), end(), and a reference to its first element before a successful push_back. Which stay valid when size is below capacity, and when size equals capacity? (3) Two objects hold shared_ptrs to each other. Why can they survive after all external owners are reset, and how does replacing a back-reference with weak_ptr fix it? How should I access the weak reference?";
+    run_fixed_text_diagnostic(TextTask::for_review_language("en"),"coding-cpp",text.into())
+}
 fn run_fixed_text_diagnostic(task:TextTask,name:&str,text:String)->Result<bool,String>{
     let began=Instant::now();let deadline=began+Duration::from_secs(110);
     let context="Test sintetico del pannello NotchLite. Nessun audio e nessuna conversazione reale.";
@@ -596,7 +627,7 @@ fn run_fixed_text_diagnostic(task:TextTask,name:&str,text:String)->Result<bool,S
     let wrapper_detected=if matches!(task,TextTask::TranslateItalian|TextTask::TranslateEnglish){result.as_ref().ok().map(|text|synthetic_translation_wrapper(text))}else{None};
     println!("{}",json!({"task":name,"suggestionReceived":result.is_ok(),"response":result.as_ref().ok(),"error":result.as_ref().err(),
         "diagnosticPassed":result.is_ok()&&wrapper_detected!=Some(true),"wrapperDetected":wrapper_detected,
-        "model":observed.model,"requests":observed.requests,"preparationMillis":observed.preparation_millis,
+        "model":observed.model,"serviceTier":observed.service_tier,"requests":observed.requests,"preparationMillis":observed.preparation_millis,
         "lastSampleMillis":observed.last_sample_millis,"firstSuggestionMillis":first_suggestion_millis,
         "elapsedMillis":millis(began.elapsed()),"stopRequested":true,"stopMillis":stop_millis,"resultsScrubbed":results_scrubbed,
         "serverCancellationAcknowledged":final_state.cancellation_acknowledged,"syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
@@ -640,6 +671,7 @@ fn run_cpp_diagnostic()->Result<bool,String>{
 
 pub fn run_diagnostic()->Result<bool,String>{
     let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if coding_check_requested(&args)?{return run_coding_diagnostic();}
     if let Some(long)=review_check_requested(&args)?{return run_review_diagnostic(long);}
     if cpp_check_requested(&args)?{return run_cpp_diagnostic();}
     if let Some(task)=text_check_task(&args)?{return run_text_diagnostic(task);}
@@ -675,6 +707,35 @@ pub fn run_diagnostic()->Result<bool,String>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    fn model_fixture(name:&str,fast:bool)->Value{json!({"model":name,"supportedReasoningEfforts":[{"reasoningEffort":"low"}],"serviceTiers":if fast{json!([{"id":"priority"}])}else{json!([])}})}
+    #[test]fn call_model_prefers_coding_sol_and_uses_only_advertised_fast_tier(){
+        let mut catalog=json!({"data":[model_fixture("gpt-6.1-sol",true),model_fixture("gpt-6.2-sol",true)]});
+        let choice=select_call_model(&catalog).unwrap();assert_eq!(choice.model,"gpt-6.2-sol");assert_eq!(choice.tier.as_deref(),Some("priority"));
+        let params=seed_params("synthetic",TextTask::ReviewReplyAuto,&choice);
+        assert_eq!(params["model"],"gpt-6.2-sol");assert_eq!(params["serviceTier"],"priority");assert_eq!(params["allowProviderModelFallback"],false);
+        assert_eq!(params["config"]["model_reasoning_effort"],"low");
+        catalog["data"][1]["serviceTiers"]=json!([]);assert_eq!(select_call_model(&catalog).unwrap().model,"gpt-6.1-sol");
+        catalog["data"][0]["serviceTiers"]=json!([]);assert_eq!(select_call_model(&catalog).unwrap().model,"gpt-6.2-sol");assert_eq!(select_call_model(&catalog).unwrap().tier.as_deref(),Some("default"));
+        catalog["data"][1]["hidden"]=true.into();assert_eq!(select_call_model(&catalog).unwrap().model,"gpt-6.1-sol");
+        catalog["data"][0]["supportedReasoningEfforts"]=json!([{"reasoningEffort":"medium"}]);assert!(select_call_model(&catalog).is_err());
+        assert!(select_call_model(&json!({"data":[model_fixture("unknown-fast-model",true)]})).is_err());
+    }
+    #[test]fn requested_call_model_tier_and_effort_must_all_be_confirmed_before_call_data(){
+        let choice=CallModel{model:"gpt-6.2-sol".into(),tier:Some("priority".into())};
+        let confirmed=json!({"model":"gpt-6.2-sol","serviceTier":"priority","reasoningEffort":"low"});
+        confirm_call_model(&confirmed,&choice).unwrap();
+        for key in ["model","serviceTier","reasoningEffort"]{let mut changed=confirmed.clone();changed[key]=Value::Null;assert!(confirm_call_model(&changed,&choice).is_err());}
+        let mut changed=confirmed.clone();changed["serviceTier"]="ultrafast".into();assert!(confirm_call_model(&changed,&choice).is_err());
+        let standard=CallModel{tier:Some("default".into()),..choice};
+        assert_eq!(seed_params("synthetic",TextTask::ReviewReplyAuto,&standard)["serviceTier"],"default");
+        let mut standard_reply=confirmed;standard_reply["serviceTier"]="default".into();confirm_call_model(&standard_reply,&standard).unwrap();
+        standard_reply["serviceTier"]=Value::Null;assert!(confirm_call_model(&standard_reply,&standard).is_err());
+    }
+    #[test]fn coding_diagnostic_accepts_only_fixed_input_without_gui_or_file_arguments(){
+        let args=|values:&[&str]|values.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        assert!(coding_check_requested(&args(&["--call-coding-check"])).unwrap());
+        for v in [vec!["--call-coding-check=fast"],vec!["--call-coding-check","private.txt"],vec!["--background","--call-coding-check"]]{assert!(coding_check_requested(&args(&v)).is_err());}
+    }
     #[test]fn complete_intermediate_notes_over_the_compression_target_can_be_reduced_without_truncation(){
         let notes="Ownership è shared only when required; preserve constraints and negations. ".repeat(20);
         assert!(notes.len()>512);
@@ -751,7 +812,7 @@ mod tests{
         for values in [vec!["--call-cpp-check","file.wav"],vec!["--call-ai-check","--call-cpp-check"],vec!["--call-cpp-check=english"]]{assert!(cpp_check_requested(&args(&values)).is_err());}
     }
     #[test]fn seed_contains_no_call_data_and_disables_environment_and_hooks(){
-        let params=seed_params(r"C:\synthetic",TextTask::Reply);
+        let params=seed_params(r"C:\synthetic",TextTask::Reply,&CallModel{model:"gpt-6.2-sol".into(),tier:Some("priority".into())});
         assert_eq!(params["ephemeral"],false);assert_eq!(params["environments"],json!([]));
         assert_eq!(params["config"]["features.hooks"],false);assert_eq!(params["config"]["web_search"],"disabled");
         assert_eq!(params["config"]["tools.update_plan.enabled"],false);assert_eq!(params["config"]["tools.experimental_request_user_input.enabled"],false);
@@ -778,7 +839,7 @@ mod tests{
             let (instruction,ctx)=if task==TextTask::Summarize{(MAP,"")}else{(task.instruction(),context.as_str())};
             let parts=chunks(instruction,ctx,&input).unwrap();assert_eq!(parts.concat(),input);assert!(parts.len()<64);
             for part in parts{let output=prompt(instruction,ctx,&part);assert!(output.len()<=MAX_PROMPT);let data:Value=serde_json::from_str(output.lines().last().unwrap()).unwrap();assert_eq!(data["trascrizione"],part);assert_eq!(data["contesto"],ctx);}
-            assert_eq!(seed_params("synthetic",task)["baseInstructions"],task.instruction());
+            assert_eq!(seed_params("synthetic",task,&CallModel{model:"gpt-6.2-sol".into(),tier:Some("default".into())})["baseInstructions"],task.instruction());
             assert!(prompt(task.instruction(),&context,&"\"".repeat(512)).len()<=MAX_PROMPT);
         }
         assert!(TextTask::Summarize.input(&"x".repeat(16385)).is_err());

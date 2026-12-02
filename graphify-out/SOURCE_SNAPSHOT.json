@@ -8,7 +8,7 @@
   },
   "source_sha256": {
     "src/anim.rs": "263d4f1965252c29044de039dedd06fbc0b639416a0f91750ae90623e072e666",
-    "src/assist.rs": "33fa6caca505b5f0a2ecdcfe6a94e9a600679a412b1792d02cf2cd352c2bf910",
+    "src/assist.rs": "893e8f4ddde5d392766b69f8cc7bdafb712a75c80c4218ff53cc9823b27f84e1",
     "src/assist_glass.rs": "4ae4b41c91fc0b4c73060ac12772519a72c3525cf8b010906ca25bf073e30d15",
     "src/assist_layout.rs": "b6ee32448f9c5bffa479d30ca88cf076543e55dbf09eb1d2b48a71dffca55992",
     "src/assist_metrics.rs": "f98a4d44027b50cf6c135ed182fc842a5c54c7f52ed91fcdc70d5c7f72abf302",
@@ -18,7 +18,7 @@
     "src/assist_overlay.rs": "92ecf27033e83efb6094f301c6f8a54497926b7b83084cbb569270abd388e6c8",
     "src/assist_style.rs": "c07ac57f4213c5aa042dccc8b9378266741a2505fab5aeee9d4bd4724f8413b8",
     "src/assist_text.rs": "f734f9e38580e1149e027a5019665a5301884f9ad94fa1ecbe0019fc4103deab",
-    "src/call_ai.rs": "d175eed9da2d48b77f027b2457b639cc84760f17430cb39dd579b05a68ddd9b0",
+    "src/call_ai.rs": "415405b513fb8387e8506f812ccd8c0b3313c3c13dc91d0be53d510a361b5914",
     "src/call_audio/capture.rs": "dce1de78ccbc7daf88ef85548ac081ea86633e09995987fadad4471e7feeaa9f",
     "src/call_audio/windows.rs": "13451aaf9c00de7fa139de1294aa345f7dbc371c30aad821cf4a7fba950692e3",
     "src/call_audio.rs": "879c1ab8c5cc65c9afa45a30b603691aedd71d43c7c06936b8a1ae9c7c9c690e",
@@ -66,9 +66,9 @@
     "src/worker.rs": "1cf0b0af82305f362651e29aaa1309e4ec1d26208b8d096e4cd3847ffc909ec6"
   },
   "file_count": 57,
-  "node_count": 2654,
-  "edge_count": 7021,
-  "community_count": 76,
+  "node_count": 2663,
+  "edge_count": 7056,
+  "community_count": 78,
   "directed": true,
   "additional_llm_tokens": {
     "input": 0,

@@ -1,0 +1,54 @@
+{
+  "previousShort": {
+    "task": "review-short",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.1-sol",
+    "serviceTier": null,
+    "requests": 2,
+    "elapsedMillis": 8783,
+    "response": "Question reviewed:\nIn C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?\n\nSuggested answer:\nstd::unique_ptr provides exclusive ownership: it cannot be copied, but ownership can be moved, and it destroys the object when the owning pointer is destroyed. std::shared_ptr allows multiple owners through reference counting and destroys the object when the last shared owner releases it. Prefer std::unique_ptr by default for simplicity and lower overhead; use std::shared_ptr when ownership genuinely must be shared, and std::weak_ptr to break shared-ownership cycles.",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "fastShort": {
+    "task": "review-short",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.2-sol",
+    "serviceTier": "priority",
+    "requests": 2,
+    "elapsedMillis": 6492,
+    "response": "Question reviewed:\nIn C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?\n\nSuggested answer:\nstd::unique_ptr gives one owner responsibility for the object and can be moved but not copied. std::shared_ptr can be copied to share ownership, and the object is destroyed when the last shared owner releases it. Prefer std::unique_ptr by default; use std::shared_ptr only when multiple owners need to keep the object alive independently.",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "fastCoding": {
+    "task": "coding-cpp",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.2-sol",
+    "serviceTier": "priority",
+    "requests": 2,
+    "elapsedMillis": 8729,
+    "response": "Question reviewed:\n1. What does std::move actually do, and what can I safely assume about s after std::string t = std::move(s)?\n2. For a nonempty std::vector<int>, which of a saved begin(), end(), and reference to the first element remain valid after a successful push_back when size is below capacity versus when size equals capacity?\n3. Why can two objects holding shared_ptrs to each other survive after all external owners are reset, and how does replacing a back-reference with weak_ptr fix it? How should I access the weak reference?\n\nSuggested answer:\nstd::move casts s to an rvalue without moving anything itself; after t is move-constructed, s is valid but its value is unspecified, so don’t assume it’s empty. If size is below capacity, push_back preserves the saved begin() and first-element reference but invalidates the old end(); if size equals capacity, reallocation invalidates all three. The two shared_ptrs keep each other’s objects alive, while a weak_ptr back-reference breaks the ownership cycle because it doesn’t keep its target alive. Call lock() and check whether the returned shared_ptr is nonempty before using it.",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "fastCodingRelease": {
+    "task": "coding-cpp",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.2-sol",
+    "serviceTier": "priority",
+    "requests": 2,
+    "elapsedMillis": 9651,
+    "response": "Question reviewed:\n1. What does std::move actually do, and what can I safely assume about s after std::string t = std::move(s)?\n2. For a nonempty std::vector<int>, which of a saved begin(), end(), and reference to the first element stay valid after a successful push_back when size is below capacity versus when size equals capacity?\n3. Why can two objects holding shared_ptrs to each other survive after all external owners are reset, how does replacing a back-reference with weak_ptr fix that, and how should I access the weak reference?\n\nSuggested answer:\nstd::move casts s to an rvalue without moving anything itself; the string’s move constructor leaves s valid but in an unspecified state, so don’t assume it’s empty. If size is below capacity, the old begin() and first-element reference stay valid but the old end() does not; if size equals capacity, reallocation invalidates all three. The two shared_ptrs keep each other’s objects alive, but a weak_ptr back-reference breaks the ownership cycle because it doesn’t count as an owner. Call lock() and use the returned shared_ptr only if it’s nonempty.",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  }
+}
