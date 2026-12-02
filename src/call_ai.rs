@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use crate::codex_bridge::{self, RpcTransport};
 
 const VERIFIED_SERVER: &str = "0.171.0-alpha.13.2";
-const RATE_LIMITED: &str = "Codex: limite temporaneo dell'abbonamento";
+const RATE_LIMITED: &str = "Codex: limite temporaneo di richieste";
+const AT_CAPACITY: &str = "Codex è temporaneamente occupato: capacità del servizio esaurita";
 const MAX_PROMPT:usize=4000;
 const MAX_FINITE_REQUESTS:u8=64;
 const FINITE_SECONDS:u64=85;
@@ -80,6 +81,7 @@ pub struct AiSnapshot {
     pub output_tokens: Option<u64>,
     pub quota_used_percent: Option<f64>,
     pub last_error: Option<String>,
+    pub retry_after_seconds: Option<u64>,
     pub non_text_rejected: u64,
     pub model: Option<String>,
     pub busy: bool,
@@ -88,7 +90,7 @@ pub struct AiSnapshot {
     pub last_sample_millis: Option<u64>,
 }
 impl Default for AiSnapshot {
-    fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,non_text_rejected:0,model:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
+    fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
 }
 struct Input { sequence:u64, text:String }
 struct State { snapshot:AiSnapshot, pending:Option<Input>, latest_sequence:Option<u64>, context:String, task:TextTask }
@@ -114,6 +116,10 @@ impl Shared {
 }
 pub struct Worker { shared:Arc<Shared>, worker:Option<JoinHandle<()>> }
 impl Worker {
+    #[cfg(test)]
+    pub(crate) fn snapshot_fixture(snapshot:AiSnapshot)->Self{
+        Self{shared:Arc::new(Shared{state:Mutex::new(State{snapshot,pending:None,latest_sequence:None,context:String::new(),task:TextTask::ReviewReplyAuto}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:None}),worker:None}
+    }
     pub fn start(generation:u64,context:String)->Result<Self,String>{Self::start_task(generation,context,TextTask::Reply)}
     pub fn start_task(generation:u64,context:String,task:TextTask)->Result<Self,String>{Self::start_mode(generation,context,task,false)}
     fn start_mode(_generation:u64,context:String,task:TextTask,probe:bool)->Result<Self,String>{
@@ -233,9 +239,10 @@ impl Session {
                 if value["id"]==id{
                     if method=="thread/sample"{self.sample=None;}
                     if value.get("error").is_some(){
-                        if self.diagnostic&&method=="thread/start"{
+                        if let Some(seconds)=retry_after_seconds(&value["error"]){shared.update(|s|s.retry_after_seconds=Some(seconds));}
+                        if self.diagnostic{
                             // Diagnostic mode uses only the hard-coded synthetic seed.
-                            eprintln!("Synthetic thread/start rejected: code={} {}",value["error"]["code"],bounded_reply(value["error"]["message"].as_str().unwrap_or("")));
+                            eprintln!("Synthetic {method} rejected: code={} {}",value["error"]["code"],bounded_reply(value["error"]["message"].as_str().unwrap_or("")));
                         }
                         return Err(rpc_error(method,&value["error"]));
                     }
@@ -362,7 +369,7 @@ fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),Str
                     state.snapshot.status=format!("{RATE_LIMITED} · nuovo tentativo in attesa");
                 }
             },
-            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite dell'abbonamento ancora attivo dopo due tentativi; riprova più tardi".into()),
+            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite di richieste ancora attivo dopo due tentativi; riprova più tardi".into()),
             Err(error)=>return Err(error),
         }
     }Ok(())
@@ -406,7 +413,7 @@ fn finite_sample(session:&mut Session,shared:&Shared,seed:&str,turn:&str,budget:
                     let _guard=shared.wake.wait_timeout(state,wait.min(Duration::from_millis(100))).unwrap_or_else(std::sync::PoisonError::into_inner);
                 }
             },
-            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite dell'abbonamento ancora attivo dopo due tentativi; riprova più tardi".into()),
+            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite di richieste ancora attivo dopo due tentativi; riprova più tardi".into()),
             Err(error)=>return Err(error),
         }
     }
@@ -428,7 +435,10 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
         let pieces=chunks(map,"",&input.text)?;let total=pieces.len();let mut notes=Vec::new();
         for (index,piece) in pieces.iter().enumerate(){
             let label=format!("{phase} · lettura parte {}/{}",index+1,total);
-            notes.push(finite_sample(session,shared,seed,turn,&mut budget,prompt(map,"",piece),&label,512)?);
+            // 512 bytes is a compression target, not a byte-accurate promise
+            // from a language model. Keep bounded complete notes and reduce
+            // them below the wire budget rather than rejecting useful output.
+            notes.push(finite_sample(session,shared,seed,turn,&mut budget,prompt(map,"",piece),&label,4096)?);
         }
         let mut round=0;
         loop{
@@ -438,7 +448,7 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
             let groups=chunks(reduce,"",&all)?;let total=groups.len();let mut reduced=Vec::new();
             for (index,group) in groups.iter().enumerate(){
                 let label=format!("{phase} · riduzione {round}, parte {}/{}",index+1,total);
-                reduced.push(finite_sample(session,shared,seed,turn,&mut budget,prompt(reduce,"",group),&label,512)?);
+                reduced.push(finite_sample(session,shared,seed,turn,&mut budget,prompt(reduce,"",group),&label,4096)?);
             }
             notes=reduced;
         }}
@@ -471,12 +481,32 @@ fn apply_sample(snapshot:&mut AiSnapshot,sequence:u64,result:&Value,task:TextTas
 }
 fn rpc_error(method:&str,error:&Value)->String{
     let message=error["message"].as_str().unwrap_or("").to_ascii_lowercase();
-    if error["code"]==429||["rate_limit","rate limit","quota_exceeded","quota exceeded","usage limit"].iter().any(|phrase|message.contains(phrase)){return RATE_LIMITED.into();}
+    if message.contains("turn_rate_limit_exceeded")||message.contains("codex is at capacity"){return AT_CAPACITY.into();}
+    if error["code"]==429||["rate_limit","rate limit","quota_exceeded","quota exceeded","usage limit"].iter().any(|phrase|message.contains(phrase)){
+        // A server-mandated delay must not enter the legacy 5/15 second retry.
+        return if retry_after_seconds(error).is_some(){format!("{RATE_LIMITED}: attendi il tempo indicato dal servizio")}else{RATE_LIMITED.into()};
+    }
     match error["code"].as_i64(){
         Some(-32601)=>"Questa versione del server Codex non supporta i campioni testuali sicuri".into(),
         Some(-32600|-32602)=>format!("Codex: configurazione o protocollo non accettato per {method}"),
         _=>format!("Codex non ha completato {method}; verifica stato del servizio e limiti dell'abbonamento"),
     }
+}
+/// Extract only a bounded delay, never publish the provider's raw error body.
+/// The pinned server wraps HTTP JSON in a debug-escaped string inside message.
+fn retry_after_seconds(error:&Value)->Option<u64>{
+    let message=error["message"].as_str()?;
+    if message.len()>16_384{return None;}
+    let message=message.replace("\\\"","\"").to_ascii_lowercase();
+    let (_,value)=message.split_once("\"retry-after\"")?;
+    let value=value.trim_start().strip_prefix(':')?.trim_start();
+    let quoted=value.starts_with('"');let value=if quoted{&value[1..]}else{value};
+    let count=value.bytes().take_while(u8::is_ascii_digit).count();
+    if count==0{return None;}
+    let rest=&value[count..];let rest=if quoted{rest.strip_prefix('"')?}else{rest};
+    if !rest.chars().next().is_none_or(|c|c.is_whitespace()||matches!(c,','|'}'|']')){return None;}
+    let seconds=value[..count].parse::<u64>().ok()?;
+    (seconds>0&&seconds<=86_400).then_some(seconds)
 }
 fn add_tokens(total:&mut Option<u64>,delta:Option<u64>){if let Some(delta)=delta{*total=Some(total.unwrap_or(0).saturating_add(delta));}}
 fn quota_percent(value:&Value)->Option<f64>{
@@ -512,10 +542,25 @@ fn run_text_diagnostic(task:TextTask)->Result<bool,String>{
         TextTask::TranslateEnglish=>("english","La riunione è martedì alle dieci. Invieremo la bozza lunedì.".into()),
         TextTask::Reply|TextTask::ReplyEnglish|TextTask::ReplyAuto|TextTask::ReviewReply|TextTask::ReviewReplyEnglish|TextTask::ReviewReplyAuto=>return Err("La verifica testuale richiede summary, italian oppure english".into()),
     };
+    run_fixed_text_diagnostic(task,name,text)
+}
+fn review_check_requested(args:&[std::ffi::OsString])->Result<Option<bool>,String>{
+    if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-review-check")){return Ok(None);}
+    let usage="Usa --call-review-check short|long: solo domande sintetiche fisse, nessun audio o file";
+    if args.len()!=2||args[0]!="--call-review-check"{return Err(usage.into());}
+    match args[1].to_str(){Some("short")=>Ok(Some(false)),Some("long")=>Ok(Some(true)),_=>Err(usage.into())}
+}
+fn run_review_diagnostic(long:bool)->Result<bool,String>{
+    let question="In C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?";
+    let background="Synthetic code review: a service owns a resource with RAII, moves its unique owner between scopes, and may share ownership with callbacks. Consider lifetime, exception safety, reference counting, weak references and avoiding reference cycles. No actual code or personal experience is provided.\n";
+    let text=if long{format!("{}\n{question}",background.repeat(28))}else{question.into()};
+    run_fixed_text_diagnostic(TextTask::for_review_language("auto"),if long{"review-long"}else{"review-short"},text)
+}
+fn run_fixed_text_diagnostic(task:TextTask,name:&str,text:String)->Result<bool,String>{
     let began=Instant::now();let deadline=began+Duration::from_secs(110);
     let context="Test sintetico del pannello NotchLite. Nessun audio e nessuna conversazione reale.";
     // Exercise the same public finite-task contract used by the feature UI.
-    let mut worker=match Worker::start_task(1,context.into(),task){
+    let mut worker=match Worker::start_mode(1,context.into(),task,true){
         Ok(worker)=>worker,
         Err(error)=>{
             println!("{}",json!({"task":name,"suggestionReceived":false,"response":null,"error":error,
@@ -595,6 +640,7 @@ fn run_cpp_diagnostic()->Result<bool,String>{
 
 pub fn run_diagnostic()->Result<bool,String>{
     let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if let Some(long)=review_check_requested(&args)?{return run_review_diagnostic(long);}
     if cpp_check_requested(&args)?{return run_cpp_diagnostic();}
     if let Some(task)=text_check_task(&args)?{return run_text_diagnostic(task);}
     if !std::env::args_os().skip(1).any(|arg|arg=="--call-ai-check"){return Ok(false);}
@@ -629,6 +675,40 @@ pub fn run_diagnostic()->Result<bool,String>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn complete_intermediate_notes_over_the_compression_target_can_be_reduced_without_truncation(){
+        let notes="Ownership è shared only when required; preserve constraints and negations. ".repeat(20);
+        assert!(notes.len()>512);
+        let accepted=finite_text(&json!({"text":notes}),4096).unwrap();assert_eq!(accepted,notes.trim());
+        let combined=format!("{accepted}\n{accepted}\n{accepted}");
+        let pieces=chunks(REVIEW_REDUCE,"",&combined).unwrap();assert!(pieces.len()>1);assert_eq!(pieces.concat(),combined);
+        for piece in pieces{assert!(prompt(REVIEW_REDUCE,"",&piece).len()<=MAX_PROMPT);}
+        assert!(finite_text(&json!({"text":"x".repeat(4097)}),4096).is_err());
+    }
+    #[test]fn capacity_and_retry_after_are_distinct_from_subscription_quota_and_short_retries(){
+        let provider=json!({"type":"error","status":429,"headers":{"Retry-After":"91"},"error":{"code":"turn_rate_limit_exceeded","message":"Codex is at capacity, please try again later"}}).to_string();
+        let wrapped=json!({"code":-32603,"message":format!("sample failed: http 429 Too Many Requests: Some({provider:?})")});
+        assert_eq!(rpc_error("thread/sample",&wrapped),AT_CAPACITY);
+        assert_ne!(rpc_error("thread/sample",&wrapped),RATE_LIMITED);
+        assert_eq!(retry_after_seconds(&wrapped),Some(91));
+        let explicit=json!({"code":429,"message":"rate_limit_error; \"Retry-After\": \"60\""});
+        assert_eq!(retry_after_seconds(&explicit),Some(60));assert_ne!(rpc_error("thread/sample",&explicit),RATE_LIMITED);
+        for value in ["-1","0","86401","18446744073709551616","private"]{
+            assert_eq!(retry_after_seconds(&json!({"message":format!("\"Retry-After\":\"{value}\"")})),None);
+        }
+        for value in ["\"91junk\"","91.5","\"\"91\"","91oops","\"91\"suffix"]{
+            assert_eq!(retry_after_seconds(&json!({"message":format!("\"Retry-After\":{value}")})),None);
+        }
+        assert_eq!(retry_after_seconds(&json!({"message":"rate_limit_error"})),None);
+        assert_eq!(retry_after_seconds(&json!({"message":"x".repeat(16_385)})),None);
+        assert_eq!(rpc_error("thread/sample",&json!({"code":429,"message":"quota_exceeded"})),RATE_LIMITED);
+    }
+    #[test]fn review_diagnostic_cannot_accept_call_text_paths_or_combined_gui_flags(){
+        let args=|values:&[&str]|values.iter().map(|value|std::ffi::OsString::from(*value)).collect::<Vec<_>>();
+        assert_eq!(review_check_requested(&args(&["--call-review-check","short"])).unwrap(),Some(false));
+        assert_eq!(review_check_requested(&args(&["--call-review-check","long"])).unwrap(),Some(true));
+        for values in [vec!["--call-review-check"],vec!["--call-review-check=short"],vec!["--call-review-check","C:\\private.txt"],vec!["--call-review-check","short","extra"],vec!["--background","--call-review-check","short"]]{assert!(review_check_requested(&args(&values)).is_err());}
+        assert_eq!(review_check_requested(&args(&["--background"])).unwrap(),None);
+    }
     #[test]fn finite_diagnostic_arguments_are_strict_and_never_accept_transcript_or_file_input(){
         let args=|values:&[&str]|values.iter().map(|value|std::ffi::OsString::from(*value)).collect::<Vec<_>>();
         for (name,task) in [("summary",TextTask::Summarize),("italian",TextTask::TranslateItalian),("english",TextTask::TranslateEnglish)]{

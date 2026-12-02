@@ -1,0 +1,50 @@
+{
+  "shortBefore": {
+    "task": "review-short",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.1-sol",
+    "requests": 2,
+    "elapsedMillis": 12001,
+    "response": "Question reviewed:\nIn C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?\n\nSuggested answer:\nstd::unique_ptr provides exclusive ownership, cannot be copied, and destroys its object when the owning pointer is destroyed or reset. std::shared_ptr allows shared ownership through reference counting and destroys its object when the last shared owner releases it. Prefer unique_ptr by default; choose shared_ptr when multiple owners genuinely need to keep an object alive independently, and use std::weak_ptr to break shared-ownership cycles.",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "longCapacity": {
+    "task": "review-long",
+    "error": "Codex: limite dell'abbonamento ancora attivo dopo due tentativi; riprova più tardi",
+    "diagnosticPassed": false,
+    "model": "gpt-6.1-sol",
+    "requests": 5,
+    "elapsedMillis": 33290,
+    "response": null,
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "long512Failure": {
+    "task": "review-long",
+    "error": "Risposta AI oltre il limite di 512 byte; nessun testo parziale pubblicato",
+    "diagnosticPassed": false,
+    "model": "gpt-6.1-sol",
+    "requests": 3,
+    "elapsedMillis": 14129,
+    "response": null,
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  },
+  "longAfter": {
+    "task": "review-long",
+    "error": null,
+    "diagnosticPassed": true,
+    "model": "gpt-6.1-sol",
+    "requests": 5,
+    "elapsedMillis": 22603,
+    "response": "Question reviewed:\nIn C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each? Review a service that owns a resource with RAII, moves ownership between scopes, and may share ownership with callbacks, considering lifetime, exception safety, reference counting, weak references, and avoiding cycles.\n\nSuggested answer:\nPrefer std::unique_ptr for exclusive, movable ownership without reference counting; use std::shared_ptr when multiple owners, including callbacks, must extend the resource’s lifetime. Both provide RAII cleanup during exception unwinding, while std::weak_ptr provides non-owning observation and helps break shared-ownership cycles. Could you provide the service and callback code for a concrete review?",
+    "audioCaptured": false,
+    "guiOpened": false,
+    "syntheticInput": true
+  }
+}

@@ -61,11 +61,31 @@ fn audio_diagnostics(audio:&AudioSnapshot)->String {
 #[derive(Clone, Copy)]
 struct ReviewOwner { generation:u64, boundary:u64 }
 struct TextJob { worker:crate::call_ai::Worker, kind:crate::call_ai::TextTask, epoch:u64, started:Instant, review:Option<ReviewOwner> }
+fn bounded_ai_error(error:&str)->String{
+    let mut text=String::new();
+    for character in error.chars(){
+        let character=if character.is_control(){' '}else{character};
+        if text.len()+character.len_utf8()>1024{break;}
+        text.push(character);
+    }
+    let text=text.trim();
+    if text.is_empty(){"Codex non ha completato la richiesta AI.".into()}else{text.into()}
+}
+fn call_ai_retry_remaining(retry_at:Option<Instant>,now:Instant)->Option<u64>{
+    let remaining=retry_at?.checked_duration_since(now)?;
+    if remaining.is_zero(){None}else{Some(remaining.as_secs()+u64::from(remaining.subsec_nanos()>0))}
+}
+fn call_ai_failure_message(error:&str,retry_seconds:Option<u64>)->String{
+    if let Some(seconds)=retry_seconds{format!("{error}\nAttendi {seconds} s prima di premere Rispondi.")}
+    else{format!("{error}\nPremi Rispondi per riprovare la stessa domanda.")}
+}
 fn text_job_status(snapshot:&crate::call_ai::AiSnapshot)->String{
     let mut status=snapshot.status.clone();
     if let Some(model)=&snapshot.model{status=format!("{model} · {status}");}
     status.push_str(&format!(" · {} richieste (avvio incluso)",snapshot.requests));
     if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · token noti {input} in/{output} out"));}
+    if let Some(error)=&snapshot.last_error{status.push_str("\nErrore: ");status.push_str(&bounded_ai_error(error));}
+    if let Some(seconds)=snapshot.retry_after_seconds{status.push_str(&format!(" · attesa richiesta dal servizio: {seconds} s"));}
     status
 }
 
@@ -90,6 +110,8 @@ pub struct Assistant {
     call_transcript: String,
     call_suggestion: String,
     call_notice: Option<String>,
+    call_ai_error: Option<String>,
+    call_ai_retry_at: Option<Instant>,
     text_task: Option<TextJob>,
     call_ai_diagnostics:String,
     last_audio_diagnostics:String,
@@ -120,7 +142,7 @@ impl Assistant {
             cli: None, server_start: None, workspace: String::new(),
             codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
-            call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None,
+            call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None, call_ai_error: None, call_ai_retry_at: None,
             text_task: None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
             call_context: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
@@ -302,7 +324,7 @@ impl Assistant {
         let capture=self.audio.as_ref()?.capture.as_ref()?;
         if capture.generation!=session.generation{return None;}
         let busy=self.text_task.is_some()||session.review_busy();
-        Some((!busy&&capture.state==crate::call_audio::CapturePhase::Listening&&session.can_review(),busy))
+        Some((!busy&&call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()).is_none()&&capture.state==crate::call_audio::CapturePhase::Listening&&session.can_review(),busy))
     }
 
     pub fn request_notch_review(&mut self) {
@@ -544,7 +566,10 @@ impl Assistant {
                     .unwrap_or("Nessuna trascrizione")
             }.into()
         } else { self.call_transcript.clone() };
-        view.suggestion = if self.call_suggestion.is_empty() {
+        let retry_seconds=call_ai_retry_remaining(self.call_ai_retry_at,Instant::now());
+        view.suggestion = if self.call_ai_error.is_some()||retry_seconds.is_some() {
+            call_ai_failure_message(self.call_ai_error.as_deref().unwrap_or("Codex richiede un'attesa prima della prossima richiesta."),retry_seconds)
+        }else if self.call_suggestion.is_empty() {
             if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
                 self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
             } else { "Suggerimenti AI disattivati".into() }
@@ -552,7 +577,7 @@ impl Assistant {
         view.effective_language=self.call_session.as_ref().map(|session|session.recognition_language().to_string()).unwrap_or_default();
         view.ai_enabled=self.call_session.as_ref().is_some_and(|session|session.ai_enabled());
         view.review_pending=self.call_session.as_ref().is_some_and(|session|session.review_busy());
-        view.can_review=self.text_task.is_none()&&view.listening&&self.call_session.as_ref().is_some_and(|session|session.can_review());
+        view.can_review=call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()).is_none()&&self.text_task.is_none()&&view.listening&&self.call_session.as_ref().is_some_and(|session|session.can_review());
         view.task_busy = self.text_task.is_some()||view.review_pending;
         if let Some(job)=&self.text_task {
             if job.review.is_some(){view.provider.push('\n');view.provider.push_str(&text_job_status(&job.worker.snapshot()));}
@@ -572,6 +597,9 @@ impl Assistant {
     }
 
     fn request_call_review(&mut self)->Result<(),String>{
+        if let Some(seconds)=call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()){
+            return Err(format!("Codex richiede un'attesa: riprova tra {seconds} s. La domanda conservata non viene inviata."));
+        }
         if self.text_task.is_some(){return Err("Un lavoro AI è già in corso: attendi oppure premi Stop.".into());}
         let session=self.call_session.as_mut().ok_or("Avvia prima Trascrivi + AI nei Controlli.")?;
         if !session.ai_enabled(){return Err("Per inviare una domanda serve la modalità Trascrivi + AI.".into());}
@@ -581,6 +609,7 @@ impl Assistant {
         for chunk in monitor.take_boundary_audio(){if let Err(error)=session.push_audio(chunk){self.call_notice=Some(error.clone());self.stop_call();return Err(error);}}
         session.begin_review()?;
         self.call_transcript=session.visible_transcript().into();
+        self.call_ai_error=None;self.call_ai_retry_at=None;self.call_ai_diagnostics.clear();
         self.call_notice=Some("Domanda acquisita: completo la trascrizione già ricevuta, poi la rileggo con AI. L'ascolto continua.".into());
         Ok(())
     }
@@ -594,11 +623,22 @@ impl Assistant {
                 let kind=crate::call_ai::TextTask::for_review_language(&question.language);
                 if let Err(error)=self.start_text_job(kind,question.text,question.context,Some(owner)){
                     if let Some(session)=&mut self.call_session{if session.generation==owner.generation{session.fail_review(owner.boundary);}}
-                    self.call_notice=Some(format!("{error} · Premi Rispondi per riprovare la domanda sigillata."));
+                    self.record_call_ai_error(&error);
                 }
             },
             Ok(None)=>{},
-            Err(error)=>self.call_notice=Some(error),
+            Err(error)=>self.record_call_ai_error(&error),
+        }
+    }
+
+    fn record_call_ai_error(&mut self,error:&str){
+        let error=bounded_ai_error(error);
+        self.call_ai_diagnostics=format!("Errore: {error}");
+        self.call_notice=Some(call_ai_failure_message(&error,call_ai_retry_remaining(self.call_ai_retry_at,Instant::now())));self.call_ai_error=Some(error);
+    }
+    fn record_call_ai_retry(&mut self,seconds:Option<u64>,now:Instant){
+        if let Some(deadline)=seconds.and_then(|seconds|now.checked_add(Duration::from_secs(seconds))){
+            self.call_ai_retry_at=Some(self.call_ai_retry_at.map_or(deadline,|previous|previous.max(deadline)));
         }
     }
 
@@ -620,7 +660,10 @@ impl Assistant {
     fn cancel_text_task(&mut self){
         self.task_epoch=self.task_epoch.wrapping_add(1);
         if let Some(mut job)=self.text_task.take(){
+            // Stop can arrive after Retry-After but before the worker finishes
+            // cleanup and publishes last_error. Preserve the service gate now.
             job.worker.stop();
+            if job.review.is_some(){self.record_call_ai_retry(job.worker.snapshot().retry_after_seconds,Instant::now());}
             if let(Some(owner),Some(session))=(job.review,&mut self.call_session){if session.generation==owner.generation{session.fail_review(owner.boundary);}}
         }
     }
@@ -628,7 +671,12 @@ impl Assistant {
         let Some(job)=&self.text_task else{return};
         let snapshot=job.worker.snapshot();let kind=job.kind;let epoch=job.epoch;let review=job.review;
         if job.started.elapsed()>Duration::from_secs(90){
-            self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata. Premi Rispondi per riprovare la domanda.".into());self.cancel_text_task();return;
+            if review.is_some(){
+                self.record_call_ai_retry(snapshot.retry_after_seconds,Instant::now());
+                self.record_call_ai_error(snapshot.last_error.as_deref().unwrap_or("Tempo massimo del lavoro AI raggiunto; richiesta annullata."));
+                let mut failed=snapshot;failed.last_error=self.call_ai_error.clone();self.call_ai_diagnostics=text_job_status(&failed);
+            }else{self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata.".into());}
+            self.cancel_text_task();return;
         }
         if let Some(owner)=review{if !self.call_session.as_ref().is_some_and(|session|session.generation==owner.generation){self.cancel_text_task();return;}}
         if let Some((sequence,text))=snapshot.suggestion.clone(){
@@ -637,6 +685,7 @@ impl Assistant {
                     let Some(session)=&mut self.call_session else{self.cancel_text_task();return};
                     if !session.ack_review(owner.boundary){self.cancel_text_task();return;}
                     session.suggestion=text.clone();self.call_suggestion=text;
+                    self.call_ai_error=None;self.call_ai_retry_at=None;
                     self.call_ai_diagnostics=text_job_status(&snapshot);
                     self.call_notice=Some("Domanda riletta e risposta pronta. L'ascolto continua; Ctrl+Caps Lock invia la prossima domanda.".into());
                 }else{
@@ -650,9 +699,10 @@ impl Assistant {
                 }
                 self.cancel_text_task();
             }
-        }else if let Some(error)=snapshot.last_error{
-            if review.is_some(){self.call_ai_diagnostics=text_job_status(&job.worker.snapshot());}
-            self.call_notice=Some(if review.is_some(){format!("{error} · Premi Rispondi per riprovare la domanda sigillata.")}else{error});self.cancel_text_task();
+        }else if let Some(error)=&snapshot.last_error{
+            if review.is_some(){self.record_call_ai_retry(snapshot.retry_after_seconds,Instant::now());self.record_call_ai_error(error);self.call_ai_diagnostics=text_job_status(&snapshot);}
+            else{self.call_notice=Some(error.clone());}
+            self.cancel_text_task();
         }
     }
 
@@ -672,7 +722,9 @@ impl Assistant {
             Ok(session) => session,
             Err(error) => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err(error); }
         };
-        self.call_ai_diagnostics.clear();self.last_audio_diagnostics.clear();
+        // A new call does not bypass a service-requested wait from the old one.
+        if call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()).is_none(){self.call_ai_error=None;self.call_ai_diagnostics.clear();}
+        self.last_audio_diagnostics.clear();
         self.call_context=context; self.call_language=language; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());
@@ -790,6 +842,92 @@ mod tests {
         assert_eq!(assistant.notch_review_state(),None);assistant.request_notch_review();
         assert_eq!(assistant.call_transcript,"Earlier unsent question");assert!(assistant.call_notice.is_some());
         assert!(assistant.call_session.is_none()&&assistant.monitor.is_none()&&assistant.text_task.is_none()&&assistant.server_start.is_none());
+    }
+    #[test]
+    fn actual_review_failure_stays_in_response_area_over_old_answer_and_other_notices() {
+        let mut assistant=Assistant::new();assistant.config.call_panel=true;
+        assistant.call_transcript="New speech while the failed answer was running".into();
+        assistant.call_suggestion="Old successful answer".into();
+        let cause="Codex non collegato: server locale non disponibile.";
+        assistant.record_call_ai_error(cause);
+        let failure=assistant.call_view();
+        assert!(failure.suggestion.starts_with(cause));assert!(failure.suggestion.contains("Premi Rispondi"));
+        assert!(!failure.suggestion.contains("Old successful answer"));assert!(failure.provider.contains(cause));
+        assistant.action(OverlayAction::CallToolNotice("Another panel notice".into())).unwrap();
+        assistant.request_notch_review(); // A rejected click must not hide the actual failure.
+        assert_eq!(assistant.call_view().suggestion,failure.suggestion);
+        assistant.stop_call();
+        assert_eq!(assistant.call_view().suggestion,failure.suggestion);
+        assert_eq!(assistant.call_view().transcript,"New speech while the failed answer was running");
+        assert!(assistant.text_task.is_none()&&assistant.monitor.is_none()&&assistant.server_start.is_none());
+    }
+    #[test]
+    fn review_failure_cause_is_bounded_and_details_retain_model_and_usage() {
+        let mut assistant=Assistant::new();
+        let cause=format!("Errore\0\n{}","è🙂".repeat(1_000));
+        assistant.record_call_ai_error(&cause);
+        let stored=assistant.call_ai_error.as_deref().unwrap();
+        assert!(stored.len()<=1024);assert!(stored.chars().all(|character|!character.is_control()));
+        assert!(stored.starts_with("Errore  "));
+        let mut snapshot=crate::call_ai::AiSnapshot::default();
+        snapshot.model=Some("synthetic-model".into());snapshot.status="AI non disponibile".into();
+        snapshot.requests=2;snapshot.input_tokens=Some(120);snapshot.output_tokens=Some(0);snapshot.last_error=Some(cause);
+        let details=text_job_status(&snapshot);
+        assert!(details.contains("synthetic-model")&&details.contains("2 richieste")&&details.contains("120 in/0 out"));
+        assert!(details.ends_with(stored));assert!(assistant.call_view().suggestion.starts_with(stored));
+        snapshot.last_error=None;assert!(!text_job_status(&snapshot).contains("Errore:"));
+        assert!(!bounded_ai_error("\0\n\t").is_empty());
+    }
+    #[test]
+    fn stopping_before_worker_error_keeps_retry_metadata_and_a_new_session_shows_countdown(){
+        let mut assistant=Assistant::new();
+        let mut snapshot=crate::call_ai::AiSnapshot::default();snapshot.retry_after_seconds=Some(91);
+        assert!(snapshot.last_error.is_none(),"The final worker error has not arrived yet");
+        assistant.text_task=Some(TextJob{worker:crate::call_ai::Worker::snapshot_fixture(snapshot),kind:crate::call_ai::TextTask::ReviewReplyAuto,epoch:1,started:Instant::now(),review:Some(ReviewOwner{generation:1,boundary:1})});
+        assistant.stop_call();
+        assert!(call_ai_retry_remaining(assistant.call_ai_retry_at,Instant::now()).unwrap()>=90);
+        assert!(assistant.call_ai_error.is_none());
+        assert!(assistant.call_view().suggestion.contains("Attendi"),"A cleared error in a new session cannot hide the service countdown");
+        let deadline=assistant.call_ai_retry_at;assistant.stop_call();assert_eq!(assistant.call_ai_retry_at,deadline);
+        assert!(assistant.text_task.is_none()&&assistant.monitor.is_none());
+    }
+    #[test]
+    fn service_retry_clock_rounds_up_and_releases_at_the_exact_deadline() {
+        let now=Instant::now();let retry_at=now.checked_add(Duration::from_secs(91)).unwrap();
+        assert_eq!(call_ai_retry_remaining(Some(retry_at),now),Some(91));
+        assert_eq!(call_ai_retry_remaining(Some(retry_at),now+Duration::from_millis(500)),Some(91));
+        assert_eq!(call_ai_retry_remaining(Some(retry_at),now+Duration::from_secs(90)),Some(1));
+        assert_eq!(call_ai_retry_remaining(Some(retry_at),retry_at),None);
+        assert_eq!(call_ai_retry_remaining(Some(retry_at),retry_at+Duration::from_secs(1)),None);
+        assert_eq!(call_ai_retry_remaining(None,now),None);
+        let cause="Codex è temporaneamente al completo.";
+        let waiting=call_ai_failure_message(cause,Some(91));
+        assert!(waiting.starts_with(cause)&&waiting.contains("Attendi 91 s"));
+        assert!(!waiting.contains("Premi Rispondi per riprovare"));
+        assert!(call_ai_failure_message(cause,None).contains("Premi Rispondi per riprovare"));
+    }
+    #[test]
+    fn service_retry_cannot_be_shortened_by_stop_or_rejected_requests_and_expiry_reopens_gate() {
+        let now=Instant::now();let mut assistant=Assistant::new();assistant.config.call_panel=true;
+        assistant.call_transcript="New speech remains available for the next question".into();
+        assistant.record_call_ai_retry(Some(91),now);let retry_at=assistant.call_ai_retry_at;
+        assistant.record_call_ai_error("Codex è temporaneamente al completo.");
+        assistant.record_call_ai_retry(Some(60),now+Duration::from_secs(1));
+        assistant.record_call_ai_retry(None,now+Duration::from_secs(2));
+        assert_eq!(assistant.call_ai_retry_at,retry_at);
+        let blocked=assistant.request_call_review().unwrap_err();
+        assert!(blocked.contains("attesa")&&blocked.contains("non viene inviata"));
+        assistant.request_notch_review();assistant.stop_call();
+        assert_eq!(assistant.call_ai_retry_at,retry_at);
+        assert!(assistant.call_view().suggestion.contains("Attendi"));assert!(!assistant.call_view().can_review);
+        assert_eq!(assistant.call_transcript,"New speech remains available for the next question");
+        assert!(assistant.text_task.is_none()&&assistant.monitor.is_none()&&assistant.server_start.is_none());
+        // Expiry removes only the service gate: explicit AI/audio consent is
+        // still required, and no retry is started merely by the clock elapsing.
+        assistant.call_ai_retry_at=Instant::now().checked_sub(Duration::from_secs(1));
+        let expired=assistant.request_call_review().unwrap_err();assert!(expired.contains("Avvia prima Trascrivi + AI"));
+        assert!(assistant.call_view().suggestion.contains("Premi Rispondi per riprovare"));
+        assert!(assistant.text_task.is_none()&&assistant.call_session.is_none());
     }
     #[test]
     fn stopping_preserves_numeric_audio_diagnostics_without_call_content() {
