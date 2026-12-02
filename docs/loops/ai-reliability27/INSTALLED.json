@@ -1,0 +1,16 @@
+{
+  "updated": true,
+  "version": "0.1.29",
+  "binary": {
+    "sha256": "0481b7b413cef8c627fa1eed6292cbc3fb1b743cd04e778d028b5baa3982af4f",
+    "bytes": 2669568
+  },
+  "previousVersion": "0.1.28",
+  "previousStableUserVersion": "0.1.27",
+  "previousBinarySha256": "5959aa0faa79791b29174e80e80e8c0dc8ab761b3d98d2520ac2e0a03a82b61c",
+  "previousBinaryBackedUp": true,
+  "settingsWhisperAndExistingPanelLayoutUnchanged": true,
+  "normalAppStarted": false,
+  "desktopUsed": false,
+  "liveCallTested": false
+}
