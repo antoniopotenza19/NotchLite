@@ -11,8 +11,8 @@ pub(super) fn install(hwnd:HWND,state:&WindowState)->Result<()>{unsafe{
     configure(hwnd,state.dpi.get());Ok(())
 }}
 pub(super) fn configure(hwnd:HWND,dpi:u32){unsafe{
-    SendMessageW(hwnd,CB_SETITEMHEIGHT,WPARAM(usize::MAX),LPARAM(scale(22,dpi)as isize));
-    SendMessageW(hwnd,CB_SETITEMHEIGHT,WPARAM(0),LPARAM(scale(24,dpi)as isize));
+    SendMessageW(hwnd,CB_SETITEMHEIGHT,WPARAM(usize::MAX),LPARAM(scale(30,dpi)as isize));
+    SendMessageW(hwnd,CB_SETITEMHEIGHT,WPARAM(0),LPARAM(scale(32,dpi)as isize));
     let _=InvalidateRect(hwnd,None,true);
 }}
 unsafe fn caption(hwnd:HWND,index:usize)->Vec<u16>{
@@ -25,12 +25,12 @@ unsafe fn closed(hwnd:HWND,dc:HDC,state:&WindowState){
     let saved=SaveDC(dc);if saved==0{return;}
     let mut rect=RECT::default();if GetClientRect(hwnd,&mut rect).is_err(){let _=RestoreDC(dc,saved);return;}
     let paint=state.paint.borrow();let dpi=state.dpi.get();let enabled=IsWindowEnabled(hwnd).as_bool();
-    FillRect(dc,&rect,paint.background);SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(DC_PEN));
-    SetDCBrushColor(dc,if paint.high_contrast{paint.input_bg}else{crate::assist_style::SURFACE});SetDCPenColor(dc,paint.border_color);
+    FillRect(dc,&rect,paint.card);SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(DC_PEN));
+    SetDCBrushColor(dc,if paint.high_contrast||!theme::graphite(){paint.input_bg}else{crate::assist_style::SURFACE});SetDCPenColor(dc,paint.border_color);
     let _=RoundRect(dc,0,0,rect.right-1,rect.bottom-1,scale(10,dpi),scale(10,dpi));
     let mut info=COMBOBOXINFO{cbSize:std::mem::size_of::<COMBOBOXINFO>()as u32,..Default::default()};
     let button_left=if GetComboBoxInfo(hwnd,&mut info).is_ok(){info.rcButton.left}else{rect.right-scale(26,dpi)};
-    let ink=if enabled||paint.high_contrast{paint.fg}else{paint.border_color};SetTextColor(dc,ink);SetBkMode(dc,TRANSPARENT);SelectObject(dc,HGDIOBJ(paint.font.0));
+    let ink=if enabled||paint.high_contrast{paint.fg}else if theme::graphite(){crate::assist_style::SECONDARY}else{paint.border_color};SetTextColor(dc,ink);SetBkMode(dc,TRANSPARENT);SelectObject(dc,HGDIOBJ(paint.font.0));
     let selected=SendMessageW(hwnd,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0;
     if selected>=0{let mut text=caption(hwnd,selected as usize);let mut bounds=RECT{left:scale(10,dpi),right:button_left-scale(4,dpi),..rect};DrawTextW(dc,&mut text,&mut bounds,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);}
     let cx=(button_left+rect.right)/2;let cy=rect.bottom/2;let r=scale(4,dpi);SetDCPenColor(dc,ink);

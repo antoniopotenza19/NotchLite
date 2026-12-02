@@ -548,8 +548,8 @@ fn clear_dashboard_peer(closed: HWND) {
         }
     }
 }
-struct PaintResources { font: HFONT, heading: HFONT, body:HFONT, question:HFONT, label:HFONT, status:HFONT, key:HFONT, background: HBRUSH, input: HBRUSH, highlight: HBRUSH,
-    bg: COLORREF, fg: COLORREF, accent: COLORREF, accent_fg: COLORREF, input_bg: COLORREF, border_color: COLORREF, high_contrast:bool }
+struct PaintResources { font: HFONT, heading: HFONT, body:HFONT, question:HFONT, label:HFONT, status:HFONT, key:HFONT, background: HBRUSH, input: HBRUSH, card: HBRUSH, well: HBRUSH, highlight: HBRUSH,
+    bg: COLORREF, fg: COLORREF, accent: COLORREF, accent_fg: COLORREF, input_bg: COLORREF, card_bg: COLORREF, well_bg: COLORREF, border_color: COLORREF, high_contrast:bool }
 impl PaintResources {
     fn new(dpi: u32, kind: Kind) -> Result<Self> {
         let contrast=kind==Kind::Call && crate::assist_glass::high_contrast();
@@ -576,18 +576,21 @@ impl PaintResources {
         let label=if kind==Kind::Call{create_text(crate::assist_style::LABEL_DIP,FW_MEDIUM.0 as i32)}else{HFONT::default()};
         let status=if kind==Kind::Call{create_text(13,FW_NORMAL.0 as i32)}else{HFONT::default()};
         let key=if kind==Kind::Call{create_text(11,FW_MEDIUM.0 as i32)}else{HFONT::default()};
+        let card_bg=if graphite_call{crate::assist_style::CARD}else{input_bg};
+        let well_bg=if graphite_call{crate::assist_style::INPUT_WELL}else{input_bg};
         let background = unsafe { CreateSolidBrush(bg) }; let input = unsafe { CreateSolidBrush(input_bg) };
+        let card=unsafe{CreateSolidBrush(card_bg)};let well=unsafe{CreateSolidBrush(well_bg)};
         let border_color = if contrast {fg} else if graphite_call{crate::assist_style::BORDER}else{color(theme::border(), theme::bg())};
         let highlight = unsafe { CreateSolidBrush(accent) };
-        let resources = Self { font, heading, body, question, label, status, key, background, input, highlight, bg, fg, accent, accent_fg, input_bg, border_color, high_contrast:contrast };
-        if (kind==Kind::Call&&(body.is_invalid()||question.is_invalid()||label.is_invalid()||status.is_invalid()||key.is_invalid())) || heading.is_invalid() || background.is_invalid() || input.is_invalid() || highlight.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay resources")); }
+        let resources = Self { font, heading, body, question, label, status, key, background, input, card, well, highlight, bg, fg, accent, accent_fg, input_bg, card_bg, well_bg, border_color, high_contrast:contrast };
+        if (kind==Kind::Call&&(body.is_invalid()||question.is_invalid()||label.is_invalid()||status.is_invalid()||key.is_invalid())) || heading.is_invalid() || background.is_invalid() || input.is_invalid() || card.is_invalid() || well.is_invalid() || highlight.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay resources")); }
         Ok(resources)
     }
 }
 fn control_font(paint:&PaintResources,id:i32,kind:Kind)->HFONT{
     if id==99{return paint.heading;}
     if kind==Kind::Call{
-        if id==CALL_STATUS{return paint.status;}
+        if matches!(id,CALL_STATUS|CALL_SCOPE|CALL_PROVIDER){return paint.status;}
         if id==CALL_TRANSCRIPT{return paint.question;}
         if id==CALL_SUGGESTION{return paint.body;}
         if matches!(id,CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL|CALL_SOURCE_LABEL|CALL_LANGUAGE_LABEL|CALL_CONTEXT_LABEL){return paint.label;}
@@ -595,7 +598,7 @@ fn control_font(paint:&PaintResources,id:i32,kind:Kind)->HFONT{
 }
 fn configure_reader(hwnd:HWND,id:i32,paint:&PaintResources){
     let ink=if paint.high_contrast||!theme::graphite(){paint.fg}else if id==CALL_TRANSCRIPT{crate::assist_style::TRANSCRIPT}else{crate::assist_style::TEXT};
-    native_rich::configure(hwnd,control_font(paint,id,Kind::Call),paint.bg,ink,if id==CALL_TRANSCRIPT{25}else{24});
+    native_rich::configure(hwnd,control_font(paint,id,Kind::Call),if id==CALL_SUGGESTION{paint.card_bg}else{paint.bg},ink,if id==CALL_TRANSCRIPT{25}else{24});
 }
 impl Drop for PaintResources {
     fn drop(&mut self) { unsafe {
@@ -604,6 +607,7 @@ impl Drop for PaintResources {
         for font in [self.body,self.question,self.label,self.status,self.key]{if !font.is_invalid(){let _=DeleteObject(HGDIOBJ(font.0));}}
         if !self.background.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.background.0)); }
         if !self.input.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.input.0)); }
+        for brush in [self.card,self.well]{if !brush.is_invalid(){let _=DeleteObject(HGDIOBJ(brush.0));}}
         if !self.highlight.is_invalid() { let _ = DeleteObject(HGDIOBJ(self.highlight.0)); }
     } }
 }
@@ -766,7 +770,7 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_REVIEW, w!("BUTTON"), "Rispondi", 0, true)?;
         child(CALL_IMPORT, w!("BUTTON"), "Importa", 0, true)?;
-        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto AI - UTF-8, max 2048 byte", 0, false)?;
+        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto AI · facoltativo · 0 / 2048 byte", 0, false)?;
         child(CALL_CONTEXT, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL) as u32, true)?;
         unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
         child(CALL_PROVIDER, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32, true)?;
@@ -845,7 +849,10 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         }
         set_text(state.control(CALL_CONTROLS),if controls {"Torna alla lettura"}else{"Controlli"});
         enabled(state.control(CALL_RESIZE),!controls);
-        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL,CALL_DETAILS,CONFIRM,CONFIRM_AI,DECLINE] {visible(state.control(id),controls);}
+        for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL,CALL_DETAILS] {visible(state.control(id),controls);}
+        let active=if let Content::Call(view)=&*state.content.borrow(){!setup_available(view)}else{false};
+        for id in [CONFIRM,CONFIRM_AI,DECLINE]{visible(state.control(id),controls&&!active);}
+        visible(state.control(STOP),!controls||active);
         let details=controls&&state.call_details.get();
         for id in [CALL_CONTEXT_LABEL,CALL_CONTEXT,CALL_IMPORT]{visible(state.control(id),controls&&!details);}
         set_text(state.control(CALL_DETAILS),if details{"Riduci"}else{"Dettagli"});
@@ -1065,7 +1072,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     let was_controls=state.call_controls.get();
     let controls=call_controls_after_update(was_controls,previous.listening,view.listening);
     if change_call_view(hwnd,state,controls).is_err(){state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per cambiare vista.".into()));}
-    let layout_changed = !state.initialized.get() || was_controls != state.call_controls.get();
+    let layout_changed = !state.initialized.get() || was_controls != state.call_controls.get() || setup_available(&previous)!=setup_available(view);
     state.updating.set(true);
     set_text(state.control(CALL_STATUS), &call_status_text(view,state.call_controls.get()));
     set_text(state.control(CALL_SCOPE), &view.scope);
@@ -1080,11 +1087,11 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     enabled(state.control(CALL_LANGUAGE), !view.listening && !view.task_busy && !view.review_pending);
     enabled(state.control(CALL_CONTEXT), !view.listening && !view.task_busy && !view.review_pending);
     enabled(state.control(CALL_IMPORT), !view.listening && !view.task_busy && !view.review_pending);
-    enabled(state.control(CALL_REVIEW),review_action(view,true).is_some());
+    enabled(state.control(CALL_REVIEW),setup_available(view)||review_action(view,true).is_some());
     set_text(state.control(CALL_REVIEW),review_button_caption(view));
     if context_needs_update(state.initialized.get(),&previous,view) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
-        set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",view.context_text.len()));
+        set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI · facoltativo · {} / 2048 byte",view.context_text.len()));
     }
     if previous.transcript != view.transcript { native_rich::replace(state.control(CALL_TRANSCRIPT), &view.transcript, true,25,state.dpi.get()); }
     if previous.suggestion != view.suggestion { native_rich::replace(state.control(CALL_SUGGESTION), &view.suggestion, true,24,state.dpi.get()); }
@@ -1134,6 +1141,7 @@ fn hotkey_change(current:ReviewHotkey,eligible:bool)->HotkeyChange {
     else if current==ReviewHotkey::Inactive {HotkeyChange::Register}else{HotkeyChange::Keep}
 }
 fn review_hotkey_eligible(view:&CallView,panel_visible:bool)->bool {panel_visible&&view.visible&&view.listening&&view.ai_enabled}
+fn setup_available(view:&CallView)->bool {!view.listening&&!view.task_busy&&!view.review_pending}
 fn review_action(view:&CallView,panel_visible:bool)->Option<OverlayAction> {
     (review_hotkey_eligible(view,panel_visible)&&view.can_review&&!view.review_pending&&!view.task_busy).then_some(OverlayAction::RequestCallReview)
 }
@@ -1145,7 +1153,7 @@ fn review_hotkey_message(id:usize,packed:usize,registered:bool)->bool {
 fn review_panel_visible(hwnd:HWND)->bool {unsafe{IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()}}
 fn review_button_caption(view:&CallView)->&'static str {
     if view.task_busy||view.review_pending{"Attendi…"}
-    else if !view.listening{"Avvia ascolto"}
+    else if !view.listening{"Configura ascolto"}
     else if !view.ai_enabled{"AI spenta"}
     else if !view.can_review{"Non pronto"}else{"Rispondi"}
 }
@@ -1219,6 +1227,17 @@ fn command(state: &WindowState, id: i32, notification: u32) {
         }
         return;
     }
+    if id==CALL_REVIEW&&notification==BN_CLICKED&&state.kind==Kind::Call&&!state.call_controls.get(){
+        let setup=matches!(&*state.content.borrow(),Content::Call(view)if setup_available(view));
+        if setup{
+            let owner=unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)};
+            if change_call_view(owner,state,true).is_ok(){
+                layout_controls(owner,state);
+                unsafe{let _=InvalidateRect(owner,None,false);if GetForegroundWindow()==owner{let _=SetFocus(state.control(CALL_TARGET));}}
+            }else{state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per aprire i controlli.".into()));}
+            return;
+        }
+    }
     let content = state.content.borrow();
     match &*content {
         Content::Dashboard(view) => {
@@ -1264,7 +1283,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
             if id==CALL_REVIEW && (state.call_controls.get()||review_action(view,review_panel_visible(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)})).is_none()){return;}
             if id==STOP && notification==BN_CLICKED {reset_review_hotkey(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)},state);}
             if id==CALL_CONTEXT && notification==EN_CHANGE {
-                if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI: {} / 2048 byte",value.len()));}
+                if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto AI · facoltativo · {} / 2048 byte",value.len()));}
                 return;
             }
             if id==CALL_LANGUAGE && notification==CBN_SELCHANGE {
@@ -1322,9 +1341,11 @@ unsafe fn draw_call_button(state:&WindowState,item:&DRAWITEMSTRUCT){
     let header=matches!(item.CtlID as i32,CALL_CONTROLS|CALL_RESIZE|CLOSE);
     let primary=matches!(item.CtlID as i32,CONFIRM_AI|CALL_REVIEW);
     let filled=!disabled&&(primary||selected);
-    let fill=if filled{paint.accent}else if header{paint.bg}else if paint.high_contrast{paint.input_bg}else{crate::assist_style::SURFACE};
+    let ghost=item.CtlID==DECLINE as u32;
+    let fill=if filled{paint.accent}else if header||ghost{paint.bg}else if paint.high_contrast||!theme::graphite(){paint.input_bg}else{crate::assist_style::SURFACE};
+    FillRect(dc,&rect,paint.background);
     SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,fill);
-    SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if header&&!selected{paint.bg}else if filled{paint.accent}else{paint.border_color});
+    SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if (header||ghost)&&!selected{paint.bg}else if filled{paint.accent}else{paint.border_color});
     let diameter=if rect.bottom-rect.top>=scale(36,state.dpi.get()){40}else{12};
     let _=RoundRect(dc,rect.left,rect.top,rect.right-1,rect.bottom-1,scale(diameter,state.dpi.get()),scale(diameter,state.dpi.get()));
     SetBkMode(dc,TRANSPARENT);let ink=if filled{paint.accent_fg}else if disabled{paint.border_color}else{paint.fg};SetTextColor(dc,ink);
@@ -1418,7 +1439,7 @@ unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
         let dot=if paint.high_contrast{paint.fg}else if view.listening{crate::assist_style::LISTENING}else{paint.border_color};SetDCBrushColor(dc,dot);SetDCPenColor(dc,dot);
         let x=header.status.left;let y=header.status.top+scale(9,state.dpi.get());
         let _=Ellipse(dc,x,y,x+scale(7,state.dpi.get()),y+scale(7,state.dpi.get()));
-        SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,if paint.high_contrast{paint.bg}else{crate::assist_style::SURFACE});
+        SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,if paint.high_contrast{paint.bg}else if theme::graphite(){crate::assist_style::SURFACE}else{paint.input_bg});
         let chip=header.language;let _=RoundRect(dc,chip.left,chip.top,chip.right,chip.bottom,scale(12,state.dpi.get()),scale(12,state.dpi.get()));
         SetTextColor(dc,if paint.high_contrast{paint.fg}else{paint.accent});SelectObject(dc,HGDIOBJ(paint.label.0));
         let mut bounds=RECT{left:chip.left,top:chip.top,right:chip.right,bottom:chip.bottom};
@@ -1431,12 +1452,23 @@ unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
     let _=RestoreDC(dc,saved);
 }
 unsafe fn draw_call_cards(dc:HDC,state:&WindowState,client:RECT){
-    if state.call_controls.get(){return;}
-    let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,state.dpi.get())else{return};
+    let dpi=state.dpi.get();let px=|v|scale(v,dpi);
     let saved=SaveDC(dc);if saved==0{return;}
-    let paint=state.paint.borrow();SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if paint.high_contrast{paint.fg}else{crate::assist_style::DIVIDER});
-    let y=body.labels[1].top-scale(13,state.dpi.get());
-    let _=MoveToEx(dc,body.labels[0].left,y,None);let _=LineTo(dc,body.labels[0].right,y);
+    let paint=state.paint.borrow();SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(DC_PEN));
+    SetDCBrushColor(dc,paint.card_bg);SetDCPenColor(dc,if paint.high_contrast{paint.fg}else{paint.card_bg});
+    if state.call_controls.get(){
+        if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi){
+            let plane=body.source_plane;
+            let _=RoundRect(dc,plane.left,plane.top,plane.right,plane.bottom,px(32),px(32));
+            if !state.call_details.get(){
+                let well=body.context_plane;SetDCBrushColor(dc,paint.well_bg);SetDCPenColor(dc,if paint.high_contrast{paint.fg}else{paint.border_color});
+                let _=RoundRect(dc,well.left,well.top,well.right,well.bottom,px(24),px(24));
+            }
+        }
+    }else if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi){
+        let plane=body.answer_plane;
+        let _=RoundRect(dc,plane.left,plane.top,plane.right,plane.bottom,px(32),px(32));
+    }
     let _=RestoreDC(dc,saved);
 }
 
@@ -1659,7 +1691,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             return LRESULT(0);
         }
         WM_MEASUREITEM if state.kind==Kind::Call=>{
-            if let Some(item)=(lparam.0 as *mut windows::Win32::UI::Controls::MEASUREITEMSTRUCT).as_mut(){if item.CtlType==windows::Win32::UI::Controls::ODT_COMBOBOX{item.itemHeight=scale(24,state.dpi.get())as u32;return LRESULT(1);}}
+            if let Some(item)=(lparam.0 as *mut windows::Win32::UI::Controls::MEASUREITEMSTRUCT).as_mut(){if item.CtlType==windows::Win32::UI::Controls::ODT_COMBOBOX{item.itemHeight=scale(32,state.dpi.get())as u32;return LRESULT(1);}}
         }
         WM_DRAWITEM if state.kind == Kind::Call => {
             if let Some(item) = (lparam.0 as *const DRAWITEMSTRUCT).as_ref() {if item.CtlType==windows::Win32::UI::Controls::ODT_COMBOBOX{native_combo::item(state,item);}else{draw_call_button(state, item);}return LRESULT(1); }
@@ -1721,8 +1753,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             if matches!(id,CALL_TRANSCRIPT_LABEL|CALL_SOURCE_LABEL|CALL_LANGUAGE_LABEL|CALL_CONTEXT_LABEL)&&!resources.high_contrast&&theme::graphite(){ink=crate::assist_style::SECONDARY;}
             if id==CALL_SUGGESTION_LABEL&&!resources.high_contrast&&theme::graphite(){ink=crate::assist_style::ACCENT;}
             if id==CALL_STATUS&&!resources.high_contrast{ink=crate::assist_style::SECONDARY;}
-            SetTextColor(dc, ink); SetBkColor(dc, if is_input { resources.input_bg } else { resources.bg });
-            return LRESULT(if is_input { resources.input.0 } else { resources.background.0 } as isize);
+            let (background,brush)=if state.kind==Kind::Call{
+                match id{
+                    CALL_SUGGESTION|CALL_SUGGESTION_LABEL|CALL_SOURCE_LABEL|CALL_LANGUAGE_LABEL|CALL_SCOPE=>(resources.card_bg,resources.card),
+                    CALL_CONTEXT=>(resources.well_bg,resources.well),
+                    CALL_PROVIDER|CALL_TRANSCRIPT|CALL_TRANSCRIPT_LABEL=>(resources.bg,resources.background),
+                    _ if message==WM_CTLCOLORLISTBOX=>(resources.input_bg,resources.input),
+                    _=>(resources.bg,resources.background),
+                }
+            }else if is_input{(resources.input_bg,resources.input)}else{(resources.bg,resources.background)};
+            SetTextColor(dc,ink);SetBkColor(dc,background);
+            return LRESULT(brush.0 as isize);
         }
         _ => {}
     }
@@ -1758,8 +1799,16 @@ mod tests {
         assert_eq!(call_status_text(&view,false),"Interrotto");
         assert_eq!(call_status_text(&view,true),"Interrotto");
         assert!(call_provider_text(&view,true).contains(&view.status));
-        assert_eq!(review_button_caption(&view),"Avvia ascolto");
+        assert_eq!(review_button_caption(&view),"Configura ascolto");
         view.listening=true;view.ai_enabled=false;assert_eq!(review_button_caption(&view),"AI spenta");
+    }
+    #[test]
+    fn setup_is_local_and_never_weakens_review_or_hotkey_guards(){
+        let idle=CallView{visible:true,..Default::default()};
+        assert!(setup_available(&idle));assert_eq!(review_button_caption(&idle),"Configura ascolto");
+        assert!(review_action(&idle,true).is_none());assert!(!review_hotkey_eligible(&idle,true));
+        assert_eq!(call_action(&idle,CALL_REVIEW),None);
+        for view in [CallView{listening:true,..idle.clone()},CallView{task_busy:true,..idle.clone()},CallView{review_pending:true,..idle}]{assert!(!setup_available(&view));}
     }
     #[test]
     fn language_chip_uses_the_effective_session_instead_of_guessing_profile(){

@@ -5,10 +5,10 @@ use windows::Win32::Foundation::COLORREF;
 
 // Native text metrics differ from the authored bitmap; this size is calibrated
 // against the reference's actual ink and wrapping, rather than its font number.
-pub const BODY_DIP:i32=17;
+pub const BODY_DIP:i32=18;
 pub const UI_DIP:i32=14;
-pub const TITLE_DIP:i32=14;
-pub const LABEL_DIP:i32=12;
+pub const TITLE_DIP:i32=16;
+pub const LABEL_DIP:i32=13;
 pub const GLASS_EDGE_DIP:u32=8;
 pub const GLASS_HEADER_DIP:u32=56;
 pub const CORNER_DIP:i32=28;
@@ -21,15 +21,16 @@ const fn rgb(value:u32)->COLORREF {
     COLORREF(((value>>16)&255)|(value&0x00ff00)|((value&255)<<16))
 }
 pub const BODY:COLORREF=rgb(0x14171B);
-pub const SURFACE:COLORREF=rgb(0x20242B);
-pub const TEXT:COLORREF=rgb(0xF0F3F6);
-pub const TRANSCRIPT:COLORREF=rgb(0xD3DAE3);
-pub const DIVIDER:COLORREF=rgb(0x30353D);
+pub const SURFACE:COLORREF=rgb(0x20262D);
+pub const CARD:COLORREF=rgb(0x232A32);
+pub const INPUT_WELL:COLORREF=rgb(0x101419);
+pub const TEXT:COLORREF=rgb(0xECF0F3);
+pub const TRANSCRIPT:COLORREF=rgb(0xC1CAD3);
 pub const LISTENING:COLORREF=rgb(0xF48B8B);
 pub const OUTER_EDGE:COLORREF=rgb(0x49515B);
-pub const SECONDARY:COLORREF=rgb(0xADB6C1);
+pub const SECONDARY:COLORREF=rgb(0xA6B0BA);
 pub const BORDER:COLORREF=rgb(0x3B4654);
-pub const ACCENT:COLORREF=rgb(0xACC6DA);
+pub const ACCENT:COLORREF=rgb(0x8FA8B9);
 
 #[cfg(test)]
 mod tests {
@@ -47,7 +48,7 @@ mod tests {
     }
     #[test]
     fn reader_and_secondary_text_keep_aa_contrast_on_opaque_surfaces() {
-        for surface in [BODY,SURFACE] {
+        for surface in [BODY,SURFACE,CARD,INPUT_WELL] {
             for ink in [TEXT,TRANSCRIPT,SECONDARY,ACCENT] {
                 assert!(contrast(ink,surface)>=4.5,"Text must remain readable without a backdrop");
             }

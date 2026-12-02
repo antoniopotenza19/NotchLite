@@ -1,0 +1,58 @@
+{
+  "baseline": {
+    "scenario": "Three separate processes render one synthetic hidden call reader at native DPI96 then exit; no normal shell, ASR or AI. Sampling every5ms; may miss final allocation peak. Not idle/live-call RAM.",
+    "binarySha256": "6927e13e04401c992e951eef6c7de1423b0848041a7eee37c87191eb944ea7f1",
+    "runs": [
+      {
+        "observedPeakWorkingSetBytes": 18202624,
+        "observedPeakPrivateBytes": 3612672,
+        "samples": 10,
+        "elapsedMillis": 63
+      },
+      {
+        "observedPeakWorkingSetBytes": 17195008,
+        "observedPeakPrivateBytes": 3596288,
+        "samples": 9,
+        "elapsedMillis": 47
+      },
+      {
+        "observedPeakWorkingSetBytes": 17190912,
+        "observedPeakPrivateBytes": 3588096,
+        "samples": 10,
+        "elapsedMillis": 62
+      }
+    ],
+    "medianObservedPeakWorkingSetBytes": 17195008,
+    "medianObservedPeakPrivateBytes": 3596288
+  },
+  "current": {
+    "scenario": "Three separate processes render one synthetic hidden call reader at native DPI96 then exit; no normal shell, ASR or AI. Sampling every5ms; may miss final allocation peak. Not idle/live-call RAM.",
+    "binarySha256": "e17efe2538098f7f4ce89d4ebba464d8d4e6da584f8dd33e42380d586721ec5f",
+    "runs": [
+      {
+        "observedPeakWorkingSetBytes": 17207296,
+        "observedPeakPrivateBytes": 3596288,
+        "samples": 10,
+        "elapsedMillis": 47
+      },
+      {
+        "observedPeakWorkingSetBytes": 17186816,
+        "observedPeakPrivateBytes": 3526656,
+        "samples": 9,
+        "elapsedMillis": 62
+      },
+      {
+        "observedPeakWorkingSetBytes": 17203200,
+        "observedPeakPrivateBytes": 3538944,
+        "samples": 9,
+        "elapsedMillis": 47
+      }
+    ],
+    "medianObservedPeakWorkingSetBytes": 17203200,
+    "medianObservedPeakPrivateBytes": 3538944
+  },
+  "medianWorkingSetDeltaBytes": 8192,
+  "medianPrivateDeltaBytes": -57344,
+  "liveCallOrIdleBudgetMeasured": false,
+  "interpretation": "Observed values are essentially unchanged in this brief synthetic scenario; no reduction or live-call budget is claimed."
+}
