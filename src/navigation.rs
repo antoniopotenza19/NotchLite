@@ -27,6 +27,36 @@ pub fn call_review_button(panel: Rect, page_count: usize) -> Rect {
     Rect::new(status.x, status.y + 2.0, status.w.min(88.0), 26.0)
 }
 
+/// Native quick actions use the existing footer, below the unchanged page body.
+/// The legacy dots retain their footer when icon navigation cannot fit.
+pub struct Actions {
+    pub title: Rect,
+    buttons: [Rect; 4],
+}
+
+impl Actions {
+    pub fn new(panel: Rect, page_count: usize) -> Option<Self> {
+        Layout::new(panel, page_count)?;
+        if panel.h < 140.0 || panel.w < 360.0 { return None; }
+        let widths = [48.0, 60.0, 48.0, 22.0];
+        let mut x = panel.right() - 22.0 - 196.0;
+        let buttons = widths.map(|width| {
+            let rect = Rect::new(x, panel.y + 122.0, width, 16.0);
+            x += width + 6.0;
+            rect
+        });
+        let title = Rect::new(panel.x + 22.0, panel.y + 122.0,
+            buttons[0].x - panel.x - 28.0, 16.0);
+        Some(Self { title, buttons })
+    }
+
+    pub fn button(&self, index: usize) -> Option<Rect> { self.buttons.get(index).copied() }
+
+    pub fn hit(&self, point: Point) -> Option<usize> {
+        self.buttons.iter().position(|rect| rect.contains(point))
+    }
+}
+
 impl Layout {
     pub fn new(panel: Rect, page_count: usize) -> Option<Self> {
         if page_count == 0 || page_count > MAX_TABS || panel.h < HEADER_H
@@ -181,6 +211,35 @@ mod tests {
             let moved = call_review_button(p.offset(-250.0, 30.0), count);
             assert_eq!(moved, button.offset(-250.0, 30.0));
         }
+    }
+
+    #[test]
+    fn quick_actions_reuse_footer_and_never_cover_body_tabs_or_reply() {
+        for count in [1, 4, 11, 12] {
+            let p = panel();
+            let actions = Actions::new(p, count).unwrap();
+            let nav = Layout::new(p, count).unwrap();
+            assert!(actions.title.w > 0.0);
+            for index in 0..4 {
+                let button = actions.button(index).unwrap();
+                assert!(button.y >= p.y + 120.0 && button.bottom() <= p.bottom());
+                assert!(button.x >= p.x + 22.0 && button.right() <= p.right() - 22.0);
+                assert!(actions.title.right() < button.x);
+                assert_eq!(nav.hit(button.center()), None);
+                assert!(!call_review_button(p, count).contains(button.center()));
+                assert_eq!(actions.hit(button.center()), Some(index));
+                assert_eq!(actions.hit(Point { x: button.right(), y: button.center().y }), None);
+                assert_eq!(actions.hit(Point { x: button.center().x, y: button.bottom() }), None);
+                assert_eq!(Actions::new(p.offset(-250.0, 30.0), count).unwrap().button(index),
+                    Some(button.offset(-250.0, 30.0)));
+            }
+            assert!(actions.button(4).is_none());
+            assert_eq!(actions.hit(actions.title.center()), None);
+            assert_eq!(actions.hit(Point { x: f32::NAN, y: p.y }), None);
+        }
+        assert!(Actions::new(panel(), 13).is_none(), "Legacy footer keeps its dots");
+        assert!(Actions::new(Rect { h: 139.0, ..panel() }, 1).is_none());
+        assert!(Actions::new(Rect { w: 359.0, ..panel() }, 1).is_none());
     }
 
     #[test]

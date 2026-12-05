@@ -120,6 +120,7 @@ pub struct Assistant {
     translation: String,
     recap: String,
     call_context: String,
+    call_vocabulary: String,
     context_revision: u64,
     selected_thread: Option<String>,
     observed_created_thread: Option<String>,
@@ -145,7 +146,7 @@ impl Assistant {
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None, call_ai_error: None, call_ai_retry_at: None,
             text_task: None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
-            call_context: String::new(), context_revision: 0,
+            call_context: String::new(), call_vocabulary: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
             dismissed_call: None, note: None,
@@ -328,6 +329,19 @@ impl Assistant {
         Some((!busy&&call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()).is_none()&&capture.state==crate::call_audio::CapturePhase::Listening&&session.can_review(),busy))
     }
 
+    /// Opening a panel never grants audio or AI consent.
+    pub fn call_capture_active(&self) -> bool {
+        self.call_session.is_some() || self.audio.as_ref().is_some_and(|audio|audio.capture.is_some())
+    }
+
+    pub fn open_call_panel_from_notch(&mut self) -> Result<(), String> {
+        if !self.config.call_panel { return Err("Attiva Assistente call nelle impostazioni della notch.".into()); }
+        if self.availability != OverlayAvailability::Ready { return Err("Assistente call: scegli un monitor disponibile nelle impostazioni.".into()); }
+        self.action(OverlayAction::ShowCallPanel)?;
+        self.render();
+        Ok(())
+    }
+
     pub fn request_notch_review(&mut self) {
         let result=if self.notch_review_state().is_some_and(|(enabled,_)|enabled){self.request_call_review()}
             else{Err("Risposta non disponibile: avvia Trascrivi + AI oppure attendi il lavoro corrente.".into())};
@@ -404,8 +418,8 @@ impl Assistant {
                 }
                 self.selected_target = Some(target_key); self.manual_call = true;
             }
-            OverlayAction::ConfirmCall { candidate_key, context, with_ai, language } => {
-                if let Err(error) = self.start_call(candidate_key, context, with_ai, language) {
+            OverlayAction::ConfirmCall { candidate_key, context, vocabulary, with_ai, language } => {
+                if let Err(error) = self.start_call(candidate_key, context, vocabulary, with_ai, language) {
                     self.call_notice = Some(error.clone()); return Err(error);
                 }
             }
@@ -588,6 +602,7 @@ impl Assistant {
         view.can_translate = !view.task_busy && crate::call_tasks::last_phrase(&self.call_transcript).is_ok();
         view.context_revision = self.context_revision;
         view.context_text = self.call_context.clone();
+        view.vocabulary_text = self.call_vocabulary.clone();
         if !self.translation.is_empty() { view.suggestion.push_str("\r\n\r\n"); view.suggestion.push_str(&self.translation); }
         if !self.recap.is_empty() { view.suggestion.push_str("\r\n\r\nRIEPILOGO · solo testo conservato (massimo 16 KiB)\r\n"); view.suggestion.push_str(&self.recap); }
         view.export_text = if self.call_transcript.is_empty() { String::new() } else {
@@ -707,11 +722,13 @@ impl Assistant {
         }
     }
 
-    fn start_call(&mut self, key: u64, context: String, with_ai: bool, language: CallLanguage) -> Result<(), String> {
+    fn start_call(&mut self, key: u64, context: String, vocabulary: String, with_ai: bool, language: CallLanguage) -> Result<(), String> {
         if self.call_session.is_some() { return Err("Ascolto già in corso".into()); }
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
+        crate::call_stt::validate_vocabulary(&vocabulary)?;
         self.cancel_text_task();
         let mut config = crate::call_stt::Configuration::discover()?;
+        config.set_vocabulary(&vocabulary)?;
         if let Some(code)=language.stt_code(){config.language=code.into();}
         let monitor = self.monitor.as_ref().ok_or("Rilevamento sessioni audio non disponibile")?;
         monitor.confirm(key)?;
@@ -726,7 +743,7 @@ impl Assistant {
         // A new call does not bypass a service-requested wait from the old one.
         if call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()).is_none(){self.call_ai_error=None;self.call_ai_diagnostics.clear();}
         self.last_audio_diagnostics.clear();
-        self.call_context=context; self.call_language=language; self.translation.clear(); self.recap.clear();
+        self.call_context=context; self.call_vocabulary=vocabulary; self.call_language=language; self.translation.clear(); self.recap.clear();
         self.call_session = Some(session);
         self.audio = Some(monitor.snapshot());
         self.call_transcript.clear(); self.call_suggestion.clear(); self.call_notice = None;
@@ -751,6 +768,7 @@ impl Assistant {
     }
 
     fn stop_call(&mut self) {
+        self.call_vocabulary.clear();
         // Retain numeric diagnostics only, before Stop clears the monitor.
         if let Some(audio)=&self.audio {
             if audio.capture.is_some()&&audio.input_health.packets>0 {self.last_audio_diagnostics=audio_diagnostics(audio);}
@@ -790,6 +808,32 @@ fn thread_uri(id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quick_call_requires_enabled_panel_and_available_monitor_without_starting_workers() {
+        let mut assistant=Assistant::new();
+        assert!(assistant.open_call_panel_from_notch().is_err());
+        assistant.config.call_panel=true;
+        assert!(assistant.open_call_panel_from_notch().is_err());
+        assert!(!assistant.manual_call);
+        assert!(assistant.call_session.is_none()&&assistant.monitor.is_none()&&assistant.text_task.is_none()&&assistant.server_start.is_none());
+    }
+    #[test]
+    fn invalid_session_vocabulary_is_rejected_before_profile_or_capture_access() {
+        let mut assistant=Assistant::new();
+        let error=assistant.start_call(0,String::new(),"x".repeat(513),false,CallLanguage::English).unwrap_err();
+        assert!(error.contains("512"));
+        assert!(assistant.call_session.is_none()&&assistant.monitor.is_none());
+        assert!(assistant.call_view().vocabulary_text.is_empty());
+    }
+    #[test]
+    fn stopping_clears_session_glossary_without_persisting_it() {
+        let mut assistant=Assistant::new();
+        assistant.call_vocabulary="RAII, std::move".into();
+        assert_eq!(assistant.call_view().vocabulary_text,"RAII, std::move");
+        assistant.stop_call();
+        assert!(assistant.call_view().vocabulary_text.is_empty());
+        assert!(!assistant.call_capture_active());
+    }
     fn thread(status: Status, message: &str, completed: bool) -> codex_bridge::ThreadView {
         codex_bridge::ThreadView { id: "synthetic".into(), title: "Test".into(), status, last_message: message.into(), questions: vec![], approvals: vec![], token_usage: None, completed, subscription_eligible: true, subscription_ready: true, subscription_error: None }
     }

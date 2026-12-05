@@ -96,6 +96,9 @@ pub struct CallControlsRects {
     pub details: ScreenRect,
     pub source_plane: ScreenRect,
     pub context_plane: ScreenRect,
+    pub vocabulary_label: ScreenRect,
+    pub vocabulary: ScreenRect,
+    pub vocabulary_plane: ScreenRect,
     /// Source and language share the existing dropdown row.
     pub target: ScreenRect,
     pub language: ScreenRect,
@@ -111,13 +114,14 @@ pub struct CallReaderRects {
     pub labels: [ScreenRect; 2],
     pub editors: [ScreenRect; 2],
     pub answer_plane: ScreenRect,
+    pub answer_toggle: ScreenRect,
     /// One row: resize, explicit AI review, Stop.
     pub buttons: [ScreenRect; 3],
 }
 
-/// A narrow reader may temporarily widen for setup; its saved size is retained.
+/// Setup may temporarily grow to fit both session fields; retain the reader size.
 pub fn call_display_size(reader:crate::call_panel_size::SizeDip,controls:bool)->crate::call_panel_size::SizeDip {
-    if controls {crate::call_panel_size::SizeDip{width:reader.width.max(520),height:reader.height.max(360)}}else{reader}
+    if controls {crate::call_panel_size::SizeDip{width:reader.width.max(520),height:reader.height.max(440)}}else{reader}
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -136,7 +140,7 @@ pub fn call_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementErr
         controls:rect(width-px(128),12,px(32),32),resize:rect(width-px(88),12,px(32),32),close:rect(width-px(48),12,px(32),32)})
 }
 
-/// One calm surface: two reading regions separated by a single rule.
+/// Answer first; a shorter live transcript remains visible below it.
 pub fn call_reader_rects(width:i32,height:i32,dpi:u32)->Result<CallReaderRects,PlacementError>{
     if width<=0||height<=0||dpi==0{return Err(PlacementError::InvalidGeometry);}
     let px=|dip:i64|((dip*i64::from(dpi)+48)/96).max(1);
@@ -147,19 +151,20 @@ pub fn call_reader_rects(width:i32,height:i32,dpi:u32)->Result<CallReaderRects,P
         Ok(ScreenRect{left:left.try_into().map_err(|_|PlacementError::InvalidGeometry)?,top:top.try_into().map_err(|_|PlacementError::InvalidGeometry)?,
             right:(left+w).try_into().map_err(|_|PlacementError::InvalidGeometry)?,bottom:(top+h).try_into().map_err(|_|PlacementError::InvalidGeometry)?})
     };
-    let footer=i64::from(height)-px(56);let top=px(88);let labels_h=px(18);
-    let first=px(52)+(i64::from(height)-px(360))*2/5;
-    let second=footer-px(16)-(top+first+px(24)+labels_h+px(6));
-    if first<px(30)||second<px(40){return Err(PlacementError::InsufficientSpace);}
-    let label_a=rect(margin,px(64),content,labels_h)?;
-    let editor_a=rect(margin,top,content,first)?;
-    let label_b=rect(px(32),i64::from(editor_a.bottom)+px(24),i64::from(width)-px(64),labels_h)?;
-    let editor_b=rect(px(32),i64::from(label_b.bottom)+px(6),i64::from(width)-px(64),second)?;
-    let plane_top=i64::from(label_b.top)-px(16);
-    let answer_plane=rect(px(16),plane_top,i64::from(width)-px(32),footer-px(8)-plane_top)?;
+    let footer=i64::from(height)-px(56);let labels_h=px(18);
+    let transcript_h=px(42)+(i64::from(height)-px(360))/3;
+    let transcript_top=footer-px(16)-transcript_h;
+    let label_a=rect(margin,transcript_top-px(24),content,labels_h)?;
+    let editor_a=rect(margin,transcript_top,content,transcript_h)?;
+    let toggle_w=px(144).min(content-px(64));
+    let label_b=rect(px(32),px(72),i64::from(width)-px(64)-toggle_w-px(8),labels_h)?;
+    let editor_b=rect(px(32),px(100),i64::from(width)-px(64),i64::from(label_a.top)-px(20)-px(100))?;
+    if transcript_h<px(28)||editor_b.height()<(px(40)as i32){return Err(PlacementError::InsufficientSpace);}
+    let answer_plane=rect(px(16),px(60),i64::from(width)-px(32),i64::from(editor_b.bottom)+px(8)-px(60))?;
+    let answer_toggle=rect(i64::from(width)-px(32)-toggle_w,px(66),toggle_w,px(28))?;
     let stop_width=if width>=px(420)as i32{px(104)}else{px(88)};
     let review_width=px(208).min(content-stop_width-px(16));
-    Ok(CallReaderRects{status:header.status,labels:[label_a,label_b],editors:[editor_a,editor_b],answer_plane,
+    Ok(CallReaderRects{status:header.status,labels:[label_a,label_b],editors:[editor_a,editor_b],answer_plane,answer_toggle,
         buttons:[header.resize,rect(i64::from(width)-margin-review_width,footer,review_width,px(40))?,rect(margin,footer,stop_width,px(40))?]})
 }
 
@@ -169,7 +174,7 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
     let px = |dip: i64| ((dip * i64::from(dpi) + 48) / 96).max(1);
     let margin = px(24); let gap = px(12);
     let content_width = i64::from(width) - margin * 2;
-    if width < px(520) as i32 || height < px(360) as i32 { return Err(PlacementError::InsufficientSpace); }
+    if width < px(520) as i32 || height < px(440) as i32 { return Err(PlacementError::InsufficientSpace); }
     let header=call_header_rects(width,dpi)?;
     let rect = |left: i64, top: i64, w: i64, h: i64| -> Result<ScreenRect, PlacementError> {
         if h <= 0 { return Err(PlacementError::InsufficientSpace); }
@@ -186,7 +191,9 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
     let information=[header.status,rect(px(32),px(136),i64::from(width)-px(64),px(32))?,
         rect(margin,footer-px(32),content_width-px(92),px(20))?,target,
         rect(margin,px(184),content_width-px(100),px(20))?,
-        rect(margin,px(212),content_width,footer-px(44)-px(212))?];
+        rect(margin,px(212),content_width,px(48)+(i64::from(height)-px(440)))?];
+    let vocabulary_label=rect(margin,i64::from(information[5].bottom)+px(16),content_width,px(20))?;
+    let vocabulary=rect(margin,i64::from(vocabulary_label.bottom)+px(8),content_width,px(32))?;
     let stop=rect(margin,footer,px(104),px(40))?;
     let decline=stop; // Mutually exclusive: Ignora before capture, Stop while active.
     let ai_left=i64::from(width)-margin-px(184);
@@ -195,7 +202,9 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
         source_label:rect(px(32),px(72),target_width,px(18))?,
         language_label:rect(i64::from(language.left),px(72),px(140),px(18))?,details,
         source_plane:rect(px(16),px(60),i64::from(width)-px(32),px(116))?,
-        context_plane:rect(px(16),px(208),i64::from(width)-px(32),footer-px(40)-px(208))?,
+        context_plane:rect(px(16),px(208),i64::from(width)-px(32),i64::from(information[5].bottom)+px(4)-px(208))?,
+        vocabulary_label,vocabulary,
+        vocabulary_plane:rect(px(16),i64::from(vocabulary.top)-px(4),i64::from(width)-px(32),vocabulary.height()as i64+px(8))?,
         import:rect(i64::from(width)-margin-px(80),px(180),px(80),px(28))?,
         buttons:[confirm,rect(ai_left,footer,i64::from(width)-margin-ai_left,px(40))?,decline,stop] })
 }
@@ -309,9 +318,9 @@ mod tests {
     fn compact_controls_keep_source_scope_context_and_consent_separate_at_each_dpi() {
         for dpi in [96, 120, 144, 192] {
             let px = |dip: i64| ((dip * i64::from(dpi) + 48) / 96) as i32;
-            for (width,height) in [(px(520),px(360)),(px(560),px(360)),(px(640),px(900))] {
+            for (width,height) in [(px(520),px(440)),(px(560),px(440)),(px(640),px(900))] {
                 let body = call_controls_rects(width, height, dpi).unwrap();
-                for rect in body.information.into_iter().chain(body.buttons).chain([body.source_label,body.language_label,body.details,body.import]) {
+                for rect in body.information.into_iter().chain(body.buttons).chain([body.source_label,body.language_label,body.details,body.import,body.vocabulary_label,body.vocabulary]) {
                     assert!(rect.left>=px(24)&&rect.right<=width-px(24));
                     assert!(rect.bottom<=height-px(16));
                     assert!(rect.width()>0&&rect.height()>0);
@@ -329,6 +338,10 @@ mod tests {
                 assert!(body.import.bottom<=body.information[5].top);
                 assert!(body.information[5].height()>=px(48));
                 assert!(body.information[5].bottom<body.context_plane.bottom);
+                assert!(body.context_plane.bottom<body.vocabulary_label.top);
+                assert!(body.vocabulary_label.bottom<body.vocabulary_plane.top);
+                assert!(body.vocabulary.top>body.vocabulary_plane.top&&body.vocabulary.bottom<body.vocabulary_plane.bottom);
+                assert!(body.vocabulary_plane.bottom<body.details.top);
                 assert!(body.context_plane.bottom<body.details.top,"Details must not cover the visible field outline");
                 assert!(body.information[5].bottom<body.details.top);
                 assert!(body.information[2].right<body.details.left);
@@ -339,8 +352,8 @@ mod tests {
                 assert!(body.buttons.iter().all(|r|r.top==body.buttons[0].top&&r.height()==px(40)));
             }
         }
-        assert_eq!(call_controls_rects(519, 360, 96), Err(PlacementError::InsufficientSpace));
-        assert_eq!(call_controls_rects(560, 359, 96), Err(PlacementError::InsufficientSpace));
+        assert_eq!(call_controls_rects(519, 440, 96), Err(PlacementError::InsufficientSpace));
+        assert_eq!(call_controls_rects(560, 439, 96), Err(PlacementError::InsufficientSpace));
         assert_eq!(call_controls_rects(300, 480, 0), Err(PlacementError::InvalidGeometry));
     }
     #[test]
@@ -359,10 +372,13 @@ mod tests {
             let px=|dip:i64|((dip*i64::from(dpi)+48)/96)as i32;
             for (width,height) in [(px(300)-2,px(320)),(px(560),px(360)),(px(640),px(900))]{
                 let reader=call_reader_rects(width,height,dpi).unwrap();let header=call_header_rects(width,dpi).unwrap();
-                assert!(reader.status.bottom<reader.labels[0].top);
-                assert!(reader.editors[0].bottom<reader.labels[1].top);
+                assert!(reader.status.bottom<reader.labels[1].top);
+                assert!(reader.editors[1].bottom<reader.labels[0].top);
                 assert!(reader.labels[1].bottom<reader.editors[1].top);
-                assert!(reader.editors[1].bottom<reader.buttons[1].top);
+                assert!(reader.labels[0].bottom<reader.editors[0].top);
+                assert!(reader.editors[0].bottom<reader.buttons[1].top);
+                assert!(reader.answer_toggle.left>reader.labels[1].right);
+                assert!(reader.answer_toggle.bottom<reader.editors[1].top);
                 assert!(reader.buttons[2].right<reader.buttons[1].left);
                 assert!(reader.buttons[1].width()>=px(140));
                 assert!(reader.buttons[2].bottom<=height-px(16));
@@ -385,23 +401,23 @@ mod tests {
     fn compact_controls_retain_reader_size_and_only_widen_a_narrow_reader(){
         use crate::call_panel_size::SizeDip;
         let reader=SizeDip::COMPACT;assert_eq!(reader,SizeDip{width:560,height:360});
-        let sheet=call_display_size(reader,true);assert_eq!(sheet,reader);
+        let sheet=call_display_size(reader,true);assert_eq!(sheet,SizeDip{width:560,height:440});
         assert!(call_reader_rects(reader.width,reader.height,96).is_ok());
         assert!(call_controls_rects(sheet.width,sheet.height,96).is_ok());
         assert_eq!(call_display_size(reader,false),reader);
         let narrow=SizeDip{width:300,height:320};
-        assert_eq!(call_display_size(narrow,true),SizeDip{width:520,height:360});
+        assert_eq!(call_display_size(narrow,true),SizeDip{width:520,height:440});
         assert_eq!(call_display_size(narrow,false),narrow);
         assert_eq!(call_display_size(SizeDip::EXPANDED,true),SizeDip::EXPANDED);
     }
     #[test]
     fn reader_interior_groups_the_answer_without_changing_the_capsule_footprint(){
         let reader=call_reader_rects(560,360,96).unwrap();
-        assert_eq!((reader.labels[0].left,reader.labels[0].top),(24,64));
-        assert_eq!((reader.editors[0].left,reader.editors[0].top,reader.editors[0].bottom),(24,88,140));
-        assert_eq!((reader.labels[1].left,reader.labels[1].top),(32,164));
-        assert_eq!((reader.editors[1].left,reader.editors[1].top,reader.editors[1].bottom),(32,188,288));
-        assert_eq!((reader.answer_plane.left,reader.answer_plane.top,reader.answer_plane.right,reader.answer_plane.bottom),(16,148,544,296));
+        assert_eq!((reader.labels[0].left,reader.labels[0].top),(24,222));
+        assert_eq!((reader.editors[0].left,reader.editors[0].top,reader.editors[0].bottom),(24,246,288));
+        assert_eq!((reader.labels[1].left,reader.labels[1].top),(32,72));
+        assert_eq!((reader.editors[1].left,reader.editors[1].top,reader.editors[1].bottom),(32,100,202));
+        assert_eq!((reader.answer_plane.left,reader.answer_plane.top,reader.answer_plane.right,reader.answer_plane.bottom),(16,60,544,210));
         assert_eq!((reader.buttons[1].left,reader.buttons[1].top,reader.buttons[1].right,reader.buttons[1].bottom),(328,304,536,344));
         let header=call_header_rects(560,96).unwrap();
         assert_eq!((header.status.left,header.language.left,header.language.width()),(168,250,50));
