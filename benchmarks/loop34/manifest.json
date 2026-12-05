@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "maximumUsefulAiRequests": 3,
+  "partitionPolicy": "Frozen before NL34 runs; holdout is reserved for final review, not tuning. Existing iteration16 clips were previously evaluated and are NOT scientifically unseen.",
+  "audioFixtures": [
+    {
+      "id": "cpp-en-move",
+      "suite": "development",
+      "file": "fixtures/en-move.wav",
+      "sha256": "35cd6c7700617996673e5bbfab3b48023f65fe617df4e6c2ba0677fc9dc5b0d0",
+      "language": "en",
+      "reference": "Explain move semantics and the difference between copying an object and calling std move.",
+      "terms": [
+        "move semantics",
+        "std move"
+      ],
+      "negations": [],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "synthetic-local-TTS",
+        "source": "NotchLite original C++ test sentences, generated offline in iteration16; no human call",
+        "license": "Apache-2.0 original synthetic fixture",
+        "datasetRevision": null,
+        "sourceId": null,
+        "conversion": "mono 16kHz signed PCM16; public clips normalized offline before this iteration"
+      }
+    },
+    {
+      "id": "natural-en-3",
+      "suite": "development",
+      "file": "fixtures/fleurs-en-test-3-normalized-pcm16.wav",
+      "sha256": "bc6831830004a57562313babae1e0d71c65b4e76d8c6be456d4513ea6bfd43a8",
+      "language": "en",
+      "reference": "the cabbage juice changes color depending on how acidic or basic alkaline the chemical is",
+      "terms": [
+        "alkaline"
+      ],
+      "negations": [],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "public-FLEURS",
+        "source": "https://huggingface.co/datasets/google/fleurs",
+        "license": "CC-BY-4.0",
+        "datasetRevision": "c170aa8edef91f66587fc80354e143dfcc7aaaa6",
+        "sourceId": 1728,
+        "conversion": "mono 16kHz signed PCM16; public clips normalized offline before this iteration"
+      }
+    },
+    {
+      "id": "cpp-en-vector",
+      "suite": "holdout",
+      "file": "fixtures/en-vector.wav",
+      "sha256": "369f6614990b575dd6acbe228065bb5a3de39d399e1e397ca72a9b57bc17fe65",
+      "language": "en",
+      "reference": "When does vector push back invalidate iterators, and how can reserve reduce reallocations?",
+      "terms": [
+        "iterators",
+        "reserve"
+      ],
+      "negations": [],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "synthetic-local-TTS",
+        "source": "NotchLite original C++ test sentences, generated offline in iteration16; no human call",
+        "license": "Apache-2.0 original synthetic fixture",
+        "datasetRevision": null,
+        "sourceId": null,
+        "conversion": "mono 16kHz signed PCM16; public clips normalized offline before this iteration"
+      }
+    },
+    {
+      "id": "natural-en-4",
+      "suite": "holdout",
+      "file": "fixtures/fleurs-en-test-4-normalized-pcm16.wav",
+      "sha256": "6c1be25fd6764502af104b7dfe97eab66141a193bc65730ea38765736a67a521",
+      "language": "en",
+      "reference": "many people don't think about them as dinosaurs because they have feathers and can fly",
+      "terms": [
+        "dinosaurs"
+      ],
+      "negations": [
+        "don't"
+      ],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "public-FLEURS",
+        "source": "https://huggingface.co/datasets/google/fleurs",
+        "license": "CC-BY-4.0",
+        "datasetRevision": "c170aa8edef91f66587fc80354e143dfcc7aaaa6",
+        "sourceId": 1972,
+        "conversion": "mono 16kHz signed PCM16; public clips normalized offline before this iteration"
+      }
+    },
+    {
+      "id": "silence-development",
+      "suite": "development",
+      "file": "fixtures/silence-development.wav",
+      "sha256": "20eaebffe1816e0ffa6f7f854f5ef4ea80d5349faaf0ce1fec1b713e7fde58fa",
+      "language": "en",
+      "reference": "",
+      "terms": [],
+      "negations": [],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "synthetic-zero-PCM",
+        "license": "Apache-2.0"
+      }
+    },
+    {
+      "id": "silence-holdout",
+      "suite": "holdout",
+      "file": "fixtures/silence-holdout.wav",
+      "sha256": "d303811b8c84619667cd0501342f84ec6cbe69f7aa3856dcf52fabda374c92b8",
+      "language": "en",
+      "reference": "",
+      "terms": [],
+      "negations": [],
+      "unrelatedTerms": [
+        "NotchLite",
+        "Codex",
+        "unique pointer"
+      ],
+      "provenance": {
+        "kind": "synthetic-zero-PCM",
+        "license": "Apache-2.0"
+      }
+    }
+  ],
+  "aiFixtures": {
+    "development": {
+      "diagnostic": "--call-loop-check development",
+      "source": "fixed review-short question in src/call_ai.rs",
+      "reviewCriteria": [
+        "unique_ptr expresses exclusive ownership and is movable",
+        "shared_ptr shares ownership and uses reference counting",
+        "recommend exclusive ownership when sharing is unnecessary",
+        "preserve all questions; no invented personal experience"
+      ],
+      "question": "In C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?",
+      "questionSha256": "461c74b3fa779f7b7827fe629d659415a5c21e0f8b3e11cd16f43f4c6f01a251"
+    },
+    "holdout": {
+      "diagnostic": "--call-loop-check holdout",
+      "source": "fixed coding-cpp three-question batch in src/call_ai.rs",
+      "reviewCriteria": [
+        "std::move casts to an xvalue; does not itself move",
+        "moved-from standard-library string is valid but unspecified, not guaranteed empty",
+        "without vector reallocation old end is invalid; earlier iterators and references remain valid",
+        "with reallocation all old vector iterators and references invalidated",
+        "strong shared_ptr cycles keep objects alive; weak_ptr does not own; lock checks expiration"
+      ],
+      "question": "Three C++ questions. (1) What does std::move actually do? After std::string t = std::move(s), what can I safely assume about s? (2) For a nonempty std::vector<int>, I save begin(), end(), and a reference to its first element before a successful push_back. Which stay valid when size is below capacity, and when size equals capacity? (3) Two objects hold shared_ptrs to each other. Why can they survive after all external owners are reset, and how does replacing a back-reference with weak_ptr fix it? How should I access the weak reference?",
+      "questionSha256": "47417d95aa4b20ccc19d8174c9533db4c2575d81c5edf0b89cd572ae23f70d5e"
+    }
+  }
+}

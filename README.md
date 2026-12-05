@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.31:** risposta in primo piano e domanda riletta espandibile nel pannello grafite; azioni native **Call / Coding / Focus**; glossario Whisper facoltativo e temporaneo. Aggiunto un [banco prova finito](benchmarks/loop34/README.md) con fixture fissate, confronto baseline/glossario e AI solo su richiesta esplicita, massimo 3 invii utili. [Uso corrente](docs/TRY-IT.md).
+
 **Preview 0.1.24:** pannello call riprogettato nella forma approvata 560×360DIP, con sagoma arrotondata reale, superficie grafite unica e soli **Rispondi/Stop** nella lettura. Rimossi Riassumi, Esporta e traduzioni. Priorità alla cattura prima del catalogo, buffer render richiesto 200 ms e normalizzazione limitata per ingressi deboli. **256 test e release passati**; copia installata aggiornata con backup, senza aprire il desktop. [Uso corrente](docs/TRY-IT.md), [prove e limiti](docs/loops/capsule23/STATUS.md), [concept approvato](docs/design/call-capsule23/approved-concept.png).
 
 I blocchi seguenti conservano i precedenti cicli di sviluppo.

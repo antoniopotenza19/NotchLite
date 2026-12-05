@@ -1,6 +1,6 @@
 // Modified for NotchLite: isolated identity, opt-in mascot timer, 16 ms transitions,
 // reentrant shutdown, Unicode input, page-edit lifecycle, fullscreen rendering suspension
-// explicit opening of the real panel, idle collapse, and the manual call reply action.
+// explicit opening of the real panel, idle collapse, and explicit native quick actions.
 //! The notch window: geometry and animation, header, page navigation, input
 //! routing, file drops and the tray icon.
 
@@ -28,6 +28,7 @@ use crate::droptarget::{self, DropData, DropHandler};
 use crate::gfx::{Align, DrawCtx, Gfx, Point, Rect, TextStyle, Weight};
 use crate::mascot::Mascot;
 use crate::navigation;
+use crate::quick_actions::{self, Action};
 use crate::pages::{self, Host, Mouse, Page};
 use crate::store;
 use crate::theme;
@@ -170,6 +171,7 @@ struct App {
     current: usize,
     nav_hover: Option<usize>,
     call_hover: bool,
+    action_hover: Option<usize>,
     battery: Battery,
     minute: u16,
     mascot: Mascot,
@@ -629,6 +631,7 @@ impl App {
         let nav_hover = self.nav_hover;
         let call_review = self.assistant.notch_review_state();
         let call_hover = self.call_hover;
+        let action_hover = self.action_hover;
         let page_ids = &self.page_ids;
         let mascot = &self.mascot;
         let pages = &mut self.pages;
@@ -696,9 +699,22 @@ impl App {
                         let color = if i == current { theme::accent() } else { theme::text_dim() };
                         ctx.text(navigation::glyph(id), tab, TextStyle::icon(11.5, color));
                     }
-                    // The current/hovered section stays named even with an icon-only header.
-                    ctx.text(&title, Rect::new(p.x + 12.0, p.y + 122.0, p.w - 24.0, 16.0),
-                             TextStyle::new(11.0, Weight::Medium, theme::text_dim()).align(Align::Center));
+                    // Reuse the footer; the header tabs and page body keep their geometry.
+                    if let Some(actions) = navigation::Actions::new(p, page_count) {
+                        ctx.push_clip(actions.title);
+                        ctx.text(&title, actions.title, TextStyle::new(11.0, Weight::Medium, theme::text_dim()));
+                        ctx.pop_clip();
+                        for (index, label) in ["Call", "Coding", "Focus", "⋯"].iter().enumerate() {
+                            let Some(button) = actions.button(index) else { continue };
+                            let hovered = action_hover == Some(index);
+                            ctx.fill_rect(button, 7.0, if hovered { theme::card_hover() } else { theme::card() });
+                            ctx.text(label, button, TextStyle::new(10.5, Weight::Semibold,
+                                if hovered { theme::text() } else { theme::text_dim() }).align(Align::Center));
+                        }
+                    } else {
+                        ctx.text(&title, Rect::new(p.x + 12.0, p.y + 122.0, p.w - 24.0, 16.0),
+                                 TextStyle::new(11.0, Weight::Medium, theme::text_dim()).align(Align::Center));
+                    }
                     ctx.line(Point{x:p.x+22.0,y:p.y+30.5},Point{x:p.right()-22.0,y:p.y+30.5},theme::border().with_alpha(0.45),0.6);
                 } else {
                     let header = Rect::new(p.x, 0.0, p.w, theme::HEADER_H);
@@ -865,8 +881,12 @@ impl App {
                 && navigation::call_review_button(self.expanded_panel(), self.pages.len()).contains(pt);
             let call_changed = call_hover != self.call_hover;
             self.call_hover = call_hover;
+            let action_hover = navigation::Actions::new(self.expanded_panel(), self.pages.len())
+                .and_then(|actions| actions.hit(pt));
+            let action_changed = action_hover != self.action_hover;
+            self.action_hover = action_hover;
             let redraw = self.page_mouse(Mouse::Move(pt));
-            if (redraw || hover_changed || call_changed) && !self.animating {
+            if (redraw || hover_changed || call_changed || action_changed) && !self.animating {
                 self.redraw();
             }
         }
@@ -879,7 +899,8 @@ impl App {
         self.hovering = false;
         let nav_changed = self.nav_hover.take().is_some();
         let call_changed = std::mem::take(&mut self.call_hover);
-        let redraw = self.page_mouse(Mouse::Leave) || nav_changed || call_changed;
+        let action_changed = self.action_hover.take().is_some();
+        let redraw = self.page_mouse(Mouse::Leave) || nav_changed || call_changed || action_changed;
         self.arm_collapse(COLLAPSE_LEAVE_MS);
         if redraw && !self.animating {
             self.redraw();
@@ -932,6 +953,18 @@ impl App {
                 self.set_expanded(true);
             }
             // Opening must not also activate a control at the new layout.
+            return;
+        }
+        if let Some(index) = navigation::Actions::new(self.expanded_panel(), self.pages.len())
+            .and_then(|actions| actions.hit(pt)) {
+            if down && !double {
+                self.finish_page_edit();
+                if let Some(action) = Action::command(index as u32 + 1).filter(|_| index < 3) {
+                    self.run_quick_action(action);
+                } else {
+                    self.show_quick_actions();
+                }
+            }
             return;
         }
         if self.assistant.notch_review_state().is_some()
@@ -1085,6 +1118,10 @@ impl App {
         if !self.keyboard && !self.pages[self.current].editing() && self.is_expanded() {
             let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
             let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+            if quick_actions::palette_key(vk, ctrl, shift) {
+                self.show_quick_actions();
+                return;
+            }
             if let Some(step) = navigation::key_step(vk, ctrl, shift) {
                 let next = (self.current as isize + step).rem_euclid(self.pages.len() as isize) as usize;
                 self.nav_hover = None;
@@ -1175,6 +1212,60 @@ impl App {
         if self.mascot_enabled && !self.hidden_for_fullscreen && !self.animating && self.step_mascot() {
             self.start_animation();
         }
+    }
+
+    fn quick_action_result(&self, result: std::result::Result<(), String>) {
+        if let Err(body) = result {
+            worker::peek(Peek { icon: "\u{E946}".into(), emoji: false, accent: theme::warn(),
+                title: "Azioni rapide".into(), body, seconds: 6.0 });
+        }
+    }
+
+    fn run_quick_action(&mut self, action: Action) {
+        // Native modal menus/dialogs retain the APP borrow. Do not starve PCM
+        // draining while capture is active; direct Call/Focus remain usable.
+        if action.requires_idle_audio() && self.assistant.call_capture_active() {
+            self.quick_action_result(Err("Ferma l’ascolto prima di aprire o cambiare la cartella Coding.".into()));
+            return;
+        }
+        self.cancel_collapse();
+        let result = match action {
+            Action::Call => self.assistant.open_call_panel_from_notch(),
+            Action::Coding | Action::ChooseCoding => quick_actions::open_coding(self.hwnd, action == Action::ChooseCoding),
+            Action::Focus => {
+                if let Some(index) = self.page_ids.iter().position(|id| *id == "focus") {
+                    self.go_to(index);
+                    Ok(())
+                } else { Err("Abilita il modulo Focus nelle impostazioni della notch.".into()) }
+            }
+        };
+        self.quick_action_result(result);
+        self.action_hover = None;
+        self.arm_collapse(COLLAPSE_KEYBOARD_MS);
+        self.redraw();
+    }
+
+    fn show_quick_actions(&mut self) {
+        if self.assistant.call_capture_active() {
+            self.quick_action_result(Err("Ferma l’ascolto prima di aprire il menu. I pulsanti Call e Focus restano disponibili.".into()));
+            return;
+        }
+        self.cancel_collapse();
+        let button = navigation::Actions::new(self.expanded_panel(), self.pages.len())
+            .and_then(|actions| actions.button(3))
+            .unwrap_or_else(|| navigation::call_review_button(self.expanded_panel(), self.pages.len()));
+        let mut point = POINT { x: (button.x * self.scale).round() as i32,
+            y: (button.bottom() * self.scale).round() as i32 };
+        if unsafe { ClientToScreen(self.hwnd, &mut point) }.as_bool() {
+            match quick_actions::menu(self.hwnd, point) {
+                Ok(Some(action)) => self.run_quick_action(action),
+                Ok(None) => {},
+                Err(error) => self.quick_action_result(Err(error)),
+            }
+        }
+        self.action_hover = None;
+        self.arm_collapse(COLLAPSE_KEYBOARD_MS);
+        self.redraw();
     }
 
     fn show_tray_menu(&mut self) {
@@ -1549,6 +1640,7 @@ pub fn run(open_panel: bool) -> Result<()> {
             current: 0,
             nav_hover: None,
             call_hover: false,
+            action_hover: None,
             battery: read_battery(),
             minute: GetLocalTime().wMinute,
             mascot: Mascot::new(),

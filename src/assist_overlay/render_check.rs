@@ -29,7 +29,7 @@ fn request(args:&[OsString])->std::result::Result<Option<Request>,String>{
         match key{
             "--output-file" if output.is_none()=>output=Some(PathBuf::from(value)),
             "--dpi" if dpi.is_none()=>dpi=Some(value.to_str().and_then(|v|v.parse::<u32>().ok()).filter(|v|matches!(v,96|144|192)).ok_or("Use DPI96,144 or192")?),
-            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active or controls-busy")?.to_string()),
+            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy"|"response"|"response-expanded"|"vocabulary")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active, controls-busy, response, response-expanded or vocabulary")?.to_string()),
             _=>return Err("Use --call-render-check --output-file ABS.bmp [--dpi 96|144|192] [--state reference|idle|busy|controls]".into()),
         }
     }
@@ -77,7 +77,7 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
     let source=&tokens["fixture"];
     let mut view=CallView{visible:true,status:"Fixture pubblica, nessuna acquisizione".into(),scope:"Uscita audio sintetica · microfono escluso".into(),provider:"Profilo sintetico per il solo rendering".into(),
         candidates:vec![CallTarget{key:1,label:"Uscita audio · esempio".into()}],candidate_key:Some(1),can_listen:true,language:CallLanguage::Automatic,effective_language:"auto".into(),..Default::default()};
-    if !matches!(state,"idle"|"controls"|"details"|"setup"|"filled-context"){
+    if !matches!(state,"idle"|"controls"|"details"|"setup"|"filled-context"|"vocabulary"){
         view.listening=true;view.ai_enabled=true;view.can_review=true;
         view.transcript=source["question"].as_str().ok_or("Fixture question missing")?.into();
         view.suggestion=source["answer"].as_str().ok_or("Fixture answer missing")?.into();
@@ -93,6 +93,10 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
     }
     if state=="controls-busy"{view.listening=false;view.task_busy=true;view.can_review=false;}
     if state=="filled-context"{view.context_text="Call sul progetto C++. Obiettivo: spiegare proprietà esclusiva e durata delle risorse.".into();view.context_revision=1;}
+    if state=="vocabulary"{view.vocabulary_text="std::move, noexcept, unique_ptr, RAII".into();}
+    if matches!(state,"response"|"response-expanded"){
+        view.suggestion="Question reviewed: What is the difference between unique_ptr and shared_ptr?\nSuggested answer: unique_ptr owns an object exclusively; shared_ptr shares its lifetime through reference counting. Prefer unique_ptr unless ownership really needs to be shared.".into();
+    }
     if state=="error"{view.listening=false;view.can_review=false;view.status="Interruzione del flusso audio: ascolto fermato".into();}
     if state=="transcribe-only"{view.ai_enabled=false;view.can_review=false;view.suggestion.clear();}
     if state=="details"{
@@ -108,8 +112,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
     let _scope=FixtureScope::new();theme::apply(theme::Preset::Graphite);
     let result=(||->Result<(Vec<u8>,serde_json::Value)>{
         let mut view=fixture(&request.state).map_err(|e|Error::new(E_FAIL,e))?;
-        let controls=matches!(request.state.as_str(),"controls"|"details"|"filled-context");
-        let size=assist_layout::call_display_size(SizeDip::COMPACT,controls);
+        let controls=matches!(request.state.as_str(),"controls"|"details"|"filled-context"|"vocabulary");
+        let size=assist_layout::call_display_size(SizeDip::COMPACT,controls||matches!(request.state.as_str(),"controls-active"|"controls-busy"|"setup"));
         let(width,height)=(scale(size.width,request.dpi),scale(size.height,request.dpi));
         let queue=Rc::new(ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())});
         let work=ScreenRect{left:-30000,top:-30000,right:-20000,bottom:-20000};
@@ -118,6 +122,10 @@ pub(super) fn run()->std::result::Result<bool,String>{
         window.state.call_controls.set(controls);window.state.call_details.set(request.state=="details");
         window.position(ScreenRect{left:work.left,top:work.top,right:work.left+width,bottom:work.top+height},request.dpi)?;
         window.call(&view);
+        let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"){
+            Some(response_regression(&window,&view,request.state=="response-expanded")?)
+        }else{None};
+        let vocabulary=if request.state=="vocabulary"{Some(vocabulary_regression(&window,&view)?)}else{None};
         if matches!(request.state.as_str(),"controls-active"|"controls-busy"){
             // Apply the active snapshot first, preserving the real startup
             // transition; then reopen its controls without showing the window.
@@ -171,7 +179,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
                 let enabled=|id|windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(id)).as_bool();
                 let active=!setup_available(&view);
                 let footer_consistent=visible(STOP)==active&&[CONFIRM,CONFIRM_AI,DECLINE].into_iter().all(|id|visible(id)!=active);
-                let fields_disabled=[CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT,CALL_IMPORT].into_iter().all(|id|!enabled(id));
+                let fields_disabled=[CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT,CALL_IMPORT,CALL_VOCABULARY].into_iter().all(|id|!enabled(id));
                 if !footer_consistent||(active&&!fields_disabled){return Err(Error::new(E_FAIL,"Activity controls must expose Stop only and disable source/context fields"));}
                 Some(serde_json::json!({"consistent":true,"active":active,"stopVisible":visible(STOP),"confirmVisible":visible(CONFIRM),"confirmAiVisible":visible(CONFIRM_AI),"declineVisible":visible(DECLINE),"allSourceAndContextFieldsDisabled":fields_disabled}))
             }else{None};
@@ -181,6 +189,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["nativeSetupRegression"]=setup_regression.clone().unwrap_or(serde_json::Value::Null);
             metadata["controlsOpen"]=serde_json::json!(window.state.call_controls.get());
             metadata["activityFooterConsistency"]=activity_footer.unwrap_or(serde_json::Value::Null);
+            metadata["answerPresentationRegression"]=answer_presentation.clone().unwrap_or(serde_json::Value::Null);
+            metadata["vocabularyRegression"]=vocabulary.clone().unwrap_or(serde_json::Value::Null);
             Ok((dib.bmp(),metadata))
         }})();
         window.state.review_hotkey.set(ReviewHotkey::Inactive);
@@ -192,6 +202,41 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+fn normalized_lines(value:&str)->String {value.replace("\r\n","\n").replace('\r',"\n")}
+
+/// Synthetic text only: exercise the native toggle and retain the full response.
+fn response_regression(window:&OverlayWindow,view:&CallView,expanded:bool)->Result<serde_json::Value>{unsafe{
+    let state=&window.state;
+    let expected=answer::suggested_answer(&view.suggestion).ok_or_else(||Error::new(E_FAIL,"Expected split synthetic response"))?;
+    let read=||text(state.control(CALL_SUGGESTION),32768).ok_or_else(||Error::new(E_FAIL,"Cannot read synthetic response"));
+    if state.answer_expanded.get()||normalized_lines(&read()?)!=normalized_lines(expected){return Err(Error::new(E_FAIL,"Answer was not presented first"));}
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));
+    if !state.answer_expanded.get()||normalized_lines(&read()?)!=normalized_lines(&view.suggestion){return Err(Error::new(E_FAIL,"Full original response is not available for native copy"));}
+    if !expanded{SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));}
+    if !state.queue.actions.borrow().is_empty(){return Err(Error::new(E_FAIL,"Presentation toggle must not enqueue AI or audio actions"));}
+    Ok(serde_json::json!({"answerFirstByDefault":true,"fullRawResponseRetained":true,"nativeToggleExercised":true,"questionExpanded":expanded,"actionsQueued":0}))
+}}
+
+/// Exercise UTF-8 validation through the real native submit path, without workers.
+fn vocabulary_regression(window:&OverlayWindow,idle:&CallView)->Result<serde_json::Value>{unsafe{
+    let state=&window.state;
+    let field=state.control(CALL_VOCABULARY);
+    set_text(field,&"é".repeat(257));
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CONFIRM as usize),LPARAM(state.control(CONFIRM).0 as isize));
+    if state.queue.actions.borrow().iter().any(|a|matches!(a,OverlayAction::ConfirmCall{..})){return Err(Error::new(E_FAIL,"Oversize UTF-8 vocabulary was submitted"));}
+    state.queue.actions.borrow_mut().clear();
+    let exact="é".repeat(256);set_text(field,&exact);
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CONFIRM as usize),LPARAM(state.control(CONFIRM).0 as isize));
+    if !matches!(state.queue.actions.borrow().front(),Some(OverlayAction::ConfirmCall{vocabulary,..})if vocabulary==&exact){return Err(Error::new(E_FAIL,"Exact 512-byte vocabulary was not preserved"));}
+    state.queue.actions.borrow_mut().clear();
+    for (busy,pending) in [(true,false),(false,true)]{
+        window.call(&CallView{task_busy:busy,review_pending:pending,..idle.clone()});
+        if windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(field).as_bool(){return Err(Error::new(E_FAIL,"Vocabulary edit remained enabled during an active task"));}
+    }
+    window.call(idle);set_text(field,&idle.vocabulary_text);vocabulary_caption(state,&idle.vocabulary_text);
+    Ok(serde_json::json!({"maxUtf8Bytes":512,"oversizeRejectedWithoutCapture":true,"exactBoundaryPreserved":true,"busyAndReviewDisableEdit":true,"persisted":false,"audioOrAiStarted":false}))
+}}
 
 /// Exercise the real primary WM_COMMAND path and snapshot-driven footer changes.
 /// The owned hidden window never starts runtime workers or opens any device.
@@ -249,5 +294,8 @@ unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
         let transcription=fixture("transcribe-only").unwrap();assert!(transcription.listening&&!transcription.ai_enabled&&!transcription.can_review&&transcription.suggestion.is_empty());
         let active=fixture("controls-active").unwrap();assert!(active.listening&&!active.task_busy);
         let busy_controls=fixture("controls-busy").unwrap();assert!(!busy_controls.listening&&busy_controls.task_busy&&!busy_controls.can_review);
+        assert!(answer::suggested_answer(&fixture("response").unwrap().suggestion).is_some());
+        assert_eq!(fixture("response").unwrap(),fixture("response-expanded").unwrap());
+        let vocabulary=fixture("vocabulary").unwrap();assert!(valid_vocabulary(&vocabulary.vocabulary_text)&&!vocabulary.vocabulary_text.is_empty()&&!vocabulary.listening);
     }
 }

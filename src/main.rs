@@ -31,6 +31,7 @@ mod pages;
 mod phone;
 mod phone_qr;
 mod profile;
+mod quick_actions;
 mod shell;
 mod store;
 mod theme;
@@ -51,9 +52,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if call_audio::run_diagnostic()? { return Ok(()); }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|a| a == "--call-transcription-check") {
-        if args.len() < 2 || args.len() > 3 { return Err("Usa --call-transcription-check <wav PCM16 mono 16kHz, max 8s> [lingua]".into()); }
+        if args.len() < 2 || args.len() > 4 { return Err("Usa --call-transcription-check <wav PCM16 mono 16kHz, max 8s> [lingua] [glossario sessione, max 512 byte]".into()); }
         let language = args.get(2).map(|v| v.to_string_lossy().into_owned()).unwrap_or_else(|| "it".into());
-        let result = call_stt::check_file(std::path::Path::new(&args[1]), &language)?;
+        let vocabulary = args.get(3).map(|v| v.to_string_lossy().into_owned()).unwrap_or_default();
+        let result = call_stt::check_file_with_vocabulary(std::path::Path::new(&args[1]), &language, &vocabulary)?;
         println!("{}", serde_json::json!({"text":result.text,"samples":result.samples,"elapsedMillis":result.elapsed_millis,"profile":result.profile,"gpuVerified":result.gpu_verified,"audioCapture":false,"guiOpened":false}));
         return Ok(());
     }
