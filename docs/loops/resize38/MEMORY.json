@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Graphite call popup, pointer resizing and native mixed-font header",
+  "example": "The lower-right grip was painted but not routed; resizing could reuse pixels from the prior size, and equal slot tops did not align different native font ascents.",
+  "correction": "Hit-test an interior corner reachable inside the actual rounded region. Resize from the opposite stable anchor, preserve cancellable position metadata, avoid copying old pixels, then update region/children and request one full redraw. Align title/status/language using actual TEXTMETRIC ascent at a common baseline.",
+  "proof": "318 tests; independent case selected before changes; native six-step resize snapshots and three intermediate paints, baseline28 and Source/Language74 at96DPI. See EVIDENCE.json and independent review.",
+  "limits": "No physical compositor-motion proof from hidden renders; preserve this distinction in later regressions."
+}

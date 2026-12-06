@@ -619,6 +619,7 @@ fn clear_dashboard_peer(closed: HWND) {
     }
 }
 struct PaintResources { font: HFONT, heading: HFONT, body:HFONT, question:HFONT, form:HFONT, label:HFONT, status:HFONT, key:HFONT, background: HBRUSH, input: HBRUSH, card: HBRUSH, well: HBRUSH, highlight: HBRUSH,
+    heading_metrics:TEXTMETRICW,label_metrics:TEXTMETRICW,status_metrics:TEXTMETRICW,
     bg: COLORREF, fg: COLORREF, accent: COLORREF, accent_fg: COLORREF, input_bg: COLORREF, card_bg: COLORREF, well_bg: COLORREF, border_color: COLORREF, high_contrast:bool }
 impl PaintResources {
     fn new(dpi: u32, kind: Kind) -> Result<Self> {
@@ -653,10 +654,21 @@ impl PaintResources {
         let card=unsafe{CreateSolidBrush(card_bg)};let well=unsafe{CreateSolidBrush(well_bg)};
         let border_color = if contrast {fg} else if graphite_call{crate::assist_style::BORDER}else{color(theme::border(), theme::bg())};
         let highlight = unsafe { CreateSolidBrush(accent) };
-        let resources = Self { font, heading, body, question, form, label, status, key, background, input, card, well, highlight, bg, fg, accent, accent_fg, input_bg, card_bg, well_bg, border_color, high_contrast:contrast };
+        let mut resources = Self { font, heading, body, question, form, label, status, key, background, input, card, well, highlight, bg, fg, accent, accent_fg, input_bg, card_bg, well_bg, border_color, high_contrast:contrast,heading_metrics:TEXTMETRICW::default(),label_metrics:TEXTMETRICW::default(),status_metrics:TEXTMETRICW::default() };
         if (kind==Kind::Call&&(body.is_invalid()||question.is_invalid()||form.is_invalid()||label.is_invalid()||status.is_invalid()||key.is_invalid())) || heading.is_invalid() || background.is_invalid() || input.is_invalid() || card.is_invalid() || well.is_invalid() || highlight.is_invalid() { return Err(Error::new(E_FAIL, "Cannot create overlay resources")); }
+        if kind==Kind::Call{resources.heading_metrics=measure_font(heading)?;resources.label_metrics=measure_font(label)?;resources.status_metrics=measure_font(status)?;}
         Ok(resources)
     }
+}
+fn measure_font(font:HFONT)->Result<TEXTMETRICW>{unsafe{
+    let dc=CreateCompatibleDC(None);if dc.is_invalid(){return Err(Error::new(E_FAIL,"Cannot measure call font"));}
+    let previous=SelectObject(dc,HGDIOBJ(font.0));let mut metrics=TEXTMETRICW::default();
+    let measured=!previous.is_invalid()&&GetTextMetricsW(dc,&mut metrics).as_bool();
+    SelectObject(dc,previous);let _=DeleteDC(dc);
+    if measured{Ok(metrics)}else{Err(Error::new(E_FAIL,"Cannot read call font metrics"))}
+}}
+fn baseline_rect(slot:ScreenRect,baseline:i32,metrics:TEXTMETRICW)->RECT{
+    let top=baseline-metrics.tmAscent;RECT{left:slot.left,top,right:slot.right,bottom:top+metrics.tmHeight}
 }
 fn control_font(paint:&PaintResources,id:i32,kind:Kind)->HFONT{
     if id==99{return paint.heading;}
@@ -844,7 +856,7 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         child(CALL_CONTROLS,w!("BUTTON"),"Controlli",0,true)?;
         child(CALL_RESIZE, w!("BUTTON"), "Ingrandisci", 0, true)?;
         for id in [CALL_STATUS, CALL_SCOPE] { child(id, w!("STATIC"), "", 0, false)?; }
-        child(CALL_SOURCE_LABEL,w!("STATIC"),"&Sorgente",0,false)?;
+        child(CALL_SOURCE_LABEL,w!("STATIC"),"&Sorgente audio",0,false)?;
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED) as u32 | WS_VSCROLL.0, true)?;
         child(CALL_LANGUAGE_LABEL,w!("STATIC"),"&Lingua",0,false)?;
         child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED) as u32 | WS_VSCROLL.0, true)?;
@@ -881,7 +893,8 @@ fn same_input_context(previous: &DashboardView, next: &DashboardView) -> bool {
             == next.question.as_ref().map(|form| form.questions.iter().map(|prompt| &prompt.id).collect::<Vec<_>>())
 }
 
-fn layout_controls(hwnd: HWND, state: &WindowState) {
+fn layout_controls(hwnd:HWND,state:&WindowState){layout_controls_inner(hwnd,state,false);}
+fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
     let mut client = RECT::default();
     if unsafe { GetClientRect(hwnd, &mut client) }.is_err() { return; }
     let dpi = state.dpi.get(); let px = |value| scale(value, dpi);
@@ -889,7 +902,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
     let mut y = margin;
     let place = |id, x: i32, top: i32, w: i32, h: i32| {
         let child = state.control(id);
-        if !child.is_invalid() { unsafe { let _ = SetWindowPos(child, None, x, top, w.max(1), h.max(1), SWP_NOZORDER | SWP_NOACTIVATE); } }
+        if !child.is_invalid() { unsafe { let flags=SWP_NOZORDER|SWP_NOACTIVATE|if defer_redraw{SWP_NOREDRAW|SWP_NOCOPYBITS}else{SET_WINDOW_POS_FLAGS(0)};let _ = SetWindowPos(child, None, x, top, w.max(1), h.max(1), flags); } }
     };
     let was_updating = state.updating.replace(true);
     place(99, margin, y, (width - px(if state.kind == Kind::Call { 158 } else { 62 })).max(1), px(24));
@@ -928,6 +941,8 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         let controls=state.call_controls.get();
         let header=if controls{assist_layout::call_header_rects(client.right,dpi)}else{assist_layout::call_reader_header_rects(client.right,dpi)};
         if let Ok(header)=header{
+            let metrics=state.paint.borrow().status_metrics;
+            place(CALL_STATUS,header.status.left+px(14),header.baseline-metrics.tmAscent,(header.status.width()-px(14)).max(1),metrics.tmHeight);
             for (id,rect) in [(CALL_CONTROLS,header.controls),(CALL_RESIZE,header.resize),(CLOSE,header.close)]{
                 place(id,rect.left,rect.top,rect.width(),rect.height());
             }
@@ -950,8 +965,7 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
             for (id, rect) in [CALL_STATUS, CALL_SCOPE, CALL_PROVIDER, CALL_TARGET, CALL_CONTEXT_LABEL, CALL_CONTEXT].into_iter().zip(body.information) {
                 // Combo height includes its native dropdown, while the closed row stays compact.
-                if id==CALL_STATUS{position(id,ScreenRect{left:rect.left+px(14),..rect});}
-                else if id!=CALL_TARGET&&id!=CALL_PROVIDER {position(id,rect);}
+                if !matches!(id,CALL_STATUS|CALL_TARGET|CALL_PROVIDER){position(id,rect);}
             }
             position(CALL_SOURCE_LABEL,body.source_label);position(CALL_LANGUAGE_LABEL,body.language_label);position(CALL_DETAILS,body.details);
             let provider=if details{ScreenRect{left:body.information[4].left,top:body.information[4].top,right:body.details.left-px(12),bottom:body.details.bottom}}else{body.information[2]};
@@ -966,7 +980,6 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
             }else{None}
         }else{
             if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi) {
-                position(CALL_STATUS,ScreenRect{left:body.status.left+px(14),..body.status});
                 for (id,rect) in [CALL_RESIZE,CALL_REVIEW,STOP].into_iter().zip(body.buttons){position(id,rect);}
                 position(CALL_ANSWER_TOGGLE,body.answer_toggle);
                 let mut labels=body.labels;
@@ -1570,7 +1583,7 @@ fn apply_call_region(hwnd:HWND,state:&WindowState)->Result<()> {
     if region.is_invalid(){return Err(Error::new(E_FAIL,"Impossibile creare la sagoma arrotondata"));}
     let previous=state.rounded_size.replace(key);
     // SetWindowRgn owns the HRGN only after success; no per-frame region lives here.
-    if unsafe{SetWindowRgn(hwnd,region,true)}==0 {
+    if unsafe{SetWindowRgn(hwnd,region,false)}==0 {
         state.rounded_size.set(previous);unsafe{let _=DeleteObject(HGDIOBJ(region.0));}
         return Err(Error::new(E_FAIL,"Impossibile applicare la sagoma arrotondata"));
     }
@@ -1583,20 +1596,20 @@ unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
     let paint=state.paint.borrow();SetBkMode(dc,TRANSPARENT);SetTextColor(dc,paint.fg);
     if let Some(title)=header.title {
         SelectObject(dc,HGDIOBJ(paint.heading.0));
-        let mut bounds=RECT{left:title.left,top:title.top-scale(3,state.dpi.get()),right:title.right,bottom:title.bottom-scale(3,state.dpi.get())};
+        let mut bounds=baseline_rect(title,header.baseline,paint.heading_metrics);
         let mut text:Vec<u16>="Assistente call".encode_utf16().collect();
-        DrawTextW(dc,&mut text,&mut bounds,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        DrawTextW(dc,&mut text,&mut bounds,DT_SINGLELINE|DT_TOP|DT_END_ELLIPSIS);
     }
     if let Ok(content)=state.content.try_borrow(){if let Content::Call(view)=&*content{
         SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(DC_PEN));
         let dot=if paint.high_contrast{paint.fg}else if view.listening{crate::assist_style::LISTENING}else{paint.border_color};SetDCBrushColor(dc,dot);SetDCPenColor(dc,dot);
-        let x=header.status.left;let y=header.status.top+scale(9,state.dpi.get());
+        let x=header.status.left;let y=header.baseline-(paint.status_metrics.tmAscent-paint.status_metrics.tmInternalLeading)/2-scale(3,state.dpi.get());
         let _=Ellipse(dc,x,y,x+scale(7,state.dpi.get()),y+scale(7,state.dpi.get()));
         let chip=header.language;
         SetTextColor(dc,if paint.high_contrast{paint.fg}else{paint.accent});SelectObject(dc,HGDIOBJ(paint.label.0));
-        let mut bounds=RECT{left:chip.left,top:chip.top,right:chip.right,bottom:chip.bottom};
+        let mut bounds=baseline_rect(chip,header.baseline,paint.label_metrics);
         let mut text:Vec<u16>=call_language_caption(view).encode_utf16().collect();
-        DrawTextW(dc,&mut text,&mut bounds,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_END_ELLIPSIS);
+        DrawTextW(dc,&mut text,&mut bounds,DT_SINGLELINE|DT_TOP|DT_LEFT|DT_END_ELLIPSIS);
     }}
     // The short grab mark belongs to the window, not a second floating card.
     SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));SetDCBrushColor(dc,paint.border_color);
@@ -1664,6 +1677,17 @@ unsafe fn paint_client(dc:HDC,state:&WindowState,rect:RECT) {
 fn message_point(value:LPARAM)->POINT{
     POINT{x:(value.0 as u16 as i16)as i32,y:((value.0 as u32>>16)as u16 as i16)as i32}
 }
+fn refresh_call_frame(hwnd:HWND,state:&WindowState)->Result<()>{unsafe{
+    apply_call_region(hwnd,state)?;
+    // Discard copied child pixels while all geometry is being changed. Paint
+    // only after the rounded region and every child use the new client size.
+    layout_controls_inner(hwnd,state,true);
+    let flags=RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN|RDW_UPDATENOW;
+    let accepted=RedrawWindow(hwnd,None,None,flags).as_bool();
+    let mut client=RECT::default();GetClientRect(hwnd,&mut client)?;
+    render_check::record_resize_redraw(client.right,client.bottom,flags.0,accepted);
+    Ok(())
+}}
 unsafe fn pointer_failed(hwnd:HWND,state:&WindowState){
     let _=shell::finish(hwnd,state,false);shell::revoke(hwnd,state);
     reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
@@ -1748,7 +1772,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         }
         WM_SETCURSOR if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast)=>{
             let hit=lparam.0 as u32&0xffff;
-            let cursor=match hit{HTLEFT=>Some(IDC_SIZEWE),HTBOTTOM=>Some(IDC_SIZENS),HTBOTTOMLEFT=>Some(IDC_SIZENESW),_=>None};
+            let cursor=match hit{HTLEFT|HTRIGHT=>Some(IDC_SIZEWE),HTBOTTOM=>Some(IDC_SIZENS),HTBOTTOMLEFT=>Some(IDC_SIZENESW),HTBOTTOMRIGHT=>Some(IDC_SIZENWSE),_=>None};
             if let Some(cursor)=cursor{if let Ok(cursor)=LoadCursorW(None,cursor){windows::Win32::UI::WindowsAndMessaging::SetCursor(cursor);return LRESULT(1);}}
         }
         // The entire rounded surface is client-owned; no native frame inset.
@@ -1769,7 +1793,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 let edge = scale(6, state.dpi.get());
                 let left = !state.call_controls.get()&&x >= rect.left && x < rect.left + edge;
                 let bottom = !state.call_controls.get()&&y < rect.bottom && y >= rect.bottom - edge;
-                return LRESULT(if left && bottom { HTBOTTOMLEFT } else if left { HTLEFT } else if bottom { HTBOTTOM } else if caption_drag_hit(x.saturating_sub(rect.left),y.saturating_sub(rect.top),rect.right.saturating_sub(rect.left),state.dpi.get()) { HTCAPTION } else { HTCLIENT } as isize);
+                let hit=if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast){shell::hit_test(x.saturating_sub(rect.left),y.saturating_sub(rect.top),rect.right-rect.left,rect.bottom-rect.top,state.dpi.get(),state.call_controls.get())}
+                    else if left&&bottom{HTBOTTOMLEFT}else if left{HTLEFT}else if bottom{HTBOTTOM}else{HTCLIENT};
+                return LRESULT(if hit!=HTCLIENT{hit}else if caption_drag_hit(x.saturating_sub(rect.left),y.saturating_sub(rect.top),rect.right.saturating_sub(rect.left),state.dpi.get()){HTCAPTION}else{HTCLIENT}as isize);
             }
         }
         WM_GETMINMAXINFO if state.kind == Kind::Call => {
@@ -1908,7 +1934,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         WM_DRAWITEM if state.kind == Kind::Call => {
             if let Some(item) = (lparam.0 as *const DRAWITEMSTRUCT).as_ref() {if item.CtlType==windows::Win32::UI::Controls::ODT_COMBOBOX{native_combo::item(state,item);}else{draw_call_button(state, item);}return LRESULT(1); }
         }
-        WM_SIZE => { if state.kind==Kind::Call {if apply_call_region(hwnd,state).is_err(){reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);state.queue.push(OverlayAction::StopCall);return LRESULT(0);}if wparam.0==SIZE_MINIMIZED as usize {reset_review_hotkey(hwnd,state);}else{sync_review_hotkey_from_content(hwnd,state);}} layout_controls(hwnd, state); return LRESULT(0); }
+        WM_SIZE => {
+            if state.kind==Kind::Call{
+                if wparam.0==SIZE_MINIMIZED as usize{reset_review_hotkey(hwnd,state);return LRESULT(0);}
+                if refresh_call_frame(hwnd,state).is_err(){state.presentation_ready.set(false);reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);state.queue.push(OverlayAction::StopCall);return LRESULT(0);}
+                sync_review_hotkey_from_content(hwnd,state);
+            }else{layout_controls(hwnd,state);}return LRESULT(0);
+        }
         WM_POWERBROADCAST if state.kind==Kind::Call => {
             state.glass.set(crate::assist_glass::apply(hwnd,state.dpi.get(),theme::graphite()));
             let _=InvalidateRect(hwnd,None,true);return LRESULT(1);
@@ -1930,7 +1962,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         }
                     }
                 }
-                layout_controls(hwnd,state);if shell::rebase(hwnd,state).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
+                if refresh_call_frame(hwnd,state).is_err()||shell::rebase(hwnd,state).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
             }
             // Resource failure is handled by the same fail-closed transition as
             // an actual topology change, never by leaving stale DPI resources.

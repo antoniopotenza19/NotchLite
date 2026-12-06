@@ -11,6 +11,9 @@ pub const FORM_DIP:i32=16;
 pub const TITLE_DIP:i32=16;
 pub const LABEL_DIP:i32=13;
 pub const CORNER_DIP:i32=28;
+pub const HEADER_TOP_DIP:i32=8;
+pub const HEADER_HEIGHT_DIP:i32=32;
+pub const HEADER_BASELINE_DIP:i32=28;
 
 /// A system font, already used by the notch. GDI performs system substitution
 /// on Windows versions where the variable family is unavailable.

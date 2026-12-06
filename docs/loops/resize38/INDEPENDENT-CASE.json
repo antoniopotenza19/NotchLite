@@ -1,0 +1,23 @@
+{
+  "case": "reachable-bottom-right-intermediate-frames-and-anchor-refresh",
+  "selectedBeforeImplementation": true,
+  "start": "normal graphite reader; negative screen origin; automatic placement; multiline C++ answer selected",
+  "gesture": "actual HRGN reachable HTBOTTOMRIGHT -> production NCLBUTTONDOWN/client MOVE -> grow/intermediate/min300x320/grow",
+  "eachStep": [
+    "left and top fixed",
+    "exact HWND size and native HRGN aligned",
+    "native child bounds match current reader geometry",
+    "layered true, alpha255, flags2 only, WDA17",
+    "full raw text and native selection stable",
+    "no settings writes before release"
+  ],
+  "cancel": [
+    "Escape from answer child restores geometry and peer and complete metadata",
+    "capture loss restores same snapshot"
+  ],
+  "commit": "separate actual release commits once, placement refresh retains left/top origin",
+  "typography": "native selected HFONT/TEXTMETRIC plus actual DrawText origins verify title/status/language baselines at300/420/520/560; no overlap or glyph clipping",
+  "controls": "minimum520x440 Source/Language common baseline+ink, field values stronger than labels, busy source locks, visible enabled Stop",
+  "pixelEvidence": "intermediate own hidden HWND paints plus production SWP_NOCOPYBITS and redraw-all-child path; exported alpha remains actual-region based",
+  "limits": "No desktop, real pointer, native execution or build by reviewer. Hidden fixtures cannot demonstrate actual DWM motion or visible dropdown behavior."
+}

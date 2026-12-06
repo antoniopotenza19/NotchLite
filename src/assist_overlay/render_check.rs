@@ -9,6 +9,10 @@ use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext,DPI_AWARENESS_CONTE
 use windows::Win32::UI::Controls::{EM_GETRECT,EM_GETLINECOUNT,EM_LINEINDEX,EM_POSFROMCHAR,RichEdit as re};
 
 thread_local!{static ACTIVE:Cell<bool>=const{Cell::new(false)};static LAYOUT_PERSISTS:Cell<u32>=const{Cell::new(0)};}
+thread_local!{static RESIZE_REDRAW:Cell<(u64,i32,i32,u32,bool)>=const{Cell::new((0,0,0,0,false))};}
+pub(super) fn record_resize_redraw(width:i32,height:i32,flags:u32,accepted:bool){
+    if active(){RESIZE_REDRAW.with(|value|value.set((value.get().0.saturating_add(1),width,height,flags,accepted)));}
+}
 pub(super) fn active()->bool{ACTIVE.with(Cell::get)}
 pub(super) fn record_layout_persist()->bool{
     if !active(){return false;}
@@ -174,6 +178,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
         window.position(ScreenRect{left:work.left,top:work.top,right:work.left+width,bottom:work.top+height},request.dpi)?;
         window.call(&view);
         let shell_regression=if request.state=="response"{Some(shell_regression(&window)?)}else{None};
+        let resize_regression=if request.state=="response"{Some(resize38_regression(&window,&request.output)?)}else{None};
         let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"|"small-busy"){
             Some(response_regression(&window,&view,request.state=="response-expanded")?)
         }else{None};
@@ -280,6 +285,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["minimumControlsRegression"]=minimum_controls.clone().unwrap_or(serde_json::Value::Null);
             metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
             metadata["nativeLayeredComposition"]=composition_snapshot(&window,true)?;
+            metadata["resize38Regression"]=resize_regression.clone().unwrap_or(serde_json::Value::Null);
+            metadata["headerBaselineRegression"]=header_baseline(&window)?;
             metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
             metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
             dib.apply_region_alpha(region.0);
@@ -294,6 +301,90 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+fn header_baseline(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
+    let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;
+    let header=assist_layout::call_header_rects(client.right,window.state.dpi.get()).map_err(|_|Error::new(E_FAIL,"Cannot describe header grid"))?;
+    let paint=window.state.paint.borrow();
+    let mut status=RECT::default();GetWindowRect(window.state.control(CALL_STATUS),&mut status)?;
+    let mut points=[POINT{x:status.left,y:status.top},POINT{x:status.right,y:status.bottom}];MapWindowPoints(HWND::default(),window.hwnd,&mut points);
+    let native_font=HFONT(SendMessageW(window.state.control(CALL_STATUS),WM_GETFONT,WPARAM(0),LPARAM(0)).0 as *mut core::ffi::c_void);
+    let actual=measure_font(native_font)?;
+    let status_baseline=points[0].y+actual.tmAscent;
+    let language=baseline_rect(header.language,header.baseline,paint.label_metrics);
+    let title=header.title.map(|r|baseline_rect(r,header.baseline,paint.heading_metrics));
+    if status_baseline!=header.baseline||language.top+paint.label_metrics.tmAscent!=header.baseline||title.is_some_and(|r|r.top+paint.heading_metrics.tmAscent!=header.baseline)
+        ||points[0].y<header.status.top||points[1].y>header.status.bottom{return Err(Error::new(E_FAIL,"Native status, title and language baselines diverge or clip"));}
+    let mut descriptors=Vec::new();
+    for id in [CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL]{
+        let child=window.state.control(id);if GetWindowLongPtrW(child,GWL_STYLE)as u32&WS_VISIBLE.0==0{continue;}
+        let mut r=RECT::default();GetWindowRect(child,&mut r)?;let mut p=POINT{x:r.left,y:r.top};ScreenToClient(window.hwnd,&mut p);
+        let font=HFONT(SendMessageW(child,WM_GETFONT,WPARAM(0),LPARAM(0)).0 as *mut core::ffi::c_void);let metrics=measure_font(font)?;
+        descriptors.push(serde_json::json!({"id":id,"top":p.y,"baseline":p.y+metrics.tmAscent,"glyphHeight":metrics.tmHeight,"nativeFontMatchesLabel":font==paint.label,"text":text(child,128)}));
+    }
+    if descriptors.len()==2&&descriptors[0]["baseline"]!=descriptors[1]["baseline"]{return Err(Error::new(E_FAIL,"Source and language descriptors have different baselines"));}
+    Ok(serde_json::json!({"width":client.right,"controls":window.state.call_controls.get(),"baseline":header.baseline,"statusBaseline":status_baseline,"languageBaseline":language.top+paint.label_metrics.tmAscent,"titleBaseline":title.map(|r|r.top+paint.heading_metrics.tmAscent),"statusActualBounds":[points[0].x,points[0].y,points[1].x,points[1].y],"descriptors":descriptors,"actualNativeStatusFontMeasured":true}))
+}}
+
+fn resize38_regression(window:&OverlayWindow,output:&Path)->Result<serde_json::Value>{unsafe{
+    let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
+    let bounds=||->Result<ScreenRect>{let mut r=RECT::default();GetWindowRect(window.hwnd,&mut r)?;Ok(ScreenRect{left:r.left,top:r.top,right:r.right,bottom:r.bottom})};
+    let point=|p:POINT|LPARAM((u32::from(p.x as u16)|(u32::from(p.y as u16)<<16))as isize);
+    let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Missing resize state"))?;
+    let original=bounds()?;let original_snapshot=size.snapshot(original,None);
+    let previous_view=match &*window.state.content.borrow(){Content::Call(view)=>view.clone(),_=>return Err(Error::new(E_FAIL,"Not a call fixture"))};
+    let mut view=previous_view.clone();view.suggestion="Question reviewed: Explain ownership.\nSuggested answer: Ownership remains explicit.\nstd::unique_ptr<int> p = std::make_unique<int>(42);\nconst int& value = *p;\n// The resource follows the owner.".into();window.call(&view);
+    size.device.replace("synthetic-resize-38".into());size.position.replace(None);
+    let start=ScreenRect{left:size.work.get().left+1000,top:size.work.get().top+1000,right:size.work.get().left+1560,bottom:size.work.get().top+1360};
+    SetWindowPos(window.hwnd,None,start.left,start.top,start.width(),start.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;
+    let base=size.snapshot(start,None);let answer=window.state.control(CALL_SUGGESTION);let raw=text(answer,32768);
+    SendMessageW(answer,EM_SETSEL,WPARAM(3),LPARAM(30));let selection=SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0));
+    let begin=||->Result<()>{let r=bounds()?;let p=POINT{x:r.right-scale(18,window.state.dpi.get()),y:r.bottom-scale(18,window.state.dpi.get())};
+        let region=Region(CreateRectRgn(0,0,0,0));GetWindowRgn(window.hwnd,region.0);
+        check(PtInRegion(region.0,p.x-r.left,p.y-r.top).as_bool()&&SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(p)).0==HTBOTTOMRIGHT as isize,"Bottom-right grip is not reachable in the real rounded region")?;
+        SendMessageW(window.hwnd,WM_NCLBUTTONDOWN,WPARAM(HTBOTTOMRIGHT as usize),point(p));check(window.state.pointer.get().is_some(),"Bottom-right route did not start")};
+    let move_size=|width:i32,height:i32|->Result<()>{let p=POINT{x:start.left+width-scale(18,window.state.dpi.get()),y:start.top+height-scale(18,window.state.dpi.get())};let mut local=p;ScreenToClient(window.hwnd,&mut local);
+        SendMessageW(window.hwnd,WM_MOUSEMOVE,WPARAM(1),point(local));check(bounds()?.left==start.left&&bounds()?.top==start.top,"Right resize shifted its left or top anchor")};
+    let verify=||->Result<serde_json::Value>{let r=bounds()?;let mut region_rect=RECT::default();let region=Region(CreateRectRgn(0,0,0,0));GetWindowRgn(window.hwnd,region.0);GetRgnBox(region.0,&mut region_rect);
+        check(region_rect.right>=r.width()&&region_rect.right<=r.width()+1&&region_rect.bottom>=r.height()&&region_rect.bottom<=r.height()+1,"Rounded region dimensions lag behind the current HWND")?;
+        check(window.state.rounded_size.get()==(r.width(),r.height(),window.state.dpi.get()),"Rounded geometry cache is stale")?;
+        let repaint=RESIZE_REDRAW.with(Cell::get);check(repaint.1==r.width()&&repaint.2==r.height()&&repaint.3&(RDW_ALLCHILDREN|RDW_UPDATENOW|RDW_INVALIDATE|RDW_ERASE).0==(RDW_ALLCHILDREN|RDW_UPDATENOW|RDW_INVALIDATE|RDW_ERASE).0,"Resize did not request a full repaint after geometry")?;
+        check(text(answer,32768)==raw&&SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0))==selection,"Resize changed raw text or native selection")?;
+        let layout=assist_layout::call_reader_rects(r.width(),r.height(),window.state.dpi.get()).map_err(|_|Error::new(E_FAIL,"Resized reader invalid"))?;
+        for(id,slot,offset)in [(CALL_TRANSCRIPT,layout.editors[0],9),(CALL_SUGGESTION,layout.editors[1],6)]{let expected=ScreenRect{top:slot.top-scale(offset,window.state.dpi.get()),..slot};let mut rect=RECT::default();GetWindowRect(window.state.control(id),&mut rect)?;let mut p=POINT{x:rect.left,y:rect.top};ScreenToClient(window.hwnd,&mut p);check(p.x==expected.left&&p.y==expected.top&&rect.right-rect.left==expected.width()&&rect.bottom-rect.top==expected.height(),"Resized native reader child lags behind layout")?;}
+        check(repaint.4,"Windows rejected the complete resize redraw request")?;
+        Ok(serde_json::json!({"bounds":[r.left,r.top,r.right,r.bottom],"nativeWindowRegionBands":region_bands(region.0)?,"redrawSequence":repaint.0,"redrawFlags":repaint.3,"redrawApiAccepted":repaint.4,"header":header_baseline(window)?,"composition":composition_snapshot(window,true)?,"rawSelectionRetained":true,"roundedRegionMatchesCurrentSize":true}))};
+    let mut frames=vec![verify()?];begin()?;
+    for(index,(w,h))in [(820,520),(300,320),(680,440),(420,360),(520,440)].into_iter().enumerate(){move_size(scale(w,window.state.dpi.get()),scale(h,window.state.dpi.get()))?;frames.push(verify()?);
+        if index<3{let name=output.with_file_name(format!("{}-resize-{index}.bmp",output.file_stem().and_then(|v|v.to_str()).unwrap_or("fixture")));ensure_new(&name).map_err(|e|Error::new(E_FAIL,e))?;paint_intermediate(window,&name)?;}}
+    check(translate_message(&MSG{hwnd:answer,message:WM_KEYDOWN,wParam:WPARAM(0x1b),..Default::default()}),"Escape from selected answer did not cancel right resize")?;
+    check(bounds()?==start&&size.preferred.get()==base.preferred&&*size.position.borrow()==base.position&&!size.sizing.get(),"Cancel did not restore automatic reader state")?;
+    begin()?;move_size(scale(760,window.state.dpi.get()),scale(500,window.state.dpi.get()))?;
+    SendMessageW(window.hwnd,WM_CAPTURECHANGED,WPARAM(0),LPARAM(0));check(bounds()?==start&&*size.position.borrow()==base.position,"Capture loss did not restore the original state")?;
+    let saves=LAYOUT_PERSISTS.with(Cell::get);begin()?;move_size(scale(760,window.state.dpi.get()),scale(500,window.state.dpi.get()))?;
+    check(LAYOUT_PERSISTS.with(Cell::get)==saves,"Resize wrote preferences before release")?;
+    SendMessageW(window.hwnd,WM_LBUTTONUP,WPARAM(0),LPARAM(0));check(LAYOUT_PERSISTS.with(Cell::get)==saves+1,"Resize release did not commit exactly once")?;
+    resize_call(window.hwnd,&window.state,size.preferred.get(),None)?;
+    check(bounds()?.left==start.left&&bounds()?.top==start.top&&size.manual(),"Placement refresh snapped the committed right resize back to its old anchor")?;
+    size.restore(&original_snapshot);SetWindowPos(window.hwnd,None,original.left,original.top,original.width(),original.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;window.call(&previous_view);
+    check(window.state.queue.actions.borrow().is_empty(),"Resize queued an audio or AI action")?;
+    Ok(serde_json::json!({"reachableBottomRight":true,"frames":frames,"leftTopAnchorStable":true,"cancelAndCaptureLossRestore":true,"noPerMoveWrites":true,"releaseWritesOnce":true,"placementRefreshKeepsPosition":true,"intermediatePaints":3,"physicalCompositorMotionVerified":false}))
+}}
+
+fn paint_intermediate(window:&OverlayWindow,output:&Path)->Result<()>{unsafe{
+    let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;let mut dib=Dib::new(client.right,client.bottom)?;
+    let region=Region(CreateRectRgn(0,0,0,0));
+    if region.0.is_invalid()||GetWindowRgn(window.hwnd,region.0).0==ERROR||SelectClipRgn(dib.dc,region.0).0==ERROR{return Err(Error::new(E_FAIL,"Cannot clip intermediate frame to its actual window region"));}
+    paint_client(dib.dc,&window.state,client);
+    for(_,child)in window.state.controls.borrow().iter(){if GetWindowLongPtrW(*child,GWL_STYLE)as u32&WS_VISIBLE.0==0{continue;}
+        let mut rect=RECT::default();GetWindowRect(*child,&mut rect)?;let mut p=POINT{x:rect.left,y:rect.top};ScreenToClient(window.hwnd,&mut p);
+        let saved=SaveDC(dib.dc);if saved==0{return Err(Error::from_win32());}
+        let _=SetViewportOrgEx(dib.dc,p.x,p.y,None);IntersectClipRect(dib.dc,0,0,rect.right-rect.left,rect.bottom-rect.top);
+        SendMessageW(*child,WM_PRINT,WPARAM(dib.dc.0 as usize),LPARAM((PRF_CLIENT|PRF_ERASEBKGND|PRF_NONCLIENT|PRF_CHILDREN)as isize));
+        if !RestoreDC(dib.dc,saved).as_bool(){return Err(Error::from_win32());}
+    }let _=GdiFlush();dib.apply_region_alpha(region.0);
+    let mut file=OpenOptions::new().write(true).create_new(true).open(output).map_err(|e|Error::new(E_FAIL,e.to_string()))?;file.write_all(&dib.bmp()).map_err(|e|Error::new(E_FAIL,e.to_string()))?;Ok(())
+}}
 
 fn composition_snapshot(window:&OverlayWindow,expected_layered:bool)->Result<serde_json::Value>{unsafe{
     let ex=GetWindowLongPtrW(window.hwnd,GWL_EXSTYLE)as u32;

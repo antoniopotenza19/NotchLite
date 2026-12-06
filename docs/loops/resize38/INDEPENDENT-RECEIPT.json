@@ -1,0 +1,91 @@
+{
+  "case": "reachable-bottom-right-intermediate-frames-and-anchor-refresh",
+  "casePassed": true,
+  "failures": [],
+  "frames": [
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28440,
+        -28640
+      ],
+      "regionPixels": 200840,
+      "redrawSequence": 12,
+      "baseline": 28
+    },
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28180,
+        -28480
+      ],
+      "regionPixels": 425640,
+      "redrawSequence": 13,
+      "baseline": 28,
+      "bmpSha256": "c7fe7507fb55e62eff75bbc334f7d536d5403649f8294106e3486f215f31e567",
+      "pixelsComparedToNativeRegion": 426400,
+      "badRegionPixels": 0
+    },
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28700,
+        -28680
+      ],
+      "regionPixels": 95240,
+      "redrawSequence": 14,
+      "baseline": 28,
+      "bmpSha256": "ce5291dd6e460dba286ceab199ecef91c20fd848139f08a3d8b42337dc69698b",
+      "pixelsComparedToNativeRegion": 96000,
+      "badRegionPixels": 0
+    },
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28320,
+        -28560
+      ],
+      "regionPixels": 298440,
+      "redrawSequence": 15,
+      "baseline": 28,
+      "bmpSha256": "f4f31ca3d4b8fbce01a6271d95f31511b8edb470332cedba4667ebfc4e55cdec",
+      "pixelsComparedToNativeRegion": 299200,
+      "badRegionPixels": 0
+    },
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28580,
+        -28640
+      ],
+      "regionPixels": 150440,
+      "redrawSequence": 16,
+      "baseline": 28
+    },
+    {
+      "bounds": [
+        -29000,
+        -29000,
+        -28480,
+        -28560
+      ],
+      "regionPixels": 228040,
+      "redrawSequence": 17,
+      "baseline": 28
+    }
+  ],
+  "retainedControlsCompositionAndShell": true,
+  "priorCheckerSha256": "7c0bc73c2a6d2ab2269be98ff02952ad4f92d75f97dc02be0f504a3502a9ad82",
+  "nativeBinaryExecutedByReviewer": false,
+  "limits": [
+    "Physical compositor motion not verified",
+    "Native calls performed by coordinator on own hidden HWNDs",
+    "New BR fixture measures two reader child bounds; remaining geometry and peer restoration also checked by retained layout/shared-shell cases",
+    "Long answer can overflow its ordinary native scrolling viewport at minimum size"
+  ]
+}
