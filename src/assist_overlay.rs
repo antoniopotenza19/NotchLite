@@ -477,21 +477,56 @@ fn overlay_style(kind:Kind,graphite:bool,high_contrast:bool)->WINDOW_STYLE {
     WS_POPUP|WS_CLIPCHILDREN|if kind==Kind::Dashboard{WS_BORDER}
         else if custom_call_frame(kind,graphite,high_contrast){WINDOW_STYLE(0)}else{WS_THICKFRAME}
 }
-fn apply_shell_style(hwnd:HWND,state:&WindowState)->Result<()>{unsafe{
+fn call_extended_style(current:u32,custom:bool)->u32 {
+    if custom{(current&!(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0))|WS_EX_LAYERED.0}
+    else{current&!WS_EX_LAYERED.0}
+}
+fn initialize_call_composition(hwnd:HWND,custom:bool)->Result<()>{
+    if custom{unsafe{SetLayeredWindowAttributes(hwnd,COLORREF(0),255,LWA_ALPHA)?;}}
+    crate::window_policy::apply(hwnd)?;
+    if custom&&crate::window_policy::current().exclude_capture{
+        // The layered candidate supports documented readback. Do not expose a
+        // protected call panel if Windows cannot confirm the exact policy.
+        let mut affinity=0;unsafe{GetWindowDisplayAffinity(hwnd,&mut affinity)?;}
+        if affinity!=WDA_EXCLUDEFROMCAPTURE.0{return Err(Error::new(E_FAIL,"Esclusione dalla cattura della capsula non verificata"));}
+    }
+    Ok(())
+}
+fn apply_shell_style(hwnd:HWND,state:&WindowState)->Result<()>{
     if state.kind!=Kind::Call{return Ok(());}
+    let result=unsafe{apply_shell_style_inner(hwnd,state)};
+    state.presentation_ready.set(result.is_ok());
+    if result.is_err(){
+        // Some theme/composition notifications have no Result caller. Revoke
+        // and hide here; periodic placement must not show an unready panel.
+        shell::revoke(hwnd,state);reset_review_hotkey(hwnd,state);
+        unsafe{let _=ShowWindow(hwnd,SW_HIDE);}
+        state.queue.push(OverlayAction::StopCall);
+        state.queue.push(OverlayAction::CallToolNotice("Presentazione della capsula non disponibile: ascolto fermato.".into()));
+    }
+    result
+}
+unsafe fn apply_shell_style_inner(hwnd:HWND,state:&WindowState)->Result<()>{
     let custom=custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast);
     let current=GetWindowLongPtrW(hwnd,GWL_STYLE)as u32;
     let style=(current&!(WS_CAPTION.0|WS_THICKFRAME.0))|overlay_style(state.kind,theme::graphite(),state.paint.borrow().high_contrast).0;
     let ex=GetWindowLongPtrW(hwnd,GWL_EXSTYLE)as u32;
-    let new_ex=if custom{ex&!(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)}else{ex};
-    if style==current&&new_ex==ex{return Ok(());}
-    shell::finish(hwnd,state,false)?;
-    for(index,value)in [(GWL_STYLE,style),(GWL_EXSTYLE,new_ex)]{
-        SetLastError(ERROR_SUCCESS);
-        if SetWindowLongPtrW(hwnd,index,value as isize)==0&&GetLastError()!=ERROR_SUCCESS{return Err(Error::from_win32());}
+    let new_ex=call_extended_style(ex,custom);
+    let changed=style!=current||new_ex!=ex;
+    if changed{
+        shell::finish(hwnd,state,false)?;
+        for(index,value)in [(GWL_STYLE,style),(GWL_EXSTYLE,new_ex)]{
+            SetLastError(ERROR_SUCCESS);
+            if SetWindowLongPtrW(hwnd,index,value as isize)==0&&GetLastError()!=ERROR_SUCCESS{return Err(Error::from_win32());}
+        }
     }
-    SetWindowPos(hwnd,None,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
-}}
+    initialize_call_composition(hwnd,custom)?;
+    if changed{
+        SetWindowPos(hwnd,None,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)?;
+        let _=RedrawWindow(hwnd,None,None,RDW_ERASE|RDW_INVALIDATE|RDW_FRAME|RDW_ALLCHILDREN);
+    }
+    Ok(())
+}
 enum Content { Dashboard(DashboardView), Call(CallView) }
 #[derive(Clone)]
 struct CallGesture {
@@ -650,7 +685,7 @@ impl Drop for PaintResources {
     } }
 }
 struct WindowState {
-    kind: Kind, destroyed: Cell<bool>, updating: Cell<bool>, initialized: Cell<bool>, dpi: Cell<u32>, queue: Rc<ActionQueue>,
+    kind: Kind, destroyed: Cell<bool>, updating: Cell<bool>, initialized: Cell<bool>, presentation_ready:Cell<bool>, dpi: Cell<u32>, queue: Rc<ActionQueue>,
     content: RefCell<Content>, controls: RefCell<Vec<(i32, HWND)>>, paint: RefCell<PaintResources>,
     resize: Option<Rc<CallResizeState>>,
     call_controls: Cell<bool>, call_details:Cell<bool>, answer_expanded:Cell<bool>, glass: Cell<bool>, review_hotkey: Cell<ReviewHotkey>,
@@ -665,24 +700,28 @@ struct OverlayWindow { hwnd: HWND, state: Box<WindowState> }
 impl OverlayWindow {
     fn create(kind: Kind, work: ScreenRect, queue: Rc<ActionQueue>, resize: Option<Rc<CallResizeState>>) -> Result<Self> {
         if QUITTING.with(Cell::get) { return Err(Error::new(E_FAIL, "Application is shutting down")); }
-        let state = Box::new(WindowState { kind, destroyed: Cell::new(false), updating: Cell::new(true), initialized: Cell::new(false), dpi: Cell::new(96), queue,
+        let state = Box::new(WindowState { kind, destroyed: Cell::new(false), updating: Cell::new(true), initialized: Cell::new(false), presentation_ready:Cell::new(false), dpi: Cell::new(96), queue,
             content: RefCell::new(if kind == Kind::Dashboard { Content::Dashboard(DashboardView::default()) } else { Content::Call(CallView::default()) }),
             controls: RefCell::new(Vec::new()), paint: RefCell::new(PaintResources::new(96, kind)?), resize,
             call_controls:Cell::new(false),call_details:Cell::new(false),answer_expanded:Cell::new(false),glass:Cell::new(false),review_hotkey:Cell::new(ReviewHotkey::Inactive),rounded_size:Cell::new((0,0,0)),pointer:Cell::new(None),_rich:if kind==Kind::Call{Some(native_rich::Library::load()?)}else{None} });
         let style=overlay_style(kind,theme::graphite(),state.paint.borrow().high_contrast);
+        let custom=custom_call_frame(kind,theme::graphite(),state.paint.borrow().high_contrast);
+        let ex=WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT|WS_EX_TOPMOST;
+        let ex=if kind==Kind::Call{WINDOW_EX_STYLE(call_extended_style(ex.0,custom))}else{ex};
         let hwnd = unsafe {
             let instance = GetModuleHandleW(None)?;
             let class = WNDCLASSW { style:CS_DBLCLKS, lpfnWndProc: Some(wndproc), hInstance: instance.into(), lpszClassName: w!("NotchLiteAssistOverlay"),
                 hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS { return Err(Error::from_win32()); }
-            CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT | WS_EX_TOPMOST, w!("NotchLiteAssistOverlay"),
+            CreateWindowExW(ex, w!("NotchLiteAssistOverlay"),
                 if kind == Kind::Dashboard { w!("NotchLite · Codex dashboard") } else { w!("NotchLite · Assistente call") },
                 style, work.left, work.top, 2, 2, None, None, instance,
                 Some((&*state as *const WindowState).cast()))?
         };
         let window = Self { hwnd, state };
         WINDOWS.with(|items| items.borrow_mut().push(hwnd));
-        window.apply_capture_policy()?;
+        if kind==Kind::Call{initialize_call_composition(hwnd,custom)?;}else{window.apply_capture_policy()?;}
+        window.state.presentation_ready.set(true);
         window.update_glass();
         create_controls(hwnd, &window.state)?;
         window.state.updating.set(false);
@@ -694,7 +733,7 @@ impl OverlayWindow {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         crate::window_policy::apply(self.hwnd)
     }
-    fn show(&self) { if !render_check::active() && !self.state.destroyed.get() && !QUITTING.with(Cell::get) { unsafe { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); } sync_review_hotkey_from_content(self.hwnd,&self.state); } }
+    fn show(&self) { if !render_check::active() && !self.state.destroyed.get() && self.state.presentation_ready.get() && !QUITTING.with(Cell::get) { unsafe { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); } sync_review_hotkey_from_content(self.hwnd,&self.state); } }
     fn position(&self, rect: ScreenRect, dpi: u32) -> Result<()> {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         if dpi == 0 { return Err(Error::new(E_FAIL, "Overlay DPI is unavailable")); }
@@ -1947,6 +1986,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layered_call_variant_preserves_activation_and_child_navigation_without_frame_edges(){
+        let common=(WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT|WS_EX_TOPMOST).0;
+        let edges=(WS_EX_WINDOWEDGE|WS_EX_CLIENTEDGE|WS_EX_STATICEDGE|WS_EX_DLGMODALFRAME).0;
+        let layered=call_extended_style(common|edges,true);
+        assert_eq!(layered&common,common);assert_ne!(layered&WS_EX_LAYERED.0,0);
+        assert_eq!(layered&edges,0);
+        assert_eq!(layered&(WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_NOREDIRECTIONBITMAP).0,0);
+        assert_eq!(call_extended_style(layered,false),common,"Accessible/native fallback releases only our layering bit");
+        assert_eq!(call_extended_style(layered,true),layered,"Stable style never needs a transient bit toggle");
+        assert_eq!(overlay_style(Kind::Call,true,false).0&(WS_THICKFRAME|WS_CAPTION).0,0);
+        assert_ne!(overlay_style(Kind::Call,true,true).0&WS_THICKFRAME.0,0);
+    }
     #[test]
     fn call_focus_is_an_interior_underline_at_each_supported_dpi(){
         for dpi in [96,120,144,192]{
