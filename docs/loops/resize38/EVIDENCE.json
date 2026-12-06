@@ -1,0 +1,1847 @@
+{
+  "version": "0.1.38",
+  "date": "2026-12-06",
+  "branch": "agent/resize-alignment38",
+  "binary": {
+    "sha256": "4ca99945d4d7980ea49c07dd8bce091c8a1f39d68e9ee02516494a8233d69041",
+    "bytes": 2810880
+  },
+  "testsPassed": 318,
+  "sourceInputs": {
+    "assets/icon/ada_16.png": "80c28db6aabd56e0bb77d13998383352dabc7324ff4ef8a79f67e31772650abf",
+    "assets/icon/ada_32.png": "d652feae6dd681a23563da970fb4a76cd12bfac041aa2543888e20186f7825ee",
+    "assets/waving_hand_96.png": "e277aa4f570bff34fe252930d45f321c002934c1d959ff94add73cdb02a324f9",
+    "Cargo.lock": "53f25ea3f9be7298590f69e9cdd6e7344d0d40fdd726a5a77f95ea222f9033db",
+    "Cargo.toml": "5068f71b36e3deefba806c8ba5ad46b3a792def7502ae387ef9b1c06cfeb0a62",
+    "docs/design/call-capsule23/tokens.json": "1be9dea3b73632a5769732300b47a11c62e2682719946d093823bb101d93e66d",
+    "src/anim.rs": "263d4f1965252c29044de039dedd06fbc0b639416a0f91750ae90623e072e666",
+    "src/assist_glass.rs": "4bbcf48ca8379071c4ca992bbdc868e2e3dd8a4b61f931a20a1a173b2cfe588f",
+    "src/assist_layout.rs": "8bed2fb6253b4584a0bd93704d4cc011696d7320e435cd75b235306e872ded8c",
+    "src/assist_metrics.rs": "f98a4d44027b50cf6c135ed182fc842a5c54c7f52ed91fcdc70d5c7f72abf302",
+    "src/assist_overlay.rs": "9942cad9e9b679635611fc6a0cd1ae0952dd5509a82a1011fc711069066970d8",
+    "src/assist_overlay/answer.rs": "c414e992f9acb5b931e1e1821b380e262bf87da26f17871b2dc1e385db9e57ac",
+    "src/assist_overlay/native_combo.rs": "98fb6d7a79d41b625659965d03e78a0c172b567c8e37d7619567ea0d197234fd",
+    "src/assist_overlay/native_rich.rs": "035923147a68ae7dd4539785eb322a6b75fe9e1c692b5103d12f46799c603c4a",
+    "src/assist_overlay/render_check.rs": "80f622c589cf5e8e13c05c7b6d296e13d63dd6d61bfe42f9cffaa04e1f200098",
+    "src/assist_overlay/shell.rs": "213bcc8ba973e80b843afef3e098e23543a52dfddfc61627f39faf0e4519a770",
+    "src/assist_style.rs": "0017767104092978c4467d9ebe873fbcf9deb125c2c0df52214909f3f5a8acba",
+    "src/assist_text.rs": "f734f9e38580e1149e027a5019665a5301884f9ad94fa1ecbe0019fc4103deab",
+    "src/assist.rs": "22907757181ee77dd52a4dda05cacaad935c4e5a5370ca309ee3667a8abb87e4",
+    "src/call_ai.rs": "615e63827f6601c598760aed7609550978f4fe3dac5a04fcec4959c74754d2dd",
+    "src/call_audio.rs": "879c1ab8c5cc65c9afa45a30b603691aedd71d43c7c06936b8a1ae9c7c9c690e",
+    "src/call_audio/capture.rs": "dce1de78ccbc7daf88ef85548ac081ea86633e09995987fadad4471e7feeaa9f",
+    "src/call_audio/windows.rs": "13451aaf9c00de7fa139de1294aa345f7dbc371c30aad821cf4a7fba950692e3",
+    "src/call_coach.rs": "af0eabab078716f972b04f6f746803c69c24e50abddeb36ef39aac7a6a722ffb",
+    "src/call_panel_position.rs": "1fa26d2136df3f542825beb3d8f41e30e5cd086d861c167e9b364b5814b965f5",
+    "src/call_panel_size.rs": "465eea164051b98f971110aa70ea5fe09d19fef48a1f94bd2e9733c9d93484f7",
+    "src/call_session.rs": "9dbc5b0b7b1077a8f1df8a45f98803036a60814ec42b114b2258d64439a997ac",
+    "src/call_stt.rs": "dd0bbc305d844216b68cf649916351a75788f8578be1aa751ed0a4d64a18530e",
+    "src/call_tasks.rs": "83352d12a72b0a823a4c8bc4711efb1e4398ae962cefd747844fdc2d7e768c26",
+    "src/codex_bridge.rs": "5772bb830538fc93bdb407cb8993cdccedfb8c94200e3f903b56cd8c0dd5a3e5",
+    "src/codex_bridge/protocol.rs": "28477d944353dff7610ea5ef256d71e949efaea1f9ae479c5755c61d90f43f01",
+    "src/codex_bridge/transport.rs": "ec6fca8ce9d56e7b3b6badff1dae38bb7ed226a7985c646100d13e1faabb6873",
+    "src/codex_diagnostic.rs": "4e6a418ca4ce1f804ddab8ff357ccfe8db066e42419c8a39bbf5abc4e8e8c99a",
+    "src/codex_server.rs": "8417d1cc4112a511c6a6f26f566f56517a040e262c113f3aecb35fa06e9f5168",
+    "src/desktop_clock.rs": "1bb2aec2f50188daa07af43ca23a37c8626aaae1e3d7728f84324be37dcdb667",
+    "src/droptarget.rs": "e8d7138bdf973494733a146d8482b5a78d8c93bc6159d92df6a0d927efb864ac",
+    "src/gfx.rs": "a7a1218f82755bb9888318ff57111a81a943105a88b1b1d2f4aabf3dc045c84f",
+    "src/http.rs": "9630ee1c4df759ff6999a99909e7342ee0fbf0a8ac606217e5a177521dd152b0",
+    "src/main.rs": "33a05c42313729ec8699362378f09168820a14155f0aab0d5787ec41fa25e994",
+    "src/mascot.rs": "fcb7bf2d9df71e90de87f7ae95fc9614d7c9b03e231b43d195ad9ed463b03f28",
+    "src/navigation.rs": "d348d2abd8b8a3c3d5e944e976c4ad61a5a30f51a6f823491f73a16ed9636c3e",
+    "src/notch_monitor.rs": "01e13422203080dd70be0560d257036bdd82d815f284a821caefc8a86c1c7ab3",
+    "src/pages/calendar.rs": "e209ed8f117fd87427a3ed0d4d9f577a21a8bdb55dee85304743759633554208",
+    "src/pages/claude.rs": "c45d8b1446fa77f9de1c931f25a471ab942654378cb97be4b432d519f59ab385",
+    "src/pages/focus.rs": "f8626d581f31dff030779aa54adb2bb7a6af1d54c2ce67c022ab66c7dfd95a54",
+    "src/pages/football.rs": "8661b26cd740c94f1513fb7ea65085e1a750bd6400c257b0e326ebb957b19934",
+    "src/pages/media.rs": "66acd8df0900d0b11bb49430dc355aa0df0d0b2c92cceac5791c1f9d511d78c6",
+    "src/pages/mod.rs": "a8f6066da0f95bd3f25b4e1046a425d311f5ba629363e31db4c0a96139fecef8",
+    "src/pages/notifications.rs": "eb154ce69c1341b08b3043ff184c2fa5de74204b862ae757a4840167c658fe52",
+    "src/pages/phone.rs": "97a1b4de6311d7313d8f89e2cab4d93a1ef84fb940b8799bd90f89187be15ff5",
+    "src/pages/settings.rs": "7e12aae8ce4399b4116cb0a5f237a672e2d87e327d1f826496d50194fa252b42",
+    "src/pages/shelf.rs": "b9245c8996ebba1b0f167fae7be056c4b363699ff9240f9188333f71ca556d16",
+    "src/pages/system.rs": "b785a5701ed78d6dc20c331422a0e0ab5804bf4ad7c4be7b38d9bd2c23f48c39",
+    "src/pages/textfield.rs": "131a1762c2d8c86dc46d3466251f4a8815db984fea6b6aeb0e95da88e2470fea",
+    "src/pages/todo.rs": "21b5feddf82377ffaec65a16b0e3fab202c27afd98fa099c41117b1055a9be5d",
+    "src/pages/weather.rs": "af31f1e8606f3e78725c59a8594db87a55361446891d3a028d66eeb8010e631b",
+    "src/phone_qr.rs": "71e3fe501986de684254e8572e5246d26135abe7360ff6cc7a07203a5961ca94",
+    "src/phone.rs": "69c9b3f69b09ccfa15736b0de0c957872a8185bcc73218f6501fa883d0bd193e",
+    "src/phone/wire.rs": "5782749a71d89c1a05df996ad42e4928c9eb0db8d03a33845756a3ca2c8cfbd3",
+    "src/profile.rs": "72d27d7a567dc0dc1115bdc765295ead34c08d22a0e4ad5ab3edbb26d83cec32",
+    "src/quick_actions.rs": "1daf5f80778c7543bb924f57c91ee90e14226c0679057041d6c0295c658262e4",
+    "src/shell.rs": "72887755b564a975ca97d2aaf56f4b5a07ec9902ef3043b42ef45e565a134c3b",
+    "src/store.rs": "a6ee9e04817cdd5b8c9bab89311e0399bca759dcd2e9eb9a53140222d9102f34",
+    "src/theme.rs": "d4a939ae6fe0fd6733ef65ce0a94eee5542333ae50a43ea18202007500e3d94b",
+    "src/window_policy.rs": "338f76cdbead84547c1bb4cfa252881b1eb769bc9aad22ce03895acfdc6ec645",
+    "src/worker.rs": "1cf0b0af82305f362651e29aaa1309e4ec1d26208b8d096e4cd3847ffc909ec6"
+  },
+  "graphSnapshotSha256": "0bf46574f7c4e3705162a622529f09081b2f3dd37c7492daabb18949fcc30a76",
+  "nativeStates": [
+    {
+      "state": "controls-min-busy",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "44809916e63981f6d817643c9b5bc3ac1f4315ba2b17ca11d71d92761f2fce95"
+    },
+    {
+      "state": "filled-context",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "ff53788a91c84101fdf18da5a62ffa7e64a560c12ffe585978d46a0a8ba96454"
+    },
+    {
+      "state": "small-busy",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "730a3590ac6b5f9bfca588ea35b58f9088831b6766b79bb181ff82e38583b36c"
+    },
+    {
+      "state": "response",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "60dc17129db9ef3dbd3cc0e35971e6ade94687139a84296b5048fc7691c95e37"
+    },
+    {
+      "state": "response-expanded",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "be083fff0ab3701290e371f7253d12fe0613c0859023d66ee7ea382cf01e16d2"
+    },
+    {
+      "state": "idle",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "96ac50ab48c28d9e23457c2fc4f58e0c6661b0d02e4e7261d774b3de50283014"
+    },
+    {
+      "state": "busy",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "156b61c825b28e598814be879038c9b9f8baf116229ebd637b6ee211131e658c"
+    },
+    {
+      "state": "controls",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "ac7f03fb2714db7b2dfc7b89170611ecc03725d9e8a0b32916ead6e4b4934666"
+    },
+    {
+      "state": "controls-active",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "44a95af74a6c09f3d868e3cc4593987bd0d3d58b446afb308f9f62474b139035"
+    },
+    {
+      "state": "controls-busy",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "68a07866906911978f58f2dc67b84955fb4b5977619f49731ff5711c889f20a9"
+    },
+    {
+      "state": "selection",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "2ba9000481f8ba636fdaadbe4ca25b6104321a2b2db1506596a9a41b085f5230"
+    },
+    {
+      "state": "error",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "662009566979fdaea4bf3c66c0c94a18a52f9529175a4a7ac01d650c8394eed5"
+    },
+    {
+      "state": "details",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "7d649b14df37aa41dee97406661522d6419a2aed074c1e5e3061eea985e94ec0"
+    },
+    {
+      "state": "transcribe-only",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "a197b620f9b098949841e5da3c497f3efc55054f18169ae65ad0d8f43e384839"
+    },
+    {
+      "state": "vocabulary",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "c47de8503e843aa8fe982d7ba4abd05c70a22f6f2c4f4245fcada54ac9c8fb6d"
+    },
+    {
+      "state": "setup",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "471adcf18792f2af54b91ad1db67aace12a68aa8700c01598622db606cb53050"
+    },
+    {
+      "state": "reference",
+      "returncode": 0,
+      "stderr": "",
+      "pngSha256": "4b4b16d33160a44329f887ac3514f2f15e2312269633a01c689c42e5793cf24d"
+    }
+  ],
+  "resize38": {
+    "cancelAndCaptureLossRestore": true,
+    "frames": [
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28440,
+          -28640
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28440,
+            -28640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28440,
+            -28640
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            182,
+            14,
+            244,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": 28,
+          "width": 560
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            534,
+            1
+          ],
+          [
+            20,
+            1,
+            540,
+            2
+          ],
+          [
+            17,
+            2,
+            543,
+            3
+          ],
+          [
+            16,
+            3,
+            544,
+            4
+          ],
+          [
+            14,
+            4,
+            546,
+            5
+          ],
+          [
+            13,
+            5,
+            547,
+            6
+          ],
+          [
+            11,
+            6,
+            549,
+            7
+          ],
+          [
+            10,
+            7,
+            550,
+            8
+          ],
+          [
+            8,
+            8,
+            552,
+            10
+          ],
+          [
+            7,
+            10,
+            553,
+            11
+          ],
+          [
+            6,
+            11,
+            554,
+            13
+          ],
+          [
+            5,
+            13,
+            555,
+            14
+          ],
+          [
+            4,
+            14,
+            556,
+            16
+          ],
+          [
+            3,
+            16,
+            557,
+            17
+          ],
+          [
+            2,
+            17,
+            558,
+            20
+          ],
+          [
+            1,
+            20,
+            559,
+            26
+          ],
+          [
+            0,
+            26,
+            560,
+            334
+          ],
+          [
+            1,
+            334,
+            559,
+            340
+          ],
+          [
+            2,
+            340,
+            558,
+            343
+          ],
+          [
+            3,
+            343,
+            557,
+            344
+          ],
+          [
+            4,
+            344,
+            556,
+            346
+          ],
+          [
+            5,
+            346,
+            555,
+            347
+          ],
+          [
+            6,
+            347,
+            554,
+            349
+          ],
+          [
+            7,
+            349,
+            553,
+            350
+          ],
+          [
+            8,
+            350,
+            552,
+            352
+          ],
+          [
+            10,
+            352,
+            550,
+            353
+          ],
+          [
+            11,
+            353,
+            549,
+            354
+          ],
+          [
+            13,
+            354,
+            547,
+            355
+          ],
+          [
+            14,
+            355,
+            546,
+            356
+          ],
+          [
+            16,
+            356,
+            544,
+            357
+          ],
+          [
+            17,
+            357,
+            543,
+            358
+          ],
+          [
+            20,
+            358,
+            540,
+            359
+          ],
+          [
+            26,
+            359,
+            534,
+            360
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 12,
+        "roundedRegionMatchesCurrentSize": true
+      },
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28180,
+          -28480
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28180,
+            -28480
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28180,
+            -28480
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            182,
+            14,
+            244,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": 28,
+          "width": 820
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            794,
+            1
+          ],
+          [
+            20,
+            1,
+            800,
+            2
+          ],
+          [
+            17,
+            2,
+            803,
+            3
+          ],
+          [
+            16,
+            3,
+            804,
+            4
+          ],
+          [
+            14,
+            4,
+            806,
+            5
+          ],
+          [
+            13,
+            5,
+            807,
+            6
+          ],
+          [
+            11,
+            6,
+            809,
+            7
+          ],
+          [
+            10,
+            7,
+            810,
+            8
+          ],
+          [
+            8,
+            8,
+            812,
+            10
+          ],
+          [
+            7,
+            10,
+            813,
+            11
+          ],
+          [
+            6,
+            11,
+            814,
+            13
+          ],
+          [
+            5,
+            13,
+            815,
+            14
+          ],
+          [
+            4,
+            14,
+            816,
+            16
+          ],
+          [
+            3,
+            16,
+            817,
+            17
+          ],
+          [
+            2,
+            17,
+            818,
+            20
+          ],
+          [
+            1,
+            20,
+            819,
+            26
+          ],
+          [
+            0,
+            26,
+            820,
+            494
+          ],
+          [
+            1,
+            494,
+            819,
+            500
+          ],
+          [
+            2,
+            500,
+            818,
+            503
+          ],
+          [
+            3,
+            503,
+            817,
+            504
+          ],
+          [
+            4,
+            504,
+            816,
+            506
+          ],
+          [
+            5,
+            506,
+            815,
+            507
+          ],
+          [
+            6,
+            507,
+            814,
+            509
+          ],
+          [
+            7,
+            509,
+            813,
+            510
+          ],
+          [
+            8,
+            510,
+            812,
+            512
+          ],
+          [
+            10,
+            512,
+            810,
+            513
+          ],
+          [
+            11,
+            513,
+            809,
+            514
+          ],
+          [
+            13,
+            514,
+            807,
+            515
+          ],
+          [
+            14,
+            515,
+            806,
+            516
+          ],
+          [
+            16,
+            516,
+            804,
+            517
+          ],
+          [
+            17,
+            517,
+            803,
+            518
+          ],
+          [
+            20,
+            518,
+            800,
+            519
+          ],
+          [
+            26,
+            519,
+            794,
+            520
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 13,
+        "roundedRegionMatchesCurrentSize": true
+      },
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28700,
+          -28680
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28700,
+            -28680
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28700,
+            -28680
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            30,
+            14,
+            92,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": null,
+          "width": 300
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            274,
+            1
+          ],
+          [
+            20,
+            1,
+            280,
+            2
+          ],
+          [
+            17,
+            2,
+            283,
+            3
+          ],
+          [
+            16,
+            3,
+            284,
+            4
+          ],
+          [
+            14,
+            4,
+            286,
+            5
+          ],
+          [
+            13,
+            5,
+            287,
+            6
+          ],
+          [
+            11,
+            6,
+            289,
+            7
+          ],
+          [
+            10,
+            7,
+            290,
+            8
+          ],
+          [
+            8,
+            8,
+            292,
+            10
+          ],
+          [
+            7,
+            10,
+            293,
+            11
+          ],
+          [
+            6,
+            11,
+            294,
+            13
+          ],
+          [
+            5,
+            13,
+            295,
+            14
+          ],
+          [
+            4,
+            14,
+            296,
+            16
+          ],
+          [
+            3,
+            16,
+            297,
+            17
+          ],
+          [
+            2,
+            17,
+            298,
+            20
+          ],
+          [
+            1,
+            20,
+            299,
+            26
+          ],
+          [
+            0,
+            26,
+            300,
+            294
+          ],
+          [
+            1,
+            294,
+            299,
+            300
+          ],
+          [
+            2,
+            300,
+            298,
+            303
+          ],
+          [
+            3,
+            303,
+            297,
+            304
+          ],
+          [
+            4,
+            304,
+            296,
+            306
+          ],
+          [
+            5,
+            306,
+            295,
+            307
+          ],
+          [
+            6,
+            307,
+            294,
+            309
+          ],
+          [
+            7,
+            309,
+            293,
+            310
+          ],
+          [
+            8,
+            310,
+            292,
+            312
+          ],
+          [
+            10,
+            312,
+            290,
+            313
+          ],
+          [
+            11,
+            313,
+            289,
+            314
+          ],
+          [
+            13,
+            314,
+            287,
+            315
+          ],
+          [
+            14,
+            315,
+            286,
+            316
+          ],
+          [
+            16,
+            316,
+            284,
+            317
+          ],
+          [
+            17,
+            317,
+            283,
+            318
+          ],
+          [
+            20,
+            318,
+            280,
+            319
+          ],
+          [
+            26,
+            319,
+            274,
+            320
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 14,
+        "roundedRegionMatchesCurrentSize": true
+      },
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28320,
+          -28560
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28320,
+            -28560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28320,
+            -28560
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            182,
+            14,
+            244,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": 28,
+          "width": 680
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            654,
+            1
+          ],
+          [
+            20,
+            1,
+            660,
+            2
+          ],
+          [
+            17,
+            2,
+            663,
+            3
+          ],
+          [
+            16,
+            3,
+            664,
+            4
+          ],
+          [
+            14,
+            4,
+            666,
+            5
+          ],
+          [
+            13,
+            5,
+            667,
+            6
+          ],
+          [
+            11,
+            6,
+            669,
+            7
+          ],
+          [
+            10,
+            7,
+            670,
+            8
+          ],
+          [
+            8,
+            8,
+            672,
+            10
+          ],
+          [
+            7,
+            10,
+            673,
+            11
+          ],
+          [
+            6,
+            11,
+            674,
+            13
+          ],
+          [
+            5,
+            13,
+            675,
+            14
+          ],
+          [
+            4,
+            14,
+            676,
+            16
+          ],
+          [
+            3,
+            16,
+            677,
+            17
+          ],
+          [
+            2,
+            17,
+            678,
+            20
+          ],
+          [
+            1,
+            20,
+            679,
+            26
+          ],
+          [
+            0,
+            26,
+            680,
+            414
+          ],
+          [
+            1,
+            414,
+            679,
+            420
+          ],
+          [
+            2,
+            420,
+            678,
+            423
+          ],
+          [
+            3,
+            423,
+            677,
+            424
+          ],
+          [
+            4,
+            424,
+            676,
+            426
+          ],
+          [
+            5,
+            426,
+            675,
+            427
+          ],
+          [
+            6,
+            427,
+            674,
+            429
+          ],
+          [
+            7,
+            429,
+            673,
+            430
+          ],
+          [
+            8,
+            430,
+            672,
+            432
+          ],
+          [
+            10,
+            432,
+            670,
+            433
+          ],
+          [
+            11,
+            433,
+            669,
+            434
+          ],
+          [
+            13,
+            434,
+            667,
+            435
+          ],
+          [
+            14,
+            435,
+            666,
+            436
+          ],
+          [
+            16,
+            436,
+            664,
+            437
+          ],
+          [
+            17,
+            437,
+            663,
+            438
+          ],
+          [
+            20,
+            438,
+            660,
+            439
+          ],
+          [
+            26,
+            439,
+            654,
+            440
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 15,
+        "roundedRegionMatchesCurrentSize": true
+      },
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28580,
+          -28640
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28580,
+            -28640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28580,
+            -28640
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            152,
+            14,
+            206,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": 28,
+          "width": 420
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            394,
+            1
+          ],
+          [
+            20,
+            1,
+            400,
+            2
+          ],
+          [
+            17,
+            2,
+            403,
+            3
+          ],
+          [
+            16,
+            3,
+            404,
+            4
+          ],
+          [
+            14,
+            4,
+            406,
+            5
+          ],
+          [
+            13,
+            5,
+            407,
+            6
+          ],
+          [
+            11,
+            6,
+            409,
+            7
+          ],
+          [
+            10,
+            7,
+            410,
+            8
+          ],
+          [
+            8,
+            8,
+            412,
+            10
+          ],
+          [
+            7,
+            10,
+            413,
+            11
+          ],
+          [
+            6,
+            11,
+            414,
+            13
+          ],
+          [
+            5,
+            13,
+            415,
+            14
+          ],
+          [
+            4,
+            14,
+            416,
+            16
+          ],
+          [
+            3,
+            16,
+            417,
+            17
+          ],
+          [
+            2,
+            17,
+            418,
+            20
+          ],
+          [
+            1,
+            20,
+            419,
+            26
+          ],
+          [
+            0,
+            26,
+            420,
+            334
+          ],
+          [
+            1,
+            334,
+            419,
+            340
+          ],
+          [
+            2,
+            340,
+            418,
+            343
+          ],
+          [
+            3,
+            343,
+            417,
+            344
+          ],
+          [
+            4,
+            344,
+            416,
+            346
+          ],
+          [
+            5,
+            346,
+            415,
+            347
+          ],
+          [
+            6,
+            347,
+            414,
+            349
+          ],
+          [
+            7,
+            349,
+            413,
+            350
+          ],
+          [
+            8,
+            350,
+            412,
+            352
+          ],
+          [
+            10,
+            352,
+            410,
+            353
+          ],
+          [
+            11,
+            353,
+            409,
+            354
+          ],
+          [
+            13,
+            354,
+            407,
+            355
+          ],
+          [
+            14,
+            355,
+            406,
+            356
+          ],
+          [
+            16,
+            356,
+            404,
+            357
+          ],
+          [
+            17,
+            357,
+            403,
+            358
+          ],
+          [
+            20,
+            358,
+            400,
+            359
+          ],
+          [
+            26,
+            359,
+            394,
+            360
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 16,
+        "roundedRegionMatchesCurrentSize": true
+      },
+      {
+        "bounds": [
+          -29000,
+          -29000,
+          -28480,
+          -28560
+        ],
+        "composition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -29000,
+            -29000,
+            -28480,
+            -28560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -29000,
+            -29000,
+            -28480,
+            -28560
+          ]
+        },
+        "header": {
+          "actualNativeStatusFontMeasured": true,
+          "baseline": 28,
+          "controls": false,
+          "descriptors": [],
+          "languageBaseline": 28,
+          "statusActualBounds": [
+            182,
+            14,
+            244,
+            31
+          ],
+          "statusBaseline": 28,
+          "titleBaseline": 28,
+          "width": 520
+        },
+        "nativeWindowRegionBands": [
+          [
+            26,
+            0,
+            494,
+            1
+          ],
+          [
+            20,
+            1,
+            500,
+            2
+          ],
+          [
+            17,
+            2,
+            503,
+            3
+          ],
+          [
+            16,
+            3,
+            504,
+            4
+          ],
+          [
+            14,
+            4,
+            506,
+            5
+          ],
+          [
+            13,
+            5,
+            507,
+            6
+          ],
+          [
+            11,
+            6,
+            509,
+            7
+          ],
+          [
+            10,
+            7,
+            510,
+            8
+          ],
+          [
+            8,
+            8,
+            512,
+            10
+          ],
+          [
+            7,
+            10,
+            513,
+            11
+          ],
+          [
+            6,
+            11,
+            514,
+            13
+          ],
+          [
+            5,
+            13,
+            515,
+            14
+          ],
+          [
+            4,
+            14,
+            516,
+            16
+          ],
+          [
+            3,
+            16,
+            517,
+            17
+          ],
+          [
+            2,
+            17,
+            518,
+            20
+          ],
+          [
+            1,
+            20,
+            519,
+            26
+          ],
+          [
+            0,
+            26,
+            520,
+            414
+          ],
+          [
+            1,
+            414,
+            519,
+            420
+          ],
+          [
+            2,
+            420,
+            518,
+            423
+          ],
+          [
+            3,
+            423,
+            517,
+            424
+          ],
+          [
+            4,
+            424,
+            516,
+            426
+          ],
+          [
+            5,
+            426,
+            515,
+            427
+          ],
+          [
+            6,
+            427,
+            514,
+            429
+          ],
+          [
+            7,
+            429,
+            513,
+            430
+          ],
+          [
+            8,
+            430,
+            512,
+            432
+          ],
+          [
+            10,
+            432,
+            510,
+            433
+          ],
+          [
+            11,
+            433,
+            509,
+            434
+          ],
+          [
+            13,
+            434,
+            507,
+            435
+          ],
+          [
+            14,
+            435,
+            506,
+            436
+          ],
+          [
+            16,
+            436,
+            504,
+            437
+          ],
+          [
+            17,
+            437,
+            503,
+            438
+          ],
+          [
+            20,
+            438,
+            500,
+            439
+          ],
+          [
+            26,
+            439,
+            494,
+            440
+          ]
+        ],
+        "rawSelectionRetained": true,
+        "redrawApiAccepted": true,
+        "redrawFlags": 1413,
+        "redrawSequence": 17,
+        "roundedRegionMatchesCurrentSize": true
+      }
+    ],
+    "intermediatePaints": 3,
+    "leftTopAnchorStable": true,
+    "noPerMoveWrites": true,
+    "physicalCompositorMotionVerified": false,
+    "placementRefreshKeepsPosition": true,
+    "reachableBottomRight": true,
+    "releaseWritesOnce": true
+  },
+  "headers": {
+    "response": {
+      "actualNativeStatusFontMeasured": true,
+      "baseline": 28,
+      "controls": false,
+      "descriptors": [],
+      "languageBaseline": 28,
+      "statusActualBounds": [
+        182,
+        14,
+        244,
+        31
+      ],
+      "statusBaseline": 28,
+      "titleBaseline": 28,
+      "width": 560
+    },
+    "controls": {
+      "actualNativeStatusFontMeasured": true,
+      "baseline": 28,
+      "controls": true,
+      "descriptors": [
+        {
+          "baseline": 74,
+          "glyphHeight": 17,
+          "id": 223,
+          "nativeFontMatchesLabel": true,
+          "text": "&Sorgente audio",
+          "top": 60
+        },
+        {
+          "baseline": 74,
+          "glyphHeight": 17,
+          "id": 224,
+          "nativeFontMatchesLabel": true,
+          "text": "&Lingua",
+          "top": 60
+        }
+      ],
+      "languageBaseline": 28,
+      "statusActualBounds": [
+        182,
+        14,
+        244,
+        31
+      ],
+      "statusBaseline": 28,
+      "titleBaseline": 28,
+      "width": 560
+    },
+    "small-busy": {
+      "actualNativeStatusFontMeasured": true,
+      "baseline": 28,
+      "controls": false,
+      "descriptors": [],
+      "languageBaseline": 28,
+      "statusActualBounds": [
+        30,
+        14,
+        92,
+        31
+      ],
+      "statusBaseline": 28,
+      "titleBaseline": null,
+      "width": 300
+    },
+    "controls-min-busy": {
+      "actualNativeStatusFontMeasured": true,
+      "baseline": 28,
+      "controls": true,
+      "descriptors": [
+        {
+          "baseline": 74,
+          "glyphHeight": 17,
+          "id": 223,
+          "nativeFontMatchesLabel": true,
+          "text": "&Sorgente audio",
+          "top": 60
+        },
+        {
+          "baseline": 74,
+          "glyphHeight": 17,
+          "id": 224,
+          "nativeFontMatchesLabel": true,
+          "text": "&Lingua",
+          "top": 60
+        }
+      ],
+      "languageBaseline": 28,
+      "statusActualBounds": [
+        182,
+        14,
+        244,
+        31
+      ],
+      "statusBaseline": 28,
+      "titleBaseline": 28,
+      "width": 520
+    }
+  },
+  "images": {
+    "controls-min-busy.png": "44809916e63981f6d817643c9b5bc3ac1f4315ba2b17ca11d71d92761f2fce95",
+    "controls.png": "ac7f03fb2714db7b2dfc7b89170611ecc03725d9e8a0b32916ead6e4b4934666",
+    "response-resize-0.png": "49da78c3ca995d8607e5b139667aaecaaad863d62771666a2a03db67d7477dda",
+    "response-resize-1.png": "ff0794cb7f208672941c26ad8f6fbc666c5af2a29f81dafec9e8e8eb4bbb42cf",
+    "response-resize-2.png": "5ab37e198f048d05654d7c89e13e3ef09e04e84e45f79660533da9dc327fa65b",
+    "response.png": "60dc17129db9ef3dbd3cc0e35971e6ade94687139a84296b5048fc7691c95e37"
+  },
+  "normalAppStarted": false,
+  "desktopUsed": false,
+  "audioOrAIInvoked": false,
+  "installed": false,
+  "installationStatus": "ready; installed0.1.37 still running",
+  "physicalCompositorMotionVerified": false,
+  "ramMeasured": false,
+  "coverage": [
+    "production bottom-right pointer messages on never-shown owned HWND",
+    "grow/shrink/minimum300x320; Escape/capture-loss rollback; single release commit",
+    "actual native region bands and intermediate memory-DIB renders",
+    "two native reader bounds, raw text and selection; actual header font metrics"
+  ],
+  "limits": [
+    "intermediate paint exports do not prove physical flicker-free animation",
+    "intermediate region mask and two editors do not assert every child HWND bound",
+    "native DPI96; geometry unit tests cover96/120/144/192",
+    "high contrast retains existing native resize edges",
+    "no real call, sharing-client check or new RAM profile"
+  ]
+}

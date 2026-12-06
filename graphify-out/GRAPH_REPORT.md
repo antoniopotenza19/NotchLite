@@ -5,12 +5,12 @@ Local AST only. No application code, LLM backend or network command was run by t
 # Graph Report - src  (2026-12-06)
 
 ## Corpus Check
-- 60 files · ~101,373 words
+- 60 files · ~102,115 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2823 nodes · 7694 edges · 80 communities (78 shown, 2 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 86 edges (avg confidence: 0.8)
+- 2839 nodes · 7768 edges · 76 communities (74 shown, 2 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 96 edges (avg confidence: 0.8)
 - Token cost: 0 input · 0 output
 
 ## Community Hubs (Navigation)
@@ -21,6 +21,7 @@ Local AST only. No application code, LLM backend or network command was run by t
 - [[_COMMUNITY_call_stt|call_stt]]
 - [[_COMMUNITY_gfx|gfx]]
 - [[_COMMUNITY_media|media]]
+- [[_COMMUNITY_render_check|render_check]]
 - [[_COMMUNITY_phone|phone]]
 - [[_COMMUNITY_wire|wire]]
 - [[_COMMUNITY_transport|transport]]
@@ -30,28 +31,27 @@ Local AST only. No application code, LLM backend or network command was run by t
 - [[_COMMUNITY_protocol|protocol]]
 - [[_COMMUNITY_claude|claude]]
 - [[_COMMUNITY_desktop_clock|desktop_clock]]
-- [[_COMMUNITY_codex_bridge|codex_bridge]]
 - [[_COMMUNITY_capture|capture]]
+- [[_COMMUNITY_codex_bridge|codex_bridge]]
 - [[_COMMUNITY_droptarget|droptarget]]
 - [[_COMMUNITY_calendar|calendar]]
 - [[_COMMUNITY_assist_overlay|assist_overlay]]
-- [[_COMMUNITY_weather|weather]]
 - [[_COMMUNITY_assist_overlay|assist_overlay]]
+- [[_COMMUNITY_assist_overlay|assist_overlay]]
+- [[_COMMUNITY_weather|weather]]
 - [[_COMMUNITY_settings|settings]]
 - [[_COMMUNITY_native_rich|native_rich]]
 - [[_COMMUNITY_focus|focus]]
-- [[_COMMUNITY_todo|todo]]
 - [[_COMMUNITY_notifications|notifications]]
+- [[_COMMUNITY_todo|todo]]
 - [[_COMMUNITY_assist_layout|assist_layout]]
 - [[_COMMUNITY_phone|phone]]
 - [[_COMMUNITY_theme|theme]]
+- [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_assist_metrics|assist_metrics]]
-- [[_COMMUNITY_assist_overlay|assist_overlay]]
-- [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_call_panel_position|call_panel_position]]
 - [[_COMMUNITY_store|store]]
-- [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_call_tasks|call_tasks]]
@@ -61,7 +61,6 @@ Local AST only. No application code, LLM backend or network command was run by t
 - [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_mod|mod]]
-- [[_COMMUNITY_native_combo|native_combo]]
 - [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_mascot|mascot]]
@@ -71,17 +70,15 @@ Local AST only. No application code, LLM backend or network command was run by t
 - [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_notch_monitor|notch_monitor]]
-- [[_COMMUNITY_render_check|render_check]]
 - [[_COMMUNITY_codex_server|codex_server]]
-- [[_COMMUNITY_render_check|render_check]]
-- [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_windows|windows]]
-- [[_COMMUNITY_textfield|textfield]]
 - [[_COMMUNITY_call_panel_size|call_panel_size]]
-- [[_COMMUNITY_render_check|render_check]]
+- [[_COMMUNITY_textfield|textfield]]
 - [[_COMMUNITY_shell|shell]]
 - [[_COMMUNITY_worker|worker]]
+- [[_COMMUNITY_assist_overlay|assist_overlay]]
+- [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_assist_glass|assist_glass]]
 - [[_COMMUNITY_windows|windows]]
 - [[_COMMUNITY_assist_text|assist_text]]
@@ -92,7 +89,6 @@ Local AST only. No application code, LLM backend or network command was run by t
 - [[_COMMUNITY_assist_style|assist_style]]
 - [[_COMMUNITY_anim|anim]]
 - [[_COMMUNITY_answer|answer]]
-- [[_COMMUNITY_assist_overlay|assist_overlay]]
 - [[_COMMUNITY_main|main]]
 
 ## God Nodes (most connected - your core abstractions)
@@ -100,24 +96,24 @@ Local AST only. No application code, LLM backend or network command was run by t
 2. `Assistant` - 52 edges
 3. `String` - 52 edges
 4. `wndproc()` - 45 edges
-5. `HWND` - 41 edges
-6. `Result` - 40 edges
-7. `WindowState` - 39 edges
+5. `HWND` - 43 edges
+6. `WindowState` - 41 edges
+7. `Result` - 40 edges
 8. `CallSession` - 33 edges
 9. `MediaPage` - 32 edges
 10. `OverlayManager` - 31 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `hit_test()` --calls--> `scale()`  [INFERRED]
+  src/assist_overlay/shell.rs → src/assist_overlay.rs
+- `right_corner_target_is_inside_the_grip_and_avoids_actions_at_supported_dpi()` --calls--> `scale()`  [INFERRED]
+  src/assist_overlay/shell.rs → src/assist_overlay.rs
 - `with_app()` --calls--> `F`  [INFERRED]
   src/shell.rs → src/worker.rs
-- `closed()` --calls--> `HGDIOBJ`  [INFERRED]
-  src/assist_overlay/native_combo.rs → src/assist_overlay/render_check.rs
-- `item()` --calls--> `HGDIOBJ`  [INFERRED]
-  src/assist_overlay/native_combo.rs → src/assist_overlay/render_check.rs
-- `configure()` --calls--> `HGDIOBJ`  [INFERRED]
-  src/assist_overlay/native_rich.rs → src/assist_overlay/render_check.rs
-- `rescale_scroll()` --calls--> `scaled()`  [INFERRED]
-  src/assist_overlay/native_rich.rs → src/desktop_clock.rs
+- `configure()` --calls--> `scale()`  [INFERRED]
+  src/assist_overlay/native_combo.rs → src/assist_overlay.rs
+- `closed()` --calls--> `call_focus_mark()`  [INFERRED]
+  src/assist_overlay/native_combo.rs → src/assist_overlay.rs
 
 ## Import Cycles
 - 1-file cycle: `src/assist.rs -> src/assist.rs`
@@ -141,7 +137,7 @@ Local AST only. No application code, LLM backend or network command was run by t
 - 1-file cycle: `src/mascot.rs -> src/mascot.rs`
 - 1-file cycle: `src/shell.rs -> src/shell.rs`
 
-## Communities (80 total, 2 thin omitted)
+## Communities (76 total, 2 thin omitted)
 
 ### Community 0 - "call_ai"
 Cohesion: 0.06
@@ -171,129 +167,129 @@ Nodes (37): D2D1_COLOR_F, D2D_RECT_F, ID2D1Bitmap, ID2D1DeviceContext, ID2D1Fact
 Cohesion: 0.07
 Nodes (51): Manager, MediaProps, Cmd, ease_out_cubic(), fetch_lyrics(), fmt_time(), Hit, Layout (+43 more)
 
-### Community 7 - "phone"
+### Community 7 - "render_check"
+Cohesion: 0.08
+Nodes (64): caption(), closed(), configure(), install(), item(), procedure(), active(), args() (+56 more)
+
+### Community 8 - "phone"
 Cohesion: 0.08
 Nodes (49): CertifiedKey, KeyPair, approval_requires_exact_live_pending_request(), directory_guard(), expire(), generate_identity(), hex(), Incoming (+41 more)
 
-### Community 8 - "wire"
+### Community 9 - "wire"
 Cohesion: 0.10
 Nodes (57): ClientConnection, body_json(), call(), call_with_cert(), cancelled(), client_stream(), copy_exact(), decode() (+49 more)
 
-### Community 9 - "transport"
+### Community 10 - "transport"
 Cohesion: 0.09
 Nodes (46): AtomicUsize, ChildStdout, BlockOnce, canonical_local(), discover_cli(), discover_socket(), encode_outgoing(), escaped_sample() (+38 more)
 
-### Community 10 - "call_coach"
+### Community 11 - "call_coach"
 Cohesion: 0.10
 Nodes (46): SocketAddr, Coach, Endpoint, endpoint_is_loopback_only_and_secrets_are_not_response_data(), escaped_transcript_context_and_path_inputs_stay_bounded(), handle(), is_reparse(), local_ipc_round_trip_is_bounded_and_stop_revokes_pointer() (+38 more)
 
-### Community 11 - "shelf"
+### Community 12 - "shelf"
 Cohesion: 0.07
 Nodes (38): AtomicU32, HRESULT, IDropSource, IDropSource_Vtbl, drag_out(), DropSource, ds_add_ref(), ds_give_feedback() (+30 more)
 
-### Community 12 - "call_audio"
+### Community 13 - "call_audio"
 Cohesion: 0.09
 Nodes (42): AudioChunk, AudioMonitor, AudioSnapshot, AudioTarget, CapturePhase, CaptureStatus, concurrent_stop_waits_for_confirm_state_before_revoking_generation(), declined_candidates_stay_declined_only_for_that_identity() (+34 more)
 
-### Community 13 - "protocol"
+### Community 14 - "protocol"
 Cohesion: 0.10
-Nodes (43): BTreeSet, account_read_uses_no_token_refresh_and_blocks_api_key_actions(), answer_preserves_rpc_identity_and_is_not_a_new_turn(), create_error_releases_guard_and_account_change_invalidates_prompts(), create_is_explicit_single_flight_read_only_and_ack_registers_exact_id(), create_mismatch_cannot_be_reenabled_by_metadata_refresh_or_reload(), failed_or_closed_thread_releases_followup_guard_without_retry(), followup_uses_only_queue_and_never_steers() (+35 more)
+Nodes (44): BTreeSet, account_read_uses_no_token_refresh_and_blocks_api_key_actions(), answer_preserves_rpc_identity_and_is_not_a_new_turn(), create_error_releases_guard_and_account_change_invalidates_prompts(), create_is_explicit_single_flight_read_only_and_ack_registers_exact_id(), create_mismatch_cannot_be_reenabled_by_metadata_refresh_or_reload(), failed_or_closed_thread_releases_followup_guard_without_retry(), followup_uses_only_queue_and_never_steers() (+36 more)
 
-### Community 14 - "claude"
+### Community 15 - "claude"
 Cohesion: 0.07
-Nodes (47): ClaudePage, draw_window_card(), format_countdown(), format_weekly_reset(), json_i64(), local_offset_secs(), now_utc_ms(), parse_usage() (+39 more)
+Nodes (46): ClaudePage, draw_window_card(), format_countdown(), format_weekly_reset(), json_i64(), local_offset_secs(), now_utc_ms(), parse_usage() (+38 more)
 
-### Community 15 - "desktop_clock"
+### Community 16 - "desktop_clock"
 Cohesion: 0.08
-Nodes (46): From, HBRUSH, clock_text(), ClockWindow, color_ref(), desktop_class(), desktop_is_foreground(), drain_pending_shutdown() (+38 more)
-
-### Community 16 - "codex_bridge"
-Cohesion: 0.10
-Nodes (40): Into, RpcTransport, AccountState, AnswerKey, Approval, Bridge, check_local(), cli_executable() (+32 more)
+Nodes (45): From, clock_text(), ClockWindow, color_ref(), desktop_class(), desktop_is_foreground(), drain_pending_shutdown(), enabled() (+37 more)
 
 ### Community 17 - "capture"
 Cohesion: 0.08
 Nodes (40): Activation, activation_params(), ActivationSignal, Capture, check_windows(), Completion, Completion_Impl, decode_pcm() (+32 more)
 
-### Community 18 - "droptarget"
+### Community 18 - "codex_bridge"
+Cohesion: 0.11
+Nodes (39): Into, RpcTransport, AccountState, AnswerKey, Approval, Bridge, check_local(), cli_executable() (+31 more)
+
+### Community 19 - "droptarget"
 Cohesion: 0.09
 Nodes (39): FORMATETC, IDataObject, IDropTarget, IDropTarget_Impl, Kind, POINTL, as_web_url(), clipboard_text() (+31 more)
 
-### Community 19 - "calendar"
+### Community 20 - "calendar"
 Cohesion: 0.10
 Nodes (22): CalendarPage, Date, days_in_month(), Event, Hit, is_leap(), Layout, local_today() (+14 more)
 
-### Community 20 - "assist_overlay"
+### Community 21 - "assist_overlay"
 Cohesion: 0.09
-Nodes (39): an_invisible_interval_rearms_a_later_call_with_the_same_identity(), an_unregistered_dashboard_peer_is_cleared_without_querying_native_windows(), answer_heading_follows_expansion_while_busy_state_keeps_priority(), attention_color(), attention_tone(), AttentionTone, bounded(), bounded_dashboard() (+31 more)
+Nodes (23): CallResizeState, Rc, apply_call_region(), call_action(), call_language_is_a_bounded_trusted_choice_and_is_frozen_while_busy(), enumerate_monitors(), explicit_monitor_selection_recovers_missing_position_but_refresh_does_not(), failed_window_update_closes_provider_views_and_requests_stop() (+15 more)
 
-### Community 21 - "weather"
+### Community 22 - "assist_overlay"
+Cohesion: 0.11
+Nodes (49): Gesture, Library, MSG, ReviewHotkey, ActionQueue, an_unregistered_dashboard_peer_is_cleared_without_querying_native_windows(), apply_dashboard(), close_action() (+41 more)
+
+### Community 23 - "assist_overlay"
+Cohesion: 0.07
+Nodes (43): an_invisible_interval_rearms_a_later_call_with_the_same_identity(), answer_heading_follows_expansion_while_busy_state_keeps_priority(), attention_color(), attention_tone(), AttentionTone, bounded(), bounded_call(), bounded_dashboard() (+35 more)
+
+### Community 24 - "weather"
 Cohesion: 0.09
 Nodes (38): a_stop_before_start_prevents_the_first_refresh(), as_f32(), entry_details(), entry_symbol(), entry_temp(), feels_like_c(), fetch_forecast(), fetch_location() (+30 more)
 
-### Community 22 - "assist_overlay"
-Cohesion: 0.12
-Nodes (42): Gesture, Library, MSG, ReviewHotkey, ActionQueue, apply_dashboard(), caption_drag_hit(), clear_dashboard_peer() (+34 more)
-
-### Community 23 - "settings"
+### Community 25 - "settings"
 Cohesion: 0.11
 Nodes (32): a_failed_save_does_not_apply_the_selection_and_a_retry_can_succeed(), appearance_cycles_and_changes_no_other_preference(), assistant_monitor_cycles_only_the_supplied_secondary_devices(), changed_privacy_setting(), changed_settings(), invalid_appearance_uses_original_before_advancing(), is_row_on(), Kind (+24 more)
 
-### Community 24 - "native_rich"
+### Community 26 - "native_rich"
 Cohesion: 0.15
 Nodes (38): at_end(), class(), configure(), content(), describe(), initialize(), Input, insert_plain() (+30 more)
 
-### Community 25 - "focus"
+### Community 27 - "focus"
 Cohesion: 0.11
 Nodes (20): Btn, FocusPage, format_mm_ss(), Layout, LocalDate, Phase, State, Activity (+12 more)
 
-### Community 26 - "todo"
-Cohesion: 0.11
-Nodes (17): Hit, Layout, Mode, Task, TodoPage, DrawCtx, Host, Mouse (+9 more)
-
-### Community 27 - "notifications"
+### Community 28 - "notifications"
 Cohesion: 0.11
 Nodes (28): EventGuard, Item, layout(), Msg, NotificationsPage, now_secs(), parse(), relative() (+20 more)
 
-### Community 28 - "assist_layout"
-Cohesion: 0.13
-Nodes (30): another_monitor_or_an_edge_touch_does_not_consume_the_top_band(), call_controls_rects(), call_display_size(), call_header_rects(), call_reader_header_rects(), call_reader_rects(), CallControlsRects, CallHeaderRects (+22 more)
+### Community 29 - "todo"
+Cohesion: 0.11
+Nodes (17): Hit, Layout, Mode, Task, TodoPage, DrawCtx, Host, Mouse (+9 more)
 
-### Community 29 - "phone"
+### Community 30 - "assist_layout"
+Cohesion: 0.13
+Nodes (31): another_monitor_or_an_edge_touch_does_not_consume_the_top_band(), call_controls_rects(), call_display_size(), call_header_rects(), call_reader_header_rects(), call_reader_rects(), CallControlsRects, CallHeaderRects (+23 more)
+
+### Community 31 - "phone"
 Cohesion: 0.11
 Nodes (20): buttons(), controls_fit_the_compact_body(), phone_page_is_inert_until_explicit_start(), PhonePage, PhoneSnapshot, QrWindow, DrawCtx, Host (+12 more)
 
-### Community 30 - "theme"
+### Community 32 - "theme"
 Cohesion: 0.13
 Nodes (24): Palette, accent(), apply(), bg(), blue(), border(), card(), card_hover() (+16 more)
 
-### Community 31 - "assist_metrics"
+### Community 33 - "shell"
+Cohesion: 0.17
+Nodes (26): anchored(), begin(), bounds(), finish(), Gesture, hit_test(), move_uses_screen_deltas_and_dpi_rebase_keeps_the_last_pointer_anchor(), one_axis_resize_keeps_the_other_axis_and_obeys_dpi_minimum() (+18 more)
+
+### Community 34 - "assist_metrics"
 Cohesion: 0.12
 Nodes (18): filetime(), Handle, MetricsWorker, normalized_cpu(), ResourceSnapshot, BTreeMap, Drop, Duration (+10 more)
 
-### Community 32 - "assist_overlay"
-Cohesion: 0.19
-Nodes (16): OverlayRects, PositionDip, CallGesture, CallResizeState, canceled_anchored_resize_restores_original_owned_dashboard_bounds(), canceled_native_gesture_preserves_unfitted_preference_and_pending_saves(), change_call_view(), explicit_primary_position_survives_refresh_and_default_anchor_is_independent() (+8 more)
+### Community 35 - "assist_overlay"
+Cohesion: 0.18
+Nodes (17): OverlayRects, PlacementError, PositionDip, CallGesture, CallResizeState, canceled_anchored_resize_restores_original_owned_dashboard_bounds(), canceled_native_gesture_preserves_unfitted_preference_and_pending_saves(), change_call_view() (+9 more)
 
-### Community 33 - "assist_overlay"
-Cohesion: 0.14
-Nodes (20): apply_call_region(), apply_shell_style(), apply_shell_style_inner(), call_extended_style(), configure_reader(), control_font(), create_controls(), custom_call_frame() (+12 more)
-
-### Community 34 - "assist_overlay"
-Cohesion: 0.14
-Nodes (20): answer_caption(), apply_call(), audio_interrupted(), bounded_call(), call_action(), call_controls_after_update(), call_provider_text(), call_status_text() (+12 more)
-
-### Community 35 - "call_panel_position"
+### Community 36 - "call_panel_position"
 Cohesion: 0.20
 Nodes (22): clamp_rect(), completed_moves_clamp_before_dip_conversion_and_roundtrip_at_each_dpi(), drag_rect(), explicit_drag_selects_primary_secondary_and_never_a_topology_gap(), from_rect(), invalid_or_overflowing_geometry_never_becomes_a_saved_position(), limits(), load() (+14 more)
 
-### Community 36 - "store"
+### Community 37 - "store"
 Cohesion: 0.17
 Nodes (23): data_dir(), dir_from_env(), Fixture, local_dir(), read_failures_are_not_a_successful_empty_configuration(), read_kv(), read_kv_at(), read_lines() (+15 more)
-
-### Community 37 - "shell"
-Cohesion: 0.22
-Nodes (21): anchored(), begin(), bounds(), finish(), Gesture, move_uses_screen_deltas_and_dpi_rebase_keeps_the_last_pointer_anchor(), one_axis_resize_keeps_the_other_axis_and_obeys_dpi_minimum(), rebase() (+13 more)
 
 ### Community 38 - "windows"
 Cohesion: 0.13
@@ -320,8 +316,8 @@ Cohesion: 0.16
 Nodes (17): FILETIME, cpu_color(), draw_gauge(), filetime_u64(), RamStats, read_cpu_times(), read_ram(), SystemPage (+9 more)
 
 ### Community 44 - "assist_overlay"
-Cohesion: 0.17
-Nodes (7): CallResizeState, PlacementError, Rc, OverlayAvailability, OverlayManager, Default, OverlayWindow
+Cohesion: 0.16
+Nodes (20): answer_caption(), apply_call(), audio_interrupted(), call_controls_after_update(), call_language_caption(), call_provider_text(), call_status_text(), CallLanguage (+12 more)
 
 ### Community 45 - "shell"
 Cohesion: 0.13
@@ -331,127 +327,111 @@ Nodes (17): Gfx, HICON, Mascot, add_tray_icon(), app_icon(), Battery, canceled_c
 Cohesion: 0.13
 Nodes (18): Activity, build(), Host, Mouse, Page, phone_enabled(), phone_needs_explicit_opt_in_even_for_legacy_profiles(), Placeholder (+10 more)
 
-### Community 47 - "native_combo"
-Cohesion: 0.19
-Nodes (21): caption(), closed(), configure(), install(), item(), procedure(), call_focus_is_an_interior_underline_at_each_supported_dpi(), call_focus_mark() (+13 more)
-
-### Community 48 - "shell"
+### Community 47 - "shell"
 Cohesion: 0.18
 Nodes (8): corner_radii(), draw_battery(), draw_peek(), DrawCtx, Mouse, Peek, Point, Rect
 
-### Community 49 - "windows"
+### Community 48 - "windows"
 Cohesion: 0.13
 Nodes (13): active_teams_can_offer_consent_without_a_new_duck_event_but_cannot_capture(), early_duck_is_not_lost_but_unknown_ids_expire(), exact_communications_event_precedes_teams_audio_hint(), has_teams_ancestor(), proposal_ids(), render_endpoint_active(), retain_communications(), whole_teams_tree_is_a_separate_manual_choice_even_after_exact_is_ignored() (+5 more)
 
-### Community 50 - "mascot"
+### Community 49 - "mascot"
 Cohesion: 0.21
 Nodes (7): Mascot, Mood, DrawCtx, Point, Rect, Self, Spring
 
-### Community 51 - "profile"
+### Community 50 - "profile"
 Cohesion: 0.22
 Nodes (18): a_directory_at_the_profile_path_fails_closed(), a_profile_created_during_staging_is_never_overwritten(), an_interrupted_write_leaves_no_final_profile_and_next_start_can_retry(), first_run_creates_profile_and_preserves_subsequent_user_choices(), initialize_at(), initialize_with(), profile_exists(), publish_without_replacing() (+10 more)
 
-### Community 52 - "quick_actions"
+### Community 51 - "quick_actions"
 Cohesion: 0.19
 Nodes (14): Action, choose_folder(), local_shape(), menu(), open_coding(), HWND, Option, Path (+6 more)
 
-### Community 53 - "shell"
+### Community 52 - "shell"
 Cohesion: 0.17
 Nodes (7): Assistant, App, Box, Page, Waker, set_startup(), startup_enabled()
 
-### Community 55 - "windows"
+### Community 54 - "windows"
 Cohesion: 0.18
 Nodes (15): catalog_retains_notifications_during_capture_and_refreshes_once_after_stop(), CatalogRefresh, CreatedCallback, DuckCallback, DuckEvent, run(), service_capture(), SessionCallback (+7 more)
 
-### Community 56 - "notch_monitor"
+### Community 55 - "notch_monitor"
 Cohesion: 0.23
 Nodes (19): a_saved_monitor_too_small_does_not_prevent_restart_on_primary(), cycle(), label(), main_monitor_selection_restores_saved_device_and_falls_back_without_changing_preference(), monitors(), next(), ordered(), place() (+11 more)
 
-### Community 57 - "render_check"
-Cohesion: 0.16
-Nodes (17): active(), args(), bitmap_declares_real_rgba_and_top_down_rows(), bmp_header(), ensure_new(), fixture(), fixture_uses_public_static_data_without_any_runtime_or_audio(), normalized_lines() (+9 more)
-
-### Community 58 - "codex_server"
+### Community 56 - "codex_server"
 Cohesion: 0.21
 Nodes (14): Arc, AtomicBool, Drop, JoinHandle, Option, Path, PathBuf, Receiver (+6 more)
 
-### Community 59 - "render_check"
-Cohesion: 0.36
-Nodes (17): composition_snapshot(), frame_regression(), minimum_controls_regression(), reader_geometry(), Region, region_bands(), response_regression(), run() (+9 more)
-
-### Community 60 - "assist_overlay"
-Cohesion: 0.17
-Nodes (18): call_language_caption(), CallTarget, combo_items(), DashboardView, enumerate_monitors(), OverlayConfig, Prompt, QuestionForm (+10 more)
-
-### Community 61 - "windows"
+### Community 57 - "windows"
 Cohesion: 0.24
 Nodes (11): meter_peak(), output_target(), owner_matches(), selected_live(), Session, single_owner(), IAudioSessionControl, IAudioSessionControl2 (+3 more)
 
-### Community 62 - "windows"
+### Community 58 - "windows"
 Cohesion: 0.24
 Nodes (10): is_teams(), is_webview(), Process, process_parents(), teams_chain(), teams_tree_uses_only_verified_same_image_ancestors_and_not_the_launcher(), TeamsLineage, FnMut (+2 more)
 
-### Community 63 - "textfield"
-Cohesion: 0.18
-Nodes (6): Outcome, TextField, DrawCtx, Rect, String, TextStyle
-
-### Community 64 - "call_panel_size"
+### Community 59 - "call_panel_size"
 Cohesion: 0.21
 Nodes (8): load(), parse(), Default, Option, Result, Self, save(), SizeDip
 
-### Community 65 - "render_check"
-Cohesion: 0.15
-Nodes (11): Dib, FixtureScope, font_metadata(), DPI_AWARENESS_CONTEXT, HBITMAP, HGDIOBJ, PaintResources, c_void (+3 more)
+### Community 60 - "textfield"
+Cohesion: 0.18
+Nodes (6): Outcome, TextField, DrawCtx, Rect, String, TextStyle
 
-### Community 66 - "shell"
+### Community 61 - "shell"
 Cohesion: 0.19
 Nodes (12): HDROP, dropped_paths(), point_from_lparam(), remove_tray_icon(), request_open_existing(), HWND, LPARAM, LRESULT (+4 more)
 
-### Community 67 - "worker"
+### Community 62 - "worker"
 Cohesion: 0.20
 Nodes (12): F, drain_commands(), Peek, Color, HWND, Self, String, Vec (+4 more)
 
-### Community 68 - "assist_glass"
+### Community 63 - "assist_overlay"
+Cohesion: 0.26
+Nodes (14): HBRUSH, baseline_rect(), call_focus_is_an_interior_underline_at_each_supported_dpi(), call_focus_mark(), caption_drag_does_not_take_controls_resize_edges_or_editor_selection(), caption_drag_hit(), draw_call_button(), draw_call_cards() (+6 more)
+
+### Community 64 - "assist_overlay"
+Cohesion: 0.23
+Nodes (14): apply_shell_style(), apply_shell_style_inner(), configure_reader(), control_font(), custom_call_frame(), Kind, measure_font(), overlay_style() (+6 more)
+
+### Community 65 - "assist_glass"
 Cohesion: 0.27
 Nodes (11): DWMWINDOWATTRIBUTE, apply(), attributes(), borderless_frame_policy(), contrast_setting(), custom_frame(), high_contrast(), HighContrast (+3 more)
 
-### Community 69 - "windows"
+### Community 66 - "windows"
 Cohesion: 0.18
 Nodes (6): Com, Wake, HANDLE, Drop, Send, Sync
 
-### Community 70 - "assist_text"
+### Community 67 - "assist_text"
 Cohesion: 0.31
 Nodes (8): appended_live_words_keep_selected_utf16_text_including_emoji_and_lines(), payload(), replaced_or_trimmed_history_does_not_restore_stale_selection(), rich_payload(), rich_payload_uses_native_cr_positions_and_preserves_surrogates(), Vec, selection_positions_above_packed_16_bit_limit_remain_full_width(), units()
 
-### Community 71 - "codex_diagnostic"
+### Community 68 - "codex_diagnostic"
 Cohesion: 0.33
 Nodes (10): connect(), Bridge, Fn, Option, PathBuf, Result, Snapshot, String (+2 more)
 
-### Community 72 - "http"
+### Community 69 - "http"
 Cohesion: 0.40
 Nodes (9): encode(), fetch_bytes(), get_bytes(), get_json(), get_string(), Result, String, Value (+1 more)
 
-### Community 73 - "shell"
+### Community 70 - "shell"
 Cohesion: 0.31
 Nodes (5): DropData, DropHandler, FnOnce, ShellDrop, with_app()
 
-### Community 74 - "shell"
+### Community 71 - "shell"
 Cohesion: 0.36
 Nodes (4): report_clock_error(), Result, run(), update_tray_tip()
 
-### Community 75 - "assist_style"
+### Community 72 - "assist_style"
 Cohesion: 0.43
 Nodes (6): contrast(), font_family(), luminance(), rgb(), COLORREF, PCWSTR
 
-### Community 77 - "answer"
+### Community 74 - "answer"
 Cohesion: 0.50
 Nodes (3): known_sections_show_answer_first_without_altering_raw_copy_text(), suggested_answer(), Option
 
-### Community 78 - "assist_overlay"
-Cohesion: 0.80
-Nodes (5): draw_call_cards(), draw_call_title(), paint_client(), HDC, RECT
-
-### Community 79 - "main"
+### Community 75 - "main"
 Cohesion: 0.40
 Nodes (4): main(), Box, Error, Result
 
@@ -463,10 +443,8 @@ Nodes (4): main(), Box, Error, Result
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `App` connect `shell` to `shell`, `shell`, `shell`, `shell`, `shell`, `shell`?**
-  _High betweenness centrality (0.000) - this node is a cross-community bridge._
-- **Why does `resize_call()` connect `assist_overlay` to `assist_overlay`, `assist_overlay`, `assist_overlay`, `assist_overlay`?**
-  _High betweenness centrality (0.000) - this node is a cross-community bridge._
+- **Why does `WindowState` connect `assist_overlay` to `assist_overlay`, `assist_overlay`, `assist_overlay`, `assist_overlay`?**
+  _High betweenness centrality (0.001) - this node is a cross-community bridge._
 - **What connects `Self`, `AiSnapshot`, `OverlayManager` to the rest of the system?**
   _361 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `call_ai` be split into smaller, more focused modules?**
@@ -477,3 +455,5 @@ _Questions this graph is uniquely positioned to answer:_
   _Cohesion score 0.0547022932884494 - nodes in this community are weakly interconnected._
 - **Should `football` be split into smaller, more focused modules?**
   _Cohesion score 0.07192982456140351 - nodes in this community are weakly interconnected._
+- **Should `call_stt` be split into smaller, more focused modules?**
+  _Cohesion score 0.0774281805745554 - nodes in this community are weakly interconnected._

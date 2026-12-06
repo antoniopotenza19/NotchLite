@@ -1,0 +1,53 @@
+{
+  "reviewedSourcesMatchFinalValidation": {
+    "src/assist_layout.rs": "8bed2fb6253b4584a0bd93704d4cc011696d7320e435cd75b235306e872ded8c",
+    "src/assist_style.rs": "0017767104092978c4467d9ebe873fbcf9deb125c2c0df52214909f3f5a8acba",
+    "src/assist_overlay.rs": "9942cad9e9b679635611fc6a0cd1ae0952dd5509a82a1011fc711069066970d8",
+    "src/assist_overlay/shell.rs": "213bcc8ba973e80b843afef3e098e23543a52dfddfc61627f39faf0e4519a770",
+    "src/assist_overlay/render_check.rs": "80f622c589cf5e8e13c05c7b6d296e13d63dd6d61bfe42f9cffaa04e1f200098"
+  },
+  "intermediateImages": [
+    {
+      "dimensions": [
+        820,
+        520
+      ],
+      "bmpSha256": "c7fe7507fb55e62eff75bbc334f7d536d5403649f8294106e3486f215f31e567",
+      "pngSha256": "49da78c3ca995d8607e5b139667aaecaaad863d62771666a2a03db67d7477dda",
+      "losslessPng": true
+    },
+    {
+      "dimensions": [
+        300,
+        320
+      ],
+      "bmpSha256": "ce5291dd6e460dba286ceab199ecef91c20fd848139f08a3d8b42337dc69698b",
+      "pngSha256": "ff0794cb7f208672941c26ad8f6fbc666c5af2a29f81dafec9e8e8eb4bbb42cf",
+      "losslessPng": true
+    },
+    {
+      "dimensions": [
+        680,
+        440
+      ],
+      "bmpSha256": "f4f31ca3d4b8fbce01a6271d95f31511b8edb470332cedba4667ebfc4e55cdec",
+      "pngSha256": "5ab37e198f048d05654d7c89e13e3ef09e04e84e45f79660533da9dc327fa65b",
+      "losslessPng": true
+    }
+  ],
+  "newBlockingFindings": [],
+  "result": "PASS for owned hidden native paths; physical resize smoothness unverified",
+  "scope": [
+    "Reachable BR and signed intermediate resize measured by coordinator",
+    "Reader full raw/selection, rounded region, two editor bounds and alpha/privacy checked each step",
+    "Header actual status HWND baseline plus shared GDI title/language baseline checked at300/420/520/560",
+    "Source/Language label fonts and baseline measured; source locks and Stop retained",
+    "Generic peer restoration and complete snapshot flags covered in retained shell case; new BR fixture has no owned peer",
+    "SWP_NOREDRAW does not suppress every SetWindowText/EM_SETRECT repaint, so completed hidden frames do not prove zero intermediate physical paint"
+  ],
+  "reusableCorrection": {
+    "example": "Use actual GetWindowRgn bands for each intermediate HWND size, rather than only final exported alpha, when diagnosing resize shape lag. Use selected native HFONT ascent and text origin, rather than matching control rectangle tops, for mixed-size header text.",
+    "scope": "Native Win32 graphite call panel resizing/typography",
+    "proof": "independent-case.json chosen before implementation; independent-green/receipt.json compares3intermediateBMPs to native region masks and sixactualframebaselines."
+  }
+}

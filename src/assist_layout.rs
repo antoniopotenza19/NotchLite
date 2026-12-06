@@ -128,25 +128,23 @@ pub fn call_display_size(reader:crate::call_panel_size::SizeDip,controls:bool)->
 pub struct CallHeaderRects {
     pub title:Option<ScreenRect>,pub status:ScreenRect,pub language:ScreenRect,
     pub controls:ScreenRect,pub resize:ScreenRect,pub close:ScreenRect,
+    /// Physical text baseline shared by native/GDI header roles.
+    pub baseline:i32,
 }
 pub fn call_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementError>{
     if dpi==0||dpi>65_535||width<=0{return Err(PlacementError::InvalidGeometry);}
     let px=|dip:i32|((i64::from(dip)*i64::from(dpi)+48)/96)as i32;
     if width<px(298){return Err(PlacementError::InsufficientSpace);}
-    let rect=|x:i32,y:i32,w:i32,h:i32|ScreenRect{left:x,top:px(y),right:x+w,bottom:px(y+h)};
-    let (title,status_x,language_x)=if width>=px(500){(Some(rect(px(24),16,px(136),24)),168,250)}
-        else if width>=px(420){(Some(rect(px(16),16,px(114),24)),138,214)}else{(None,16,100)};
-    Ok(CallHeaderRects{title,status:rect(px(status_x),16,px(if width>=px(420)&&width<px(500){68}else{76}),24),language:rect(px(language_x),16,px(50),24),
-        controls:rect(width-px(128),12,px(32),32),resize:rect(width-px(88),12,px(32),32),close:rect(width-px(48),12,px(32),32)})
+    let rect=|x:i32,w:i32|ScreenRect{left:x,top:px(crate::assist_style::HEADER_TOP_DIP),right:x+w,bottom:px(crate::assist_style::HEADER_TOP_DIP+crate::assist_style::HEADER_HEIGHT_DIP)};
+    let (title,status_x,language_x)=if width>=px(500){(Some(rect(px(24),px(136))),168,250)}
+        else if width>=px(420){(Some(rect(px(16),px(114))),138,214)}else{(None,16,100)};
+    Ok(CallHeaderRects{title,status:rect(px(status_x),px(if width>=px(420)&&width<px(500){68}else{76})),language:rect(px(language_x),px(50)),
+        controls:rect(width-px(128),px(32)),resize:rect(width-px(88),px(32)),close:rect(width-px(48),px(32)),baseline:px(crate::assist_style::HEADER_BASELINE_DIP)})
 }
 
-/// Reader chrome is four DIP slimmer; setup retains its existing field grid.
+/// A shared header rhythm in reading and setup prevents state-dependent jumps.
 pub fn call_reader_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementError>{
-    let header=call_header_rects(width,dpi)?;
-    let up=((4*i64::from(dpi)+48)/96)as i32;
-    let shifted=|r:ScreenRect|ScreenRect{top:r.top-up,bottom:r.bottom-up,..r};
-    Ok(CallHeaderRects{title:header.title.map(shifted),status:shifted(header.status),language:shifted(header.language),
-        controls:shifted(header.controls),resize:shifted(header.resize),close:shifted(header.close)})
+    call_header_rects(width,dpi)
 }
 
 /// Answer first; a shorter live transcript remains visible below it.
@@ -208,8 +206,8 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
     let ai_left=i64::from(width)-margin-px(172);
     let confirm=rect(ai_left-gap-px(136),footer,px(136),px(40))?;
     Ok(CallControlsRects { information, target, language, resize:header.resize,
-        source_label:rect(margin,px(64),target_width,px(18))?,
-        language_label:rect(i64::from(language.left),px(64),px(140),px(18))?,details,
+        source_label:rect(margin,px(60),target_width,px(18))?,
+        language_label:rect(i64::from(language.left),px(60),px(140),px(18))?,details,
         source_plane:rect(px(16),px(60),i64::from(width)-px(32),px(116))?,
         context_plane:rect(margin,px(208),content_width,i64::from(information[5].bottom)+px(6)-px(208))?,
         vocabulary_label,vocabulary,
@@ -336,6 +334,11 @@ mod tests {
                 }
                 assert_eq!(body.information[0],call_header_rects(width,dpi).unwrap().status);
                 assert!(body.source_label.bottom<body.target.top);
+                assert_eq!(body.source_label.top,body.language_label.top);
+                assert_eq!(body.source_label.bottom,body.language_label.bottom);
+                let label_gap=body.target.top-body.source_label.bottom;
+                assert!((label_gap-px(6)).abs()<=1,"Fractional DPI rounding may differ by one physical pixel");
+                assert_eq!(body.language.top-body.language_label.bottom,label_gap);
                 assert_eq!(body.target.top,body.language.top);
                 assert_eq!(body.target.bottom,body.information[3].bottom);
                 assert!(body.target.right<body.language.left);
@@ -440,8 +443,27 @@ mod tests {
         assert_eq!((reader.buttons[1].left,reader.buttons[1].top,reader.buttons[1].right,reader.buttons[1].bottom),(396,308,536,344));
         let header=call_reader_header_rects(560,96).unwrap();
         assert_eq!((header.status.left,header.language.left,header.language.width()),(168,250,50));
-        assert_eq!((header.status.top,header.close.top),(12,8));
-        assert_eq!((call_header_rects(560,96).unwrap().status.top,call_header_rects(560,96).unwrap().close.top),(16,12),"Setup keeps its existing field grid");
+        assert_eq!((header.status.top,header.close.top,header.baseline),(8,8,28));
+        assert_eq!(call_header_rects(560,96).unwrap(),header,"Reading and setup use the same header rhythm");
+    }
+    #[test]
+    fn shared_header_slots_keep_baseline_and_navigation_separate_at_all_breakpoints(){
+        for dpi in [96,120,144,192]{
+            let px=|dip:i32|((i64::from(dip)*i64::from(dpi)+48)/96)as i32;
+            for width in [300,420,520,560]{
+                let header=call_header_rects(px(width),dpi).unwrap();
+                assert_eq!(call_reader_header_rects(px(width),dpi).unwrap(),header);
+                for slot in [header.status,header.language,header.controls,header.resize,header.close].into_iter().chain(header.title){
+                    assert_eq!((slot.top,slot.bottom),(px(8),px(40)));
+                    assert!(slot.top<header.baseline&&header.baseline<slot.bottom);
+                    assert!(slot.left>=0&&slot.right<=px(width));
+                }
+                assert!(header.status.right<=header.language.left);
+                assert!(header.language.right<header.controls.left);
+                assert!(header.controls.right<header.resize.left&&header.resize.right<header.close.left);
+                if let Some(title)=header.title{assert!(title.right<header.status.left);}
+            }
+        }
     }
     #[test]
     fn enlarged_call_reflows_dashboard_and_keeps_top_right_anchor_at_each_dpi() {
