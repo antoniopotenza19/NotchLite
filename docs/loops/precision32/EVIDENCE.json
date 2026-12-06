@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "version": "0.1.32",
+  "binary": {
+    "sha256": "bc8103e874dfa2fe23cda51a1b30780372587f6b38fc171d1eb9257de9cfddad",
+    "bytes": 2724864
+  },
+  "audioCaptured": false,
+  "normalAppStarted": false,
+  "desktopRead": false,
+  "rustTestsSerialPassed": 305,
+  "pythonTestsPassed": 8,
+  "nativeHiddenRendersPassed": 15,
+  "borderEvidence": {
+    "activationMessageResult": 1,
+    "allSampledEdgePixelsEqualBody": true,
+    "brightestEdgeChannel": 27,
+    "captionHitTestRetained": true,
+    "clientEdgeSamples": 3496,
+    "clientFillsWindowBounds": true,
+    "compositorVerified": false,
+    "controlsResizeDeliberatelyDisabled": false,
+    "customGraphiteFrame": true,
+    "deactivationAccepted": true,
+    "nativeSizingStyleRetained": true,
+    "ncActivationNoRepaintPolicyExercised": true,
+    "ncPaintHandled": true,
+    "readerResizeHitTestsRetained": true,
+    "realPointerGestureVerified": false,
+    "standardBorderStylesAbsent": true,
+    "topLevelShown": false
+  },
+  "baselineAi": {
+    "task": "loop-holdout",
+    "model": "gpt-6.2-sol",
+    "serviceTier": "priority",
+    "preparationMillis": 3160,
+    "lastSampleMillis": 5581,
+    "firstSuggestionMillis": 8780,
+    "usefulRequests": 1,
+    "seedRequests": 1,
+    "response": "Question reviewed:\n1. What does std::move actually do, and what can I safely assume about s after std::string t = std::move(s)?\n2. For a nonempty std::vector<int>, which of the saved begin(), end(), and first-element reference stay valid after a successful push_back when size is below capacity and when size equals capacity?\n3. Why can two objects holding shared_ptrs to each other survive after all external owners are reset, how does a weak_ptr back-reference fix that, and how should I access it?\n\nSuggested answer:\nstd::move casts its argument to an rvalue without moving anything itself; after t is move-constructed, s is valid but its value is unspecified, so don’t assume it’s empty.\nIf size is below capacity, the saved begin() and first-element reference stay valid but the old end() does not; if size equals capacity, reallocation invalidates all three.\nThe shared_ptr cycle keeps both ownership counts above zero, while a weak_ptr back-reference breaks the cycle because it doesn’t contribute to the strong count.\nCall lock() on the weak_ptr and use the returned shared_ptr only if it’s nonempty."
+  },
+  "reuseAi": {
+    "audioCaptured": false,
+    "diagnosticPassed": true,
+    "elapsedMillis": 12781,
+    "error": null,
+    "guiOpened": false,
+    "model": "gpt-6.2-sol",
+    "responses": [
+      {
+        "cumulativeRequests": 2,
+        "firstSuggestionMillis": 7067,
+        "fixture": "development",
+        "lastSampleMillis": 3477,
+        "parkedBuffersScrubbed": true,
+        "preparationMillis": 3583,
+        "response": "Question reviewed:\nIn C++, what is the difference between std::unique_ptr and std::shared_ptr, and when should I choose each?\n\nSuggested answer:\nUse std::unique_ptr by default: it has one owner, can be moved but not copied, and destroys the object when that owner releases it through destruction or reset. Use std::shared_ptr when multiple parts of your program genuinely need to keep the object alive independently; it destroys the object when the last owner gives it up. If another part of the program only needs to borrow the object, use a reference or non-owning pointer instead and make sure the object outlives that use.",
+        "seedReused": false,
+        "sequence": 1
+      },
+      {
+        "cumulativeRequests": 3,
+        "firstSuggestionMillis": 5641,
+        "fixture": "holdout",
+        "lastSampleMillis": 5612,
+        "parkedBuffersScrubbed": true,
+        "preparationMillis": 20,
+        "response": "Question reviewed:\n1. What does std::move actually do? After std::string t = std::move(s), what can I safely assume about s?\n2. For a nonempty std::vector<int>, I save begin(), end(), and a reference to its first element before a successful push_back. Which stay valid when size is below capacity, and when size equals capacity?\n3. Two objects hold shared_ptrs to each other. Why can they survive after all external owners are reset, how does replacing a back-reference with weak_ptr fix it, and how should I access the weak reference?\n\nSuggested answer:\nstd::move casts s to an rvalue without moving anything itself; the move constructor leaves s valid but in an unspecified state, so you can reassign it but cannot assume it is empty.\nIf size is below capacity, begin() and the reference stay valid but the old end() does not; if size equals capacity, reallocation invalidates all three.\nThe shared_ptr cycle keeps both strong counts above zero, while a weak_ptr back-reference breaks the ownership cycle because it does not add to the strong count.\nCall lock() on the weak_ptr and use the returned shared_ptr only if it is nonempty.",
+        "seedReused": true,
+        "sequence": 2
+      }
+    ],
+    "resultsScrubbed": true,
+    "seedRequests": 1,
+    "serverCancellationAcknowledged": false,
+    "serviceTier": "priority",
+    "stopMillis": 71,
+    "stopRequested": true,
+    "syntheticInput": true,
+    "task": "loop-warm",
+    "usefulRequestLimit": 3,
+    "usefulRequests": 2
+  },
+  "decoderCandidate": {
+    "change": [
+      "--temperature-inc",
+      "0"
+    ],
+    "runs": 14,
+    "allPairedTextsIdentical": true,
+    "promoted": false,
+    "runtimeSha256": "1ef8f16edf2f8df429e7e1d18c9af073f66d594813e9aae739e5bdf015a61985",
+    "modelSha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+  },
+  "independentAsrRegression": {
+    "newCases": 2,
+    "actualRustBefore": "2 failed",
+    "actualRustAfter": "2 passed",
+    "sameCasesRepeated": true
+  },
+  "rustTestsParallelRepeatPassed": 305,
+  "earlierParallelTimeouts": 3
+}

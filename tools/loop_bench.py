@@ -182,8 +182,11 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True, help="New evidence directory")
     parser.add_argument("--enable-stt", action="store_true", help="Run file-only Whisper with installed profile")
     parser.add_argument("--enable-ai", action="store_true", help="Use subscription: max 3 useful samples, one static seed")
+    parser.add_argument("--warm-ai", action="store_true", help="With --enable-ai, compare two fixed questions sharing one static seed")
     parser.add_argument("--vocabulary", default="", help="Session glossary; compare baseline then this value")
     options = parser.parse_args(argv)
+    if options.warm_ai and not options.enable_ai:
+        parser.error("--warm-ai also requires explicit --enable-ai")
     if len(options.vocabulary.encode("utf-8")) > 512 or any(unicodedata.category(c) == "Cc" or c in "\u2028\u2029" for c in options.vocabulary):
         parser.error("Glossary must be <=512 UTF-8 bytes and contain no control characters")
     if (options.enable_stt or options.enable_ai) and (not options.binary or not options.binary.is_file()):
@@ -215,11 +218,15 @@ def main(argv=None):
                     "maxContext": 224 if vocabulary else 0,
                     "treatment": "bounded-context-plus-prompt" if vocabulary else "context0-no-prompt", **result})
     if options.enable_ai:
-        report["ai"] = invoke(options.binary.resolve(), ["--call-loop-check", options.suite], output, "ai")
+        diagnostic_args = ["--call-loop-warm-check"] if options.warm_ai else ["--call-loop-check", options.suite]
+        report["ai"] = invoke(options.binary.resolve(), diagnostic_args, output, "ai")
+        report["ai"]["preparedSeedReuse"] = options.warm_ai
         diagnostic = report["ai"]["diagnostic"] or {}
         count = diagnostic.get("usefulRequests")
         report["ai"]["budgetVerified"] = isinstance(count, int) and 0 <= count <= 3
-        report["ai"]["semanticReviewRequired"] = manifest["aiFixtures"][options.suite]["reviewCriteria"]
+        report["ai"]["semanticReviewRequired"] = ([suite + ": " + criterion
+            for suite in ("development", "holdout") for criterion in manifest["aiFixtures"][suite]["reviewCriteria"]]
+            if options.warm_ai else manifest["aiFixtures"][options.suite]["reviewCriteria"])
         report["ai"]["passed"] &= report["ai"]["budgetVerified"] and diagnostic.get("diagnosticPassed") is True
     report["passed"] = all(r["passed"] for r in report["asr"]) and (report["ai"] is None or report["ai"]["passed"])
     (output / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")

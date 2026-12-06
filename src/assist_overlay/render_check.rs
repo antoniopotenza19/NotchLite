@@ -62,6 +62,11 @@ impl Dib{
         if bits.is_null()||previous.is_invalid(){let _=DeleteObject(HGDIOBJ(bitmap.0));let _=DeleteDC(dc);return Err(Error::new(E_FAIL,"Cannot select fixture bitmap"));}
         Ok(Self{dc,bitmap,previous,bits,width,height})
     }}
+    fn pixel_rgb(&self,x:i32,y:i32)->Option<[u8;3]>{
+        if x<0||y<0||x>=self.width||y>=self.height{return None;}
+        let offset=((y as usize)*(self.width as usize)+x as usize)*4;
+        unsafe{let bytes=std::slice::from_raw_parts(self.bits.cast::<u8>().add(offset),4);Some([bytes[2],bytes[1],bytes[0]])}
+    }
     fn bmp(&self)->Vec<u8>{unsafe{
         let bytes=(self.width as usize)*(self.height as usize)*4;let mut result=Vec::with_capacity(54+bytes);
         result.extend_from_slice(b"BM");result.extend_from_slice(&(54+bytes as u32).to_le_bytes());result.extend_from_slice(&[0;4]);result.extend_from_slice(&54u32.to_le_bytes());
@@ -171,6 +176,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
             }
             let _=GdiFlush();
             if IsWindowVisible(window.hwnd).as_bool(){return Err(Error::new(E_FAIL,"Fixture became visible"));}
+            let frame_regression=frame_regression(&window,&dib,region.0)?;
             let fonts=font_metadata(dib.dc,&window.state.paint.borrow());
             let readers=serde_json::json!({"question":native_rich::describe(window.state.control(CALL_TRANSCRIPT)),"answer":native_rich::describe(window.state.control(CALL_SUGGESTION))});
             let target=window.state.control(CALL_TARGET);let selected=SendMessageW(target,CB_GETCURSEL,WPARAM(0),LPARAM(0)).0;
@@ -191,6 +197,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["activityFooterConsistency"]=activity_footer.unwrap_or(serde_json::Value::Null);
             metadata["answerPresentationRegression"]=answer_presentation.clone().unwrap_or(serde_json::Value::Null);
             metadata["vocabularyRegression"]=vocabulary.clone().unwrap_or(serde_json::Value::Null);
+            metadata["borderlessFrameRegression"]=frame_regression;
             Ok((dib.bmp(),metadata))
         }})();
         window.state.review_hotkey.set(ReviewHotkey::Inactive);
@@ -202,6 +209,51 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+/// Inspect only our memory DIB and hidden HWND. This does not capture DWM's
+/// compositor border/shadow or prove a real mouse gesture on another monitor.
+fn frame_regression(window:&OverlayWindow,dib:&Dib,region:HRGN)->Result<serde_json::Value>{unsafe{
+    let paint=window.state.paint.borrow();
+    if !custom_call_frame(window.state.kind,theme::graphite(),paint.high_contrast){
+        return Ok(serde_json::json!({"customGraphiteFrame":false,"highContrastPreserved":paint.high_contrast,"compositorVerified":false}));
+    }
+    let expected=[(paint.bg.0&255)as u8,((paint.bg.0>>8)&255)as u8,((paint.bg.0>>16)&255)as u8];
+    let mut samples=0usize;let mut max_channel=0u8;
+    let mut sample=|x:i32,y:i32|->Result<()>{
+        if !PtInRegion(region,x,y).as_bool(){return Ok(());}
+        let rgb=dib.pixel_rgb(x,y).ok_or_else(||Error::new(E_FAIL,"Invalid frame sample"))?;
+        samples+=1;max_channel=max_channel.max(*rgb.iter().max().unwrap_or(&0));
+        if rgb!=expected{return Err(Error::new(E_FAIL,format!("Client perimeter is not the graphite body at ({x},{y}): {rgb:?}")));}
+        Ok(())
+    };
+    // Two physical pixels, including rounded edges. Ignore the backdrop outside
+    // the window region; its light colour is not an application-drawn border.
+    for y in 0..dib.height{
+        let left=(0..dib.width).find(|x|PtInRegion(region,*x,y).as_bool());
+        let right=(0..dib.width).rev().find(|x|PtInRegion(region,*x,y).as_bool());
+        if let(Some(left),Some(right))=(left,right){for x in [left,left+1,right-1,right]{sample(x,y)?;}}
+    }
+    for x in 0..dib.width{for y in [0,1,dib.height-2,dib.height-1]{sample(x,y)?;}}
+    if samples==0{return Err(Error::new(E_FAIL,"No client perimeter samples"));}
+    let style=GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32;
+    let thick_frame=style&WS_THICKFRAME.0!=0;
+    let no_standard_border=style&(WS_BORDER.0|WS_DLGFRAME.0)==0;
+    let mut bounds=RECT::default();GetWindowRect(window.hwnd,&mut bounds)?;
+    let mut origin=POINT::default();if !ClientToScreen(window.hwnd,&mut origin).as_bool(){return Err(Error::from_win32());}
+    let full_client=origin.x==bounds.left&&origin.y==bounds.top&&dib.width==bounds.right-bounds.left&&dib.height==bounds.bottom-bounds.top;
+    let ncpaint=SendMessageW(window.hwnd,WM_NCPAINT,WPARAM(1),LPARAM(0)).0;
+    let inactive=SendMessageW(window.hwnd,WM_NCACTIVATE,WPARAM(0),LPARAM(0)).0;
+    let active=SendMessageW(window.hwnd,WM_NCACTIVATE,WPARAM(1),LPARAM(0)).0;
+    let point=|x:i32,y:i32|LPARAM((u32::from(x as u16)|(u32::from(y as u16)<<16))as isize);
+    let drag=SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(bounds.left+scale(30,window.state.dpi.get()),bounds.top+scale(25,window.state.dpi.get()))).0;
+    let left=SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(bounds.left+1,bounds.top+dib.height/2)).0;
+    let bottom=SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(bounds.left+dib.width/2,bounds.bottom-1)).0;
+    let resize=window.state.call_controls.get()||(left==HTLEFT as isize&&bottom==HTBOTTOM as isize);
+    if !thick_frame||!no_standard_border||!full_client||ncpaint!=0||inactive==0||drag!=HTCAPTION as isize||!resize||IsWindowVisible(window.hwnd).as_bool(){
+        return Err(Error::new(E_FAIL,"Hidden custom-frame style, NC, drag or resize regression"));
+    }
+    Ok(serde_json::json!({"customGraphiteFrame":true,"clientEdgeSamples":samples,"allSampledEdgePixelsEqualBody":true,"brightestEdgeChannel":max_channel,"nativeSizingStyleRetained":thick_frame,"standardBorderStylesAbsent":no_standard_border,"clientFillsWindowBounds":full_client,"ncPaintHandled":ncpaint==0,"ncActivationNoRepaintPolicyExercised":true,"deactivationAccepted":inactive!=0,"activationMessageResult":active,"captionHitTestRetained":true,"readerResizeHitTestsRetained":resize,"controlsResizeDeliberatelyDisabled":window.state.call_controls.get(),"topLevelShown":false,"compositorVerified":false,"realPointerGestureVerified":false}))
+}}
 
 fn normalized_lines(value:&str)->String {value.replace("\r\n","\n").replace('\r',"\n")}
 

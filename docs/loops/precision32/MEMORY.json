@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "NotchLite native call UI, overlap reconstruction and explicit AI review lifecycle",
+  "reusableCorrections": [
+    {
+      "rule": "A punctuation-only overlap match must preserve case-sensitive code and quoted values.",
+      "example": {"previous": "Set value 'A'.", "next": "value 'a', not 'A'.", "requiredSuffix": "value 'a', not 'A'."},
+      "secondExample": {"previous": "Use ID.", "next": "Use id, not ID.", "requiredSuffix": "Use id, not ID."},
+      "cause": "Lowercasing punctuation-normalized words and accepting surrounding quotes silently dropped distinct C++ values.",
+      "correction": "Only extend overlap matching when all anchor words match case exactly and the final token is a plain alphabetic word with optional internal apostrophes. Quoted literals, numeric/code tokens and one-word replies remain literal.",
+      "proof": "Independent reviewer chose two previously absent cases. Actual extracted Rust merge code failed both; implementer corrected it; the same cases passed. Permanent regressions in call_session.rs: punctuation_overlap_never_normalizes_code_numbers_negations_or_single_word_replies."
+    },
+    {
+      "rule": "Prepared AI metadata is not authority to submit another question.",
+      "example": "After one manual answer, retain only the static protected seed for the same capture generation/task, at most60 idle seconds. The next Rispondi supplies fresh context and text.",
+      "correction": "Reject finished workers, exact TTL expiry, backwards time and scope changes. Clear context/result on park; reset finite deadline per explicit submission. Stop and errors revoke preparation and keep Retry-After.",
+      "proof": "Independent verifier selected TTL/clock/Stop/capture-change and second-review failure cases. Tests in assist.rs exercise live inert fixtures without RPC, capture or models. The finished-worker eligibility case failed before the liveness guard and is included in the passing suite."
+    },
+    {
+      "rule": "Verify a border in both client painting and native frame policy.",
+      "example": "The prior graphite bitmap had perimeter RGB(73,81,91) beside body RGB(20,23,27), even with DWM_COLOR_NONE configured.",
+      "correction": "Remove the decorative graphite stroke and suppress classic nonclient repaint only for custom graphite; retain resizing, hit testing and high-contrast fallback.",
+      "proof": "Hidden native fixtures check inside-region perimeter pixels and own-window geometry/frame messages. This does not certify the live DWM compositor on user monitors."
+    }
+  ],
+  "method": "For material changes, an independent verifier chooses a new case; a failing case returns to the implementer and the same case is rerun after correction. Do not equate static review or fixture success with a real call.",
+  "evidence": "Workspace work/iteration-32 contains red/green receipts and raw validation logs; public scope and limits in STATUS.md."
+}

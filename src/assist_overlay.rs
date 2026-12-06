@@ -463,6 +463,9 @@ fn bounded_call(mut view: CallView) -> CallView {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind { Dashboard, Call }
+fn custom_call_frame(kind:Kind,graphite:bool,high_contrast:bool)->bool {
+    kind==Kind::Call&&graphite&&!high_contrast
+}
 enum Content { Dashboard(DashboardView), Call(CallView) }
 #[derive(Clone)]
 struct CallGesture {
@@ -1530,8 +1533,13 @@ unsafe fn paint_client(dc:HDC,state:&WindowState,rect:RECT) {
         draw_call_title(dc,state,rect);draw_call_cards(dc,state,rect);
         let saved=SaveDC(dc);if saved!=0{
             let paint=state.paint.borrow();SelectObject(dc,GetStockObject(DC_PEN));SelectObject(dc,GetStockObject(NULL_BRUSH));
-            SetDCPenColor(dc,if paint.high_contrast{paint.fg}else{crate::assist_style::OUTER_EDGE});
-            let radius=scale(crate::assist_style::CORNER_DIP*2,state.dpi.get());let _=RoundRect(dc,0,0,rect.right-1,rect.bottom-1,radius,radius);
+            // The window region already supplies the capsule silhouette. A
+            // decorative client-edge stroke made it look like a light frame.
+            // Keep an explicit boundary for high contrast and other palettes.
+            if !custom_call_frame(state.kind,theme::graphite(),paint.high_contrast){
+                SetDCPenColor(dc,if paint.high_contrast{paint.fg}else{paint.border_color});
+                let radius=scale(crate::assist_style::CORNER_DIP*2,state.dpi.get());let _=RoundRect(dc,0,0,rect.right-1,rect.bottom-1,radius,radius);
+            }
             if !state.call_controls.get(){
                 SetDCPenColor(dc,paint.border_color);let px=|v|scale(v,state.dpi.get());
                 let _=MoveToEx(dc,rect.right-px(20),rect.bottom-px(13),None);let _=LineTo(dc,rect.right-px(12),rect.bottom-px(21));
@@ -1600,6 +1608,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         // Keep the sizing style/loop, but reserve no standard thick-frame client inset.
         // The proposed client rect is already the full window for both NCCALCSIZE forms.
         WM_NCCALCSIZE if state.kind == Kind::Call => return LRESULT(0),
+        // Retain WS_THICKFRAME for the native sizing loop without asking the
+        // classic nonclient painter to add its light border over our client.
+        WM_NCPAINT if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast) => return LRESULT(0),
+        WM_NCACTIVATE if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast)&&!IsIconic(hwnd).as_bool()=>{
+            // Documented -1 lParam updates active state without repainting NC.
+            return DefWindowProcW(hwnd,message,wparam,LPARAM(-1));
+        }
         WM_NCHITTEST if state.kind == Kind::Call => {
             let mut rect = RECT::default();
             if GetWindowRect(hwnd, &mut rect).is_ok() {
@@ -1825,6 +1840,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn borderless_frame_policy_retains_accessibility_and_other_window_frames(){
+        assert!(custom_call_frame(Kind::Call,true,false));
+        assert!(!custom_call_frame(Kind::Call,true,true));
+        assert!(!custom_call_frame(Kind::Call,false,false));
+        assert!(!custom_call_frame(Kind::Dashboard,true,false));
+    }
     use crate::codex_bridge::RequestId;
     fn key() -> AnswerKey { AnswerKey { epoch: 1, request_id: RequestId::Number(3), thread_id: "thread".into(), turn_id: "turn".into() } }
     #[test]
