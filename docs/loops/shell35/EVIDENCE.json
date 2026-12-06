@@ -1,0 +1,301 @@
+{
+  "version": "0.1.35",
+  "date": "2026-12-06",
+  "binary": {
+    "sha256": "4bb47f7edccc61b6d9f6fa137875e7f9d5138b1d7709246a779f492c113cf557",
+    "bytes": 2770944
+  },
+  "rustTestsPassed": 312,
+  "hiddenNativeRendersPassed": 15,
+  "sourceInputsAndCurrentGraphMatch": true,
+  "independentChosenCase": {
+    "case": "normal-graphite-native-style-absence-with-reachable-custom-resize-cancellation",
+    "chosenBeforeImplementation": true,
+    "normalGraphiteForbiddenStyleMask": "0x00c40000",
+    "normalGraphiteForbiddenExStyleMask": "0x00020301",
+    "styleObservations": [
+      "before gesture",
+      "during gesture",
+      "after cancellation",
+      "after successful release"
+    ],
+    "geometry": {
+      "negativeVirtualScreenOrigin": true,
+      "windowRegionRoundedAndClientFillsWindowBounds": true,
+      "initialPointerMustBeInsideActualNativeRegion": true,
+      "gestures": [
+        {
+          "start": "left edge at mid-height",
+          "move": "rightward past minimum width",
+          "anchor": "right",
+          "cancel": "Escape routed from answer RichEdit child"
+        },
+        {
+          "start": "bottom edge at mid-width",
+          "move": "upward past minimum height",
+          "anchor": "top",
+          "cancel": "WM_CANCELMODE"
+        }
+      ],
+      "unreachableSixPixelRoundedCornerDiagonalMustNotBeManufactured": true
+    },
+    "cancelAcceptance": [
+      "exact original reader and peer-dashboard rectangles restored",
+      "preferred logical size and saved position unchanged",
+      "no preference writes or audio/AI actions queued",
+      "raw text and selection retained"
+    ],
+    "releaseAcceptance": [
+      "one final preference commit",
+      "no per-move persistence",
+      "active custom state cleared before ReleaseCapture"
+    ],
+    "fallbackAcceptance": "High contrast and other palettes retain native fallback; ordinary resize does not toggle frame styles.",
+    "allowedEvidence": "Pure reducer/cancellation tests and hidden owned-HWND styles/regions, no real cursor or global capture manipulation.",
+    "realCompositorOrPointerGestureVerified": false
+  },
+  "independentOriginalRed": {
+    "case": "normal-graphite-native-style-absence-with-reachable-custom-resize-cancellation",
+    "phase": "RED",
+    "sourceCommit": "16301648790f8fb5479f4844a4d89a40733a4e08",
+    "sourceCreation": "WS_POPUP | WS_CLIPCHILDREN | if kind == Kind::Call { WS_THICKFRAME } else { WS_BORDER }",
+    "sourceProbe": "let thick_frame=style&WS_THICKFRAME.0!=0;",
+    "observedArtifact": "work/iteration-34/native-render-final/response.json",
+    "observedArtifactSha256": "339ab272fd3478aad0ae2e3ee2788969a70531491e75a8a0969a41a20bc4ebe6",
+    "observedNativeSizingStyleRetained": true,
+    "inferredForbiddenThickFrameBitPresent": true,
+    "thickFrameBit": 262144,
+    "rawWindowStyleWasRecorded": false,
+    "casePassed": false,
+    "negativeControlPassed": true,
+    "method": "Previously recorded hidden own-HWND getter metadata, interpreted with its pinned source probe and window creation. No old binary launched.",
+    "realCompositorVerified": false
+  },
+  "independentTransitionRed": {
+    "case": "reader-resize-then-controls-transition-and-late-cancel",
+    "phase": "RED",
+    "coordinatorReceipt": "work/iteration-35/transition-red-native/receipt.json",
+    "coordinatorReceiptSha256": "951b0ed4c14d232a50fed03836472f80d8684d47280b8faaa323cf1854c67b16",
+    "coordinatorNativeExitCode": 1,
+    "failure": "Controls opened during resize retained an old reader gesture and became clipped after cancellation",
+    "debugBinarySha256": "b9377a96679ac682f72ddf03135b2fae45d764371a196a4f744b3905c7e6d09c",
+    "sourceReviewConfirmedCause": "change_call_view took its projection snapshot while an older custom pointer gesture remained active; late cancellation restored reader dimensions without clearing the Controls projection.",
+    "revisedSourceReview": "shell::finish(false) now precedes the Controls projection snapshot and explicit resize commands.",
+    "independentReviewerRanNativeBinary": false,
+    "method": "Independent source/caller review plus inspection of the coordinator's pinned pre-fix native failure receipt.",
+    "casePassed": false
+  },
+  "independentFinalGreen": {
+    "selectedCasePassed": true,
+    "failures": [],
+    "fixtures": [
+      {
+        "state": "busy",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "15f4ad164ef76676443f53566ffe06164e2b6a554291555f58caad8e7a7f7a35",
+        "pngSha256": "4b1ffb420c0e0bf2234472b3e8a9b191c43a2c2c476168dfee74e3410248383c"
+      },
+      {
+        "state": "controls-active",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "f979f50753062d97fd74df8632c5a3762dca0df6ceddb49df1d36adcf980afce",
+        "pngSha256": "64be4320e75d60e11c14763c2c8b41160624faa8c06be1892a58b3d485fda574"
+      },
+      {
+        "state": "controls-busy",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "a7a6bcb2fd67359d56f1b64ad5ae927f36a17857f06579b5b01a141cacca2a04",
+        "pngSha256": "ebe1bf826760f9a9a847b71a5ad09b576ded2fef45a6d2c613a2610b119270d8"
+      },
+      {
+        "state": "controls",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "ebefe83cddb29007a77a6ef8215c61785fb46c0b59d6d24f171177e627856866",
+        "pngSha256": "33900b1d4d27dff899249663a4e225f62fe48afc14abd0405401b94b00db3439"
+      },
+      {
+        "state": "details",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "e26faa5b95b598bb4a03ad1603c67b9648f0c2f70c8a1956f5ff1c8be0cc0a7b",
+        "pngSha256": "ab43f62db1985634c85d0ca2e29c0be4641312849cf97a51b508aa0470efd928"
+      },
+      {
+        "state": "error",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "ba37bafefb27ff6bcfdd244948e1bc592c76aba5471f577a2119a2c8bd058839",
+        "pngSha256": "fa8730468ae5242fbd65666436db461093192d0b3d8090aad74563c6e8705c03"
+      },
+      {
+        "state": "idle",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "b9b6bf1c0fa63b8ceafb2501b7c0376beed71021adb1a7a449a6dddfadc6648a",
+        "pngSha256": "228794a6fef11bab4ba43cf548eef8c1e3b66205d814020a13f41bf07d13380d"
+      },
+      {
+        "state": "reference",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "9a2aaa55c90cdc4ab6be1b402e2ad94af8efe6821cd1d6ad5657ba4da57ffc43",
+        "pngSha256": "a79fc599f3e79e87a02e8318df37e6a5e970b4280d89b0633667616a152d0039"
+      },
+      {
+        "state": "response-expanded",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "b2d7dd188a9cfab0d270d95bcca8705abe3730cf8ac178161784f30f117d5ef8",
+        "pngSha256": "ef73befd658f4dc4a412287ae0d180bc452b61c227e7e68c983ced52699748e1"
+      },
+      {
+        "state": "response",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "91fc86ab73ecdfd374b17947fce2bc0f5bb8efd26d1584dc6d277029d941d3e7",
+        "pngSha256": "27bfde2319d84d8a0f79b0d2b662deb96bd29366a16e5a1806c84c10c9a21a6b"
+      },
+      {
+        "state": "selection",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "9335486b4dbbe471c0c44f14b1fd68a2b3ffd19d1a6100358dc3b3e3857938b1",
+        "pngSha256": "cc24dc1cbf120a0e8f38b07866f9580beaa10ef4e166204b0349dda8d4f2702d"
+      },
+      {
+        "state": "setup",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "973e168801d48cb2b8463e5ff121800f87905508f6a6b9d5d6bff3eeeccfcf2d",
+        "pngSha256": "1313c15562497da47eba1b97aa53becca71bf24dd05e8c4d42991b0d033f0f2b"
+      },
+      {
+        "state": "small-busy",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 96000,
+        "outsidePixels": 760,
+        "metadataSha256": "7dc101f896ec58e743a632c5f35e70e116a87a00bd578b03ea0700dde06174b8",
+        "pngSha256": "5647553feab94aa06333e083169064d3bb1cf2b015be6a3cc99d0092661cecdf"
+      },
+      {
+        "state": "transcribe-only",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 201600,
+        "outsidePixels": 760,
+        "metadataSha256": "63ef7e038e25d63c948a26a6f5360e7e289ca124a03e02ca8a55e9c7941e88ac",
+        "pngSha256": "1485352cc250e0aeb3956986fd74fca5d14305cab66709e6aa559cc4fc9fb933"
+      },
+      {
+        "state": "vocabulary",
+        "style": "0x86000000",
+        "exstyle": "0x10088",
+        "pixelCount": 246400,
+        "outsidePixels": 760,
+        "metadataSha256": "90ed4f3a859229868cc2c3be405318839a4a8b9cdc54e8ed47e2fcd464fc537f",
+        "pngSha256": "2595adb897883152a3ab405c72991b521ba2ddfa71ae9d73ec2aecce99b2d0bd"
+      }
+    ],
+    "nativeShellRegression": {
+      "activeControlsStopVisible": true,
+      "cancelModeRestores": true,
+      "captureLossRestores": true,
+      "compositorVerified": false,
+      "controlsTransitionRevokesOldGesture": true,
+      "escapeFromAnswerChildRestores": true,
+      "fixtureSettingsWrites": 0,
+      "globalCursorRead": false,
+      "highContrastStyleSimulatedAndRestored": true,
+      "minimumHeight": 320,
+      "minimumWidth": 300,
+      "negativeScreenOrigin": true,
+      "peerAndMetadataRestored": true,
+      "rawTextAndSelectionPreserved": true,
+      "reachableResizeStarts": [
+        "left",
+        "bottom"
+      ],
+      "realMouseCapture": false,
+      "releaseCommitCalls": 1,
+      "rightAndTopAnchorsRetained": true,
+      "styleSamplesBeforeDuringAfter": [
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ],
+        [
+          2248146944,
+          65672
+        ]
+      ],
+      "syntheticCrossDisplayDrag": true
+    },
+    "old34ThickFrameRegressionClosed": true,
+    "controlsTransitionChecked": true,
+    "desktopOrCompositorOrPhysicalPointerVerified": false
+  },
+  "installation": {
+    "updatedWhileClosed": true,
+    "settingsAndWhisperManifestHashesUnchanged": true,
+    "backupVersion": "0.1.34",
+    "normalAppStarted": false
+  },
+  "limits": {
+    "desktopUsed": false,
+    "realCompositorVerified": false,
+    "realPointerCaptureTested": false,
+    "realDpiTransitionTested": false,
+    "realAudioCaptured": false,
+    "aiRequested": false,
+    "ramRemeasured": false
+  }
+}

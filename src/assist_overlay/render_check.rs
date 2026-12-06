@@ -8,12 +8,17 @@ use std::path::{Component,Path,PathBuf,Prefix};
 use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,DPI_AWARENESS_CONTEXT};
 use windows::Win32::UI::Controls::{EM_GETRECT,EM_GETLINECOUNT,EM_LINEINDEX,EM_POSFROMCHAR,RichEdit as re};
 
-thread_local!{static ACTIVE:Cell<bool>=const{Cell::new(false)};}
+thread_local!{static ACTIVE:Cell<bool>=const{Cell::new(false)};static LAYOUT_PERSISTS:Cell<u32>=const{Cell::new(0)};}
 pub(super) fn active()->bool{ACTIVE.with(Cell::get)}
+pub(super) fn record_layout_persist()->bool{
+    if !active(){return false;}
+    LAYOUT_PERSISTS.with(|count|count.set(count.get().saturating_add(1)));true
+}
 struct FixtureScope{dpi:DPI_AWARENESS_CONTEXT}
 impl FixtureScope{
     fn new()->Self{
         ACTIVE.with(|flag|flag.set(true));
+        LAYOUT_PERSISTS.with(|count|count.set(0));
         Self{dpi:unsafe{SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)}}
     }
 }
@@ -160,6 +165,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
         window.state.call_controls.set(controls);window.state.call_details.set(request.state=="details");
         window.position(ScreenRect{left:work.left,top:work.top,right:work.left+width,bottom:work.top+height},request.dpi)?;
         window.call(&view);
+        let shell_regression=if request.state=="response"{Some(shell_regression(&window)?)}else{None};
         let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"|"small-busy"){
             Some(response_regression(&window,&view,request.state=="response-expanded")?)
         }else{None};
@@ -256,6 +262,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["readerChromeGeometry"]=reader_geometry(&window,dib.dc)?;
             metadata["transcriptViewportRegression"]=transcript_viewport(&window)?;
             metadata["syntheticStopFocusPaint"]=serde_json::json!(request.state=="small-busy");
+            metadata["nativeShellRegression"]=shell_regression.clone().unwrap_or(serde_json::Value::Null);
             metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
             metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
             metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
@@ -271,6 +278,81 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+fn shell_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
+    let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
+    let bounds=|hwnd:HWND|->Result<ScreenRect>{let mut r=RECT::default();GetWindowRect(hwnd,&mut r)?;Ok(ScreenRect{left:r.left,top:r.top,right:r.right,bottom:r.bottom})};
+    let place=|hwnd:HWND,r:ScreenRect|SetWindowPos(hwnd,None,r.left,r.top,r.width(),r.height(),SWP_NOZORDER|SWP_NOACTIVATE);
+    let point=|p:POINT|LPARAM((u32::from(p.x as u16)|(u32::from(p.y as u16)<<16))as isize);
+    let style=||->Result<[u32;2]>{
+        let s=GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32;let e=GetWindowLongPtrW(window.hwnd,GWL_EXSTYLE)as u32;
+        check(s&(WS_CAPTION.0|WS_THICKFRAME.0)==0&&e&(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)==0,"Frameless shell acquired a native frame style")?;Ok([s,e])
+    };
+    let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Fixture resize state missing"))?;
+    let peer=OverlayWindow::create(Kind::Dashboard,size.work.get(),window.state.queue.clone(),None)?;
+    size.dashboard.set(peer.hwnd);
+    resize_call(window.hwnd,&window.state,size.preferred.get(),None)?;
+    let original=bounds(window.hwnd)?;let peer_original=bounds(peer.hwnd)?;
+    let snapshot=size.snapshot(original,Some((peer.hwnd,peer_original)));
+    let answer=window.state.control(CALL_SUGGESTION);let raw=text(answer,32768);
+    SendMessageW(answer,EM_SETSEL,WPARAM(1),LPARAM(8));let selection=SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0));
+    let restored=||->Result<()>{
+        check(bounds(window.hwnd)?==original&&bounds(peer.hwnd)?==peer_original,"Cancelled shell gesture did not restore both windows")?;
+        check(size.preferred.get()==snapshot.preferred&&*size.position.borrow()==snapshot.position&&*size.device.borrow()==snapshot.device&&size.work.get()==snapshot.work&&size.changed.get()==snapshot.changed&&size.position_changed.get()==snapshot.position_changed,"Cancelled shell gesture changed saved layout metadata")?;
+        check(window.state.pointer.get().is_none()&&!size.sizing.get(),"Cancelled shell gesture remains active")?;
+        check(text(answer,32768)==raw&&SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0))==selection,"Shell gesture changed answer text or selection")?;
+        check(LAYOUT_PERSISTS.with(Cell::get)==0,"Layout persisted during an unfinished or cancelled gesture")?;style()?;Ok(())
+    };
+    let mut samples=vec![style()?];let mut reachable=Vec::new();
+    let begin=|hit:u32,p:POINT|->Result<()>{
+        let r=bounds(window.hwnd)?;let region=Region(CreateRectRgn(0,0,0,0));GetWindowRgn(window.hwnd,region.0);
+        check(PtInRegion(region.0,p.x-r.left,p.y-r.top).as_bool(),"Synthetic resize point is outside the actual rounded region")?;
+        check(SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(p)).0==hit as isize,"Synthetic start does not match the production hit test")?;
+        SendMessageW(window.hwnd,WM_NCLBUTTONDOWN,WPARAM(hit as usize),point(p));
+        check(window.state.pointer.get().is_some()&&size.sizing.get(),"Production shell pointer route did not start")
+    };
+    let move_to=|p:POINT|->Result<()>{let mut client=p;check(ScreenToClient(window.hwnd,&mut client).as_bool(),"Cannot map fixture pointer")?;SendMessageW(window.hwnd,WM_MOUSEMOVE,WPARAM(1),point(client));Ok(())};
+    let left=POINT{x:original.left+1,y:original.top+original.height()/2};begin(HTLEFT,left)?;reachable.push("left");
+    move_to(POINT{x:original.right+10000,y:left.y})?;samples.push(style()?);
+    let clamped_width=bounds(window.hwnd)?;
+    check(clamped_width.width()==scale(300,window.state.dpi.get())&&clamped_width.right==original.right&&clamped_width.top==original.top,"Left resize did not clamp at the minimum with its right edge anchored")?;
+    let escape=MSG{hwnd:answer,message:WM_KEYDOWN,wParam:WPARAM(0x1b),..Default::default()};
+    check(translate_message(&escape),"Escape from the answer child bypassed shell cancellation")?;restored()?;samples.push(style()?);
+    let bottom=POINT{x:original.left+original.width()/2,y:original.bottom-1};begin(HTBOTTOM,bottom)?;reachable.push("bottom");
+    move_to(POINT{x:bottom.x,y:original.top-10000})?;samples.push(style()?);
+    let clamped_height=bounds(window.hwnd)?;
+    check(clamped_height.height()==scale(320,window.state.dpi.get())&&clamped_height.top==original.top&&clamped_height.right==original.right,"Bottom resize did not clamp at the minimum with its top edge anchored")?;
+    SendMessageW(window.hwnd,WM_CANCELMODE,WPARAM(0),LPARAM(0));restored()?;
+    begin(HTLEFT,left)?;move_to(POINT{x:left.x+48,y:left.y})?;
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_CONTROLS as usize),LPARAM(window.state.control(CALL_CONTROLS).0 as isize));
+    SendMessageW(window.hwnd,WM_CANCELMODE,WPARAM(0),LPARAM(0));
+    let controls_bounds=bounds(window.hwnd)?;
+    check(window.state.pointer.get().is_none()&&window.state.call_controls.get()
+        &&assist_layout::call_controls_rects(controls_bounds.width(),controls_bounds.height(),window.state.dpi.get()).is_ok(),"Controls opened during resize retained an old reader gesture and became clipped after cancellation")?;
+    check(GetWindowLongPtrW(window.state.control(STOP),GWL_STYLE)as u32&WS_VISIBLE.0!=0,"Stop disappeared from the active Controls projection")?;
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_CONTROLS as usize),LPARAM(window.state.control(CALL_CONTROLS).0 as isize));restored()?;
+    // Purely synthetic adjacent work areas, without enumerating real displays.
+    let adjacent=ScreenRect{left:snapshot.work.right,top:snapshot.work.top,right:snapshot.work.right+10000,bottom:snapshot.work.bottom};
+    let previous_monitors=size.monitors.replace(vec![Monitor{device:"synthetic-origin".into(),primary:false,work:snapshot.work},Monitor{device:"synthetic-adjacent".into(),primary:true,work:adjacent}]);
+    let caption=POINT{x:original.left+30,y:original.top+25};begin(HTCAPTION,caption)?;
+    move_to(POINT{x:adjacent.left+100,y:adjacent.top+100})?;samples.push(style()?);
+    check(size.work.get()==adjacent&&*size.device.borrow()=="synthetic-adjacent","Custom drag did not follow its handle onto the adjacent synthetic display")?;
+    SendMessageW(window.hwnd,WM_CAPTURECHANGED,WPARAM(0),LPARAM(0));restored()?;size.monitors.replace(previous_monitors);
+    // A real release reaches the existing commit path exactly once; fixture
+    // persistence counts calls but deliberately performs no settings I/O.
+    begin(HTBOTTOM,bottom)?;move_to(POINT{x:bottom.x,y:bottom.y+48})?;
+    check(LAYOUT_PERSISTS.with(Cell::get)==0,"Pointer move persisted before release")?;
+    SendMessageW(window.hwnd,WM_LBUTTONUP,WPARAM(0),LPARAM(0));SendMessageW(window.hwnd,WM_LBUTTONUP,WPARAM(0),LPARAM(0));
+    check(LAYOUT_PERSISTS.with(Cell::get)==1&&window.state.pointer.get().is_none(),"Pointer release did not commit exactly once")?;samples.push(style()?);
+    size.restore(&snapshot);place(peer.hwnd,peer_original)?;place(window.hwnd,original)?;size.dashboard.set(HWND::default());
+    check(window.state.queue.actions.borrow().is_empty(),"Shell interaction queued an audio or AI action")?;
+    // Exercise persistent palette style selection without changing Windows prefs.
+    let high_contrast=window.state.paint.borrow().high_contrast;window.state.paint.borrow_mut().high_contrast=true;
+    apply_shell_style(window.hwnd,&window.state)?;
+    check(GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32&WS_THICKFRAME.0!=0,"Accessible native frame fallback was removed")?;
+    window.state.paint.borrow_mut().high_contrast=high_contrast;apply_shell_style(window.hwnd,&window.state)?;samples.push(style()?);
+    Ok(serde_json::json!({"negativeScreenOrigin":original.left<0&&original.top<0,"reachableResizeStarts":reachable,"minimumWidth":clamped_width.width(),"minimumHeight":clamped_height.height(),"rightAndTopAnchorsRetained":true,"escapeFromAnswerChildRestores":true,"cancelModeRestores":true,"controlsTransitionRevokesOldGesture":true,"activeControlsStopVisible":true,"captureLossRestores":true,"peerAndMetadataRestored":true,"rawTextAndSelectionPreserved":true,"syntheticCrossDisplayDrag":true,"styleSamplesBeforeDuringAfter":samples,"releaseCommitCalls":1,"fixtureSettingsWrites":0,"realMouseCapture":false,"globalCursorRead":false,"highContrastStyleSimulatedAndRestored":true,"compositorVerified":false}))
+}}
 
 /// Inspect only our memory DIB and hidden HWND. This does not capture DWM's
 /// compositor border/shadow or prove a real mouse gesture on another monitor.
@@ -305,7 +387,9 @@ fn frame_regression(window:&OverlayWindow,dib:&Dib,region:HRGN)->Result<serde_js
     if samples==0{return Err(Error::new(E_FAIL,"No client perimeter samples"));}
     let style=GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32;
     let thick_frame=style&WS_THICKFRAME.0!=0;
-    let no_standard_border=style&(WS_BORDER.0|WS_DLGFRAME.0)==0;
+    let no_standard_border=style&(WS_BORDER.0|WS_DLGFRAME.0|WS_THICKFRAME.0)==0;
+    let ex=GetWindowLongPtrW(window.hwnd,GWL_EXSTYLE)as u32;
+    let no_ex_edge=ex&(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)==0;
     let mut bounds=RECT::default();GetWindowRect(window.hwnd,&mut bounds)?;
     let mut origin=POINT::default();if !ClientToScreen(window.hwnd,&mut origin).as_bool(){return Err(Error::from_win32());}
     let full_client=origin.x==bounds.left&&origin.y==bounds.top&&dib.width==bounds.right-bounds.left&&dib.height==bounds.bottom-bounds.top;
@@ -317,10 +401,10 @@ fn frame_regression(window:&OverlayWindow,dib:&Dib,region:HRGN)->Result<serde_js
     let left=SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(bounds.left+1,bounds.top+dib.height/2)).0;
     let bottom=SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(bounds.left+dib.width/2,bounds.bottom-1)).0;
     let resize=window.state.call_controls.get()||(left==HTLEFT as isize&&bottom==HTBOTTOM as isize);
-    if !thick_frame||!no_standard_border||!full_client||ncpaint!=0||inactive==0||drag!=HTCAPTION as isize||!resize||IsWindowVisible(window.hwnd).as_bool(){
+    if thick_frame||!no_standard_border||!no_ex_edge||!full_client||ncpaint!=0||inactive==0||drag!=HTCAPTION as isize||!resize||IsWindowVisible(window.hwnd).as_bool(){
         return Err(Error::new(E_FAIL,"Hidden custom-frame style, NC, drag or resize regression"));
     }
-    Ok(serde_json::json!({"customGraphiteFrame":true,"clientEdgeSamples":samples,"allSampledEdgePixelsEqualBody":true,"brightestEdgeChannel":max_channel,"flatReaderWrapperAbsent":flat_reader,"nativeSizingStyleRetained":thick_frame,"standardBorderStylesAbsent":no_standard_border,"clientFillsWindowBounds":full_client,"ncPaintHandled":ncpaint==0,"ncActivationNoRepaintPolicyExercised":true,"deactivationAccepted":inactive!=0,"activationMessageResult":active,"captionHitTestRetained":true,"readerResizeHitTestsRetained":resize,"controlsResizeDeliberatelyDisabled":window.state.call_controls.get(),"topLevelShown":false,"compositorVerified":false,"realPointerGestureVerified":false}))
+    Ok(serde_json::json!({"customGraphiteFrame":true,"clientEdgeSamples":samples,"allSampledEdgePixelsEqualBody":true,"brightestEdgeChannel":max_channel,"flatReaderWrapperAbsent":flat_reader,"nativeStyle":style,"nativeExtendedStyle":ex,"nativeSizingStyleRetained":thick_frame,"standardBorderStylesAbsent":no_standard_border,"extendedEdgeStylesAbsent":no_ex_edge,"clientFillsWindowBounds":full_client,"ncPaintHandled":ncpaint==0,"ncActivationNoRepaintPolicyExercised":true,"deactivationAccepted":inactive!=0,"activationMessageResult":active,"captionHitTestRetained":true,"readerResizeHitTestsRetained":resize,"controlsResizeDeliberatelyDisabled":window.state.call_controls.get(),"topLevelShown":false,"compositorVerified":false,"realPointerGestureVerified":false}))
 }}
 
 fn normalized_lines(value:&str)->String {value.replace("\r\n","\n").replace('\r',"\n")}
