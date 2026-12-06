@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Rounded native-window diagnostics and custom graphite frame policy",
+  "corrections": [
+    {
+      "rule": "Test decoded export pixels outside the real HWND region as well as painted pixels inside it.",
+      "example": "The old BI_RGB32 export decoded as RGB; the light matte outside GetWindowRgn remained opaque at the rounded corners, while the inside-only frame check passed.",
+      "correction": "Declare BMP V5 RGBA bitfields, derive alpha from the actual region, zero RGB beneath alpha zero and preserve RGBA through PNG conversion.",
+      "proof": "Independent reviewer selected minimum busy/focused Stop before implementation. Old RGB output fails transparent-corner acceptance; new BMP and PNG are checked pixel by pixel against GetRegionData bands, including every outside pixel."
+    },
+    {
+      "rule": "Observe production policy decisions before a diagnostic setter can replace them.",
+      "example": "Calling borderless_frame_policy(hwnd,true) just before the getter can hide a regression in the real graphite/high-contrast gate.",
+      "correction": "Invoke the production update_glass hook, then query NC rendering; do not invoke a direct policy setter from the fixture.",
+      "proof": "Reviewer identified the coverage gap in the first green fixture; implementer changed the fixture and rebuilt; the same minimum case is rerun with productionApplyHook=true/directPolicySetter=false."
+    }
+  ],
+  "limits": "Hidden owned HWND and decoded artifacts do not prove physical DWM compositor appearance or real mouse/keyboard interaction."
+}

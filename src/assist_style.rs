@@ -9,8 +9,6 @@ pub const BODY_DIP:i32=18;
 pub const UI_DIP:i32=14;
 pub const TITLE_DIP:i32=16;
 pub const LABEL_DIP:i32=13;
-pub const GLASS_EDGE_DIP:u32=8;
-pub const GLASS_HEADER_DIP:u32=56;
 pub const CORNER_DIP:i32=28;
 
 /// A system font, already used by the notch. GDI performs system substitution

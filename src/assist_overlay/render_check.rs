@@ -53,6 +53,27 @@ fn ensure_new(path:&Path)->std::result::Result<(),String>{
     Ok(())
 }
 struct Dib{dc:HDC,bitmap:HBITMAP,previous:HGDIOBJ,bits:*mut core::ffi::c_void,width:i32,height:i32}
+// V5 + explicit RGBA masks: BI_RGB's unused fourth byte is not transparency.
+fn bmp_header(width:i32,height:i32)->Vec<u8>{
+    let bytes=(width as u32)*(height as u32)*4;let mut result=Vec::with_capacity(138);
+    result.extend_from_slice(b"BM");result.extend_from_slice(&(138+bytes).to_le_bytes());result.extend_from_slice(&[0;4]);result.extend_from_slice(&138u32.to_le_bytes());
+    result.extend_from_slice(&124u32.to_le_bytes());result.extend_from_slice(&width.to_le_bytes());result.extend_from_slice(&(-height).to_le_bytes());result.extend_from_slice(&1u16.to_le_bytes());result.extend_from_slice(&32u16.to_le_bytes());
+    result.extend_from_slice(&3u32.to_le_bytes());result.extend_from_slice(&bytes.to_le_bytes());result.extend_from_slice(&[0;16]);
+    for mask in [0x00ff0000u32,0x0000ff00,0x000000ff,0xff000000,0x73524742]{result.extend_from_slice(&mask.to_le_bytes());}
+    result.extend_from_slice(&[0;48]);result.extend_from_slice(&4u32.to_le_bytes());result.extend_from_slice(&[0;12]);result
+}
+fn region_bands(region:HRGN)->Result<Vec<[i32;4]>>{unsafe{
+    let size=GetRegionData(region,0,None)as usize;
+    let header_size=std::mem::size_of::<RGNDATAHEADER>();
+    if size<header_size||size>65536{return Err(Error::new(E_FAIL,"Invalid fixture region data size"));}
+    // DWORD alignment for Win32, even though the fields are read unaligned below.
+    let mut buffer=vec![0u32;size.div_ceil(4)];
+    if GetRegionData(region,size as u32,Some(buffer.as_mut_ptr().cast()))as usize!=size{return Err(Error::new(E_FAIL,"Cannot read fixture region bands"));}
+    let ptr=buffer.as_ptr().cast::<u8>();let header=ptr.cast::<RGNDATAHEADER>().read_unaligned();
+    let count=header.nCount as usize;
+    if header.dwSize as usize!=header_size||header.iType!=1||count>(size-header_size)/std::mem::size_of::<RECT>(){return Err(Error::new(E_FAIL,"Malformed fixture region bands"));}
+    Ok((0..count).map(|i|{let rect=ptr.add(header_size+i*std::mem::size_of::<RECT>()).cast::<RECT>().read_unaligned();[rect.left,rect.top,rect.right,rect.bottom]}).collect())
+}}
 impl Dib{
     fn new(width:i32,height:i32)->Result<Self>{unsafe{
         let dc=CreateCompatibleDC(None);if dc.is_invalid(){return Err(Error::from_win32());}
@@ -68,10 +89,15 @@ impl Dib{
         let offset=((y as usize)*(self.width as usize)+x as usize)*4;
         unsafe{let bytes=std::slice::from_raw_parts(self.bits.cast::<u8>().add(offset),4);Some([bytes[2],bytes[1],bytes[0]])}
     }
+    fn apply_region_alpha(&mut self,region:HRGN){unsafe{
+        let pixels=std::slice::from_raw_parts_mut(self.bits.cast::<u8>(),self.width as usize*self.height as usize*4);
+        for y in 0..self.height{for x in 0..self.width{
+            let pixel=&mut pixels[((y*self.width+x)*4)as usize..][..4];
+            if PtInRegion(region,x,y).as_bool(){pixel[3]=255;}else{pixel.fill(0);}
+        }}
+    }}
     fn bmp(&self)->Vec<u8>{unsafe{
-        let bytes=(self.width as usize)*(self.height as usize)*4;let mut result=Vec::with_capacity(54+bytes);
-        result.extend_from_slice(b"BM");result.extend_from_slice(&(54+bytes as u32).to_le_bytes());result.extend_from_slice(&[0;4]);result.extend_from_slice(&54u32.to_le_bytes());
-        result.extend_from_slice(&40u32.to_le_bytes());result.extend_from_slice(&self.width.to_le_bytes());result.extend_from_slice(&(-self.height).to_le_bytes());result.extend_from_slice(&1u16.to_le_bytes());result.extend_from_slice(&32u16.to_le_bytes());result.extend_from_slice(&0u32.to_le_bytes());result.extend_from_slice(&(bytes as u32).to_le_bytes());result.extend_from_slice(&[0;16]);
+        let bytes=(self.width as usize)*(self.height as usize)*4;let mut result=bmp_header(self.width,self.height);
         result.extend_from_slice(std::slice::from_raw_parts(self.bits.cast::<u8>(),bytes));result
     }}
 }
@@ -161,7 +187,13 @@ pub(super) fn run()->std::result::Result<bool,String>{
             if IsWindowVisible(window.hwnd).as_bool()||GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32&WS_VISIBLE.0!=0{return Err(Error::new(E_FAIL,"Fixture must never become visible"));}
             let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;
             if client.right!=width||client.bottom!=height{return Err(Error::new(E_FAIL,"Unexpected fixture client geometry"));}
-            let dib=Dib::new(width,height)?;
+            let mut dib=Dib::new(width,height)?;
+            // Exercise the production hook and its real graphite/contrast gate;
+            // do not force a policy that could hide a broken production decision.
+            window.update_glass();
+            let mut nc_enabled=BOOL(1);
+            let nc_read=windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(window.hwnd,windows::Win32::Graphics::Dwm::DWMWA_NCRENDERING_ENABLED,(&mut nc_enabled as *mut BOOL).cast(),std::mem::size_of::<BOOL>()as u32).is_ok();
+            if !nc_read||nc_enabled.as_bool(){return Err(Error::new(E_FAIL,"Hidden custom frame must disable DWM non-client rendering"));}
             let backdrop=CreateSolidBrush(COLORREF(0x00EAE5E1));if backdrop.is_invalid(){return Err(Error::from_win32());}
             FillRect(dib.dc,&client,backdrop);let _=DeleteObject(HGDIOBJ(backdrop.0));
             let region=Region(CreateRectRgn(0,0,0,0));if region.0.is_invalid()||GetWindowRgn(window.hwnd,region.0).0==ERROR{return Err(Error::new(E_FAIL,"Fixture region unavailable"));}
@@ -193,7 +225,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
                 let body=assist_layout::call_reader_rects(width,height,request.dpi).map_err(|_|Error::new(E_FAIL,"Small reader geometry unavailable"))?;
                 let paint=window.state.paint.borrow();let colour=paint.accent.0;
                 let expected=[(colour&255)as u8,((colour>>8)&255)as u8,((colour>>16)&255)as u8];
-                let inset=scale(3,request.dpi);let focus=dib.pixel_rgb(body.buttons[2].left+inset,body.buttons[2].top+inset);
+                let focus=dib.pixel_rgb(body.buttons[2].left+scale(12,request.dpi),body.buttons[2].bottom-scale(6,request.dpi));
                 if focus!=Some(expected)||!windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(STOP)).as_bool()
                     ||windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(CALL_REVIEW)).as_bool(){
                     return Err(Error::new(E_FAIL,"Small busy reader must retain visible Stop focus and disabled primary"));
@@ -224,6 +256,10 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["readerChromeGeometry"]=reader_geometry(&window,dib.dc)?;
             metadata["transcriptViewportRegression"]=transcript_viewport(&window)?;
             metadata["syntheticStopFocusPaint"]=serde_json::json!(request.state=="small-busy");
+            metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
+            metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
+            metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
+            dib.apply_region_alpha(region.0);
             Ok((dib.bmp(),metadata))
         }})();
         window.state.review_hotkey.set(ReviewHotkey::Inactive);
@@ -445,6 +481,13 @@ unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
 
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn bitmap_declares_real_rgba_and_top_down_rows(){
+        let header=bmp_header(300,320);assert_eq!(header.len(),138);
+        let word=|offset|u32::from_le_bytes(header[offset..offset+4].try_into().unwrap());
+        assert_eq!(&header[..2],b"BM");assert_eq!(word(2),138+300*320*4);assert_eq!(word(10),138);assert_eq!(word(14),124);
+        assert_eq!(word(18),300);assert_eq!(word(22)as i32,-320);assert_eq!(word(30),3);
+        assert_eq!([word(54),word(58),word(62),word(66)],[0x00ff0000,0x0000ff00,0x000000ff,0xff000000]);assert_eq!(word(70),0x73524742);
+    }
     fn args(values:&[&str])->Vec<OsString>{values.iter().map(OsString::from).collect()}
     #[test]fn render_request_is_explicit_bounded_and_never_opens_the_normal_app(){
         assert!(request(&args(&["--privacy-check"])).unwrap().is_none());

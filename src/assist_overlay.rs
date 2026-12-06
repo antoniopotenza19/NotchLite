@@ -1403,6 +1403,10 @@ fn attention_color(row: &ChatRow, normal: COLORREF) -> COLORREF {
     }
 }
 
+fn call_focus_mark(rect:RECT,dpi:u32)->RECT {
+    let inset=scale(12,dpi);let bottom=rect.bottom-scale(5,dpi);
+    RECT{left:rect.left+inset,top:bottom-scale(2,dpi),right:rect.right-inset,bottom}
+}
 unsafe fn draw_call_button(state:&WindowState,item:&DRAWITEMSTRUCT){
     let saved=SaveDC(item.hDC);if saved==0{return;}
     let paint=state.paint.borrow();let dc=item.hDC;let rect=item.rcItem;
@@ -1439,7 +1443,14 @@ unsafe fn draw_call_button(state:&WindowState,item:&DRAWITEMSTRUCT){
         }else{DrawTextW(dc,&mut text[..length],&mut label,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
     }
     if item.itemState.0&ODS_FOCUS.0!=0&&item.itemState.0&ODS_NOFOCUSRECT.0==0{
-        let inset=scale(3,state.dpi.get());let focus=RECT{left:rect.left+inset,top:rect.top+inset,right:rect.right-inset,bottom:rect.bottom-inset};FrameRect(dc,&focus,if filled{paint.background}else{paint.highlight});
+        if custom_call_frame(state.kind,theme::graphite(),paint.high_contrast){
+            let focus=call_focus_mark(rect,state.dpi.get());
+            // ACCENT on a quiet target, dark readable ink on an accent-filled
+            // primary. The mark stays visible without drawing another box.
+            FillRect(dc,&focus,if filled{paint.background}else{paint.highlight});
+        }else{
+            let inset=scale(3,state.dpi.get());let focus=RECT{left:rect.left+inset,top:rect.top+inset,right:rect.right-inset,bottom:rect.bottom-inset};FrameRect(dc,&focus,if filled{paint.background}else{paint.highlight});
+        }
     }
     let _=RestoreDC(dc,saved);
 }
@@ -1860,6 +1871,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn call_focus_is_an_interior_underline_at_each_supported_dpi(){
+        for dpi in [96,120,144,192]{
+            for(width,height)in [(32,32),(80,36),(128,28),(140,36)]{
+                let button=RECT{left:0,top:0,right:scale(width,dpi),bottom:scale(height,dpi)};
+                let mark=call_focus_mark(button,dpi);
+                assert_eq!(mark.left,scale(12,dpi));assert_eq!(mark.right,button.right-scale(12,dpi));
+                assert_eq!(mark.bottom,button.bottom-scale(5,dpi));assert_eq!(mark.bottom-mark.top,scale(2,dpi));
+                assert!(mark.left<mark.right&&mark.top>button.top&&mark.bottom<button.bottom);
+            }
+        }
+    }
     #[test]
     fn answer_heading_follows_expansion_while_busy_state_keeps_priority(){
         let mut view=CallView{listening:true,ai_enabled:true,suggestion:"Question reviewed: Why?\nSuggested answer: Because.".into(),..Default::default()};
