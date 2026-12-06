@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.36:** Controlli e lettore condividono la superficie grafite: valori a 16 DIP, campi morbidi senza cornici annidate e una sola conferma primaria. Conservati shell senza cornice, consenso, Stop e testo completo. [Confronto e verifiche](docs/loops/premium36/STATUS.md).
+
 **Preview 0.1.35:** guscio call ricostruito senza lo stile di cornice ridimensionabile nel grafite normale. Trascinamento e resize sono gestiti dal pannello; Esc e annullamento ripristinano posizione e preferenze. Corretto anche il passaggio a Controlli durante un gesto. [Prove native e limiti del compositore](docs/loops/shell35/STATUS.md).
 
 **Preview 0.1.34:** cornice DWM disabilitata nel grafite normale, focus sottolineato e angoli realmente trasparenti nelle anteprime. Il controllo precedente ignorava i pixel esterni alla regione arrotondata: ora BMP e PNG sono verificati anche lì. [Risultato e limiti](docs/loops/border34/STATUS.md).

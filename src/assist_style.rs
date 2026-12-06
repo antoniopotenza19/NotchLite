@@ -1,5 +1,5 @@
 // Original NotchLite module. SPDX-License-Identifier: Apache-2.0
-//! Call-reader roles. Opaque reading surfaces accompany the native glass frame.
+//! Call-panel typography and opaque graphite surfaces.
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::COLORREF;
 
@@ -7,6 +7,7 @@ use windows::Win32::Foundation::COLORREF;
 // against the reference's actual ink and wrapping, rather than its font number.
 pub const BODY_DIP:i32=18;
 pub const UI_DIP:i32=14;
+pub const FORM_DIP:i32=16;
 pub const TITLE_DIP:i32=16;
 pub const LABEL_DIP:i32=13;
 pub const CORNER_DIP:i32=28;
@@ -21,7 +22,6 @@ const fn rgb(value:u32)->COLORREF {
 pub const BODY:COLORREF=rgb(0x14171B);
 pub const SURFACE:COLORREF=rgb(0x20262D);
 pub const CARD:COLORREF=rgb(0x232A32);
-pub const INPUT_WELL:COLORREF=rgb(0x101419);
 pub const TEXT:COLORREF=rgb(0xECF0F3);
 pub const TRANSCRIPT:COLORREF=rgb(0xC1CAD3);
 pub const LISTENING:COLORREF=rgb(0xF48B8B);
@@ -45,7 +45,7 @@ mod tests {
     }
     #[test]
     fn reader_and_secondary_text_keep_aa_contrast_on_opaque_surfaces() {
-        for surface in [BODY,SURFACE,CARD,INPUT_WELL] {
+        for surface in [BODY,SURFACE,CARD] {
             for ink in [TEXT,TRANSCRIPT,SECONDARY,ACCENT] {
                 assert!(contrast(ink,surface)>=4.5,"Text must remain readable without a backdrop");
             }

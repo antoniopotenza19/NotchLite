@@ -1,0 +1,299 @@
+{
+  "version": "0.1.36",
+  "date": "2026-12-06",
+  "binary": {
+    "sha256": "2bbf09f2bd7c15a6206c9bc6dcd641ecd685e56fb68cfba30a08a214f3f516fc",
+    "bytes": 2782720
+  },
+  "rustTestsPassed": 312,
+  "hiddenNativeRendersPassed": 17,
+  "sourceInputsAndCurrentGraphMatch": true,
+  "independentUiReview": {
+    "casePassed": true,
+    "failures": [],
+    "fixtures": [
+      {
+        "state": "busy",
+        "metadataSha256": "16f72f740e5d7887817016a56b7facba257ce102b6b6bce9aaacf770a111c990",
+        "pngSha256": "fdd966bcc24250ad2728ae2322dda25a961b30bbf69c4fe2fdaee3dead3dfcf6",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "controls-active",
+        "metadataSha256": "699b642e0414e5f0b50c3f634f3accb77172af9e5b1a91a41a36d4050427cf81",
+        "pngSha256": "c90fcfd35175ec49410ff2afdb45896bba41e3226b6ec8ed796fe48b641c8315",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "controls-busy",
+        "metadataSha256": "85067989f6e50c8eefd1d17d77596d43f0342630d1edad6eaa49baa957401dad",
+        "pngSha256": "700f059a09dcfd8bdfe35fa54acdad8077820a44c8d5e18c801dc65c5038cca3",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "controls-min-busy",
+        "metadataSha256": "41fbbdbe9667a490e77fcd259e51c8f631fcffa6a62bd50734be7fb3f8136add",
+        "pngSha256": "b95a86461d895dfc534501454d963faeb76db92aa349c05fb0f168b21b2eca6c",
+        "pixelsChecked": 228800
+      },
+      {
+        "state": "controls",
+        "metadataSha256": "b6d047486fbfbcb38cf4a398f6c9c5319fdbe1f336eb187f225410f1ef92a5c5",
+        "pngSha256": "86d807cb4de4d4e76e48cb4d6353e100dd945d105a14795c2d0bda71618a4b2b",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "details",
+        "metadataSha256": "fd1eb1d166ddba07a23bc7208e10cf58cc03939f8020aa81a41bbfc5f3d61e34",
+        "pngSha256": "844362299ad22c8dcae8346bd96cccab3b2ad0cfed5397fa160636a733328643",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "error",
+        "metadataSha256": "e84d612d5f091009ccd1f9a09f9051dc272711670c879ad22df86ccdb215bae3",
+        "pngSha256": "fa8730468ae5242fbd65666436db461093192d0b3d8090aad74563c6e8705c03",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "filled-context",
+        "metadataSha256": "e49058c28e4681b3e403ade6b3d27bc5205d3321535aa5f34b16b0179e1aabc4",
+        "pngSha256": "c084bb16cf7998c4b94385c6a46d02136876ee45faeadb7ee159901366df782d",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "idle",
+        "metadataSha256": "bd3198c54486e6f26c4169cbf2ee64f4e8ec1d317e8032ed89f6720c54ea1281",
+        "pngSha256": "228794a6fef11bab4ba43cf548eef8c1e3b66205d814020a13f41bf07d13380d",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "reference",
+        "metadataSha256": "7d7631cc147f57b299dc0e7d7bcdebcb09e04185c80a3f098ebe75c9bd32ae05",
+        "pngSha256": "a79fc599f3e79e87a02e8318df37e6a5e970b4280d89b0633667616a152d0039",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "response-expanded",
+        "metadataSha256": "6334719c2001f9f834285071a85602666da0de4efa7006c67b7a8c7496db247b",
+        "pngSha256": "1e7c31ed34d0ec2f32197dca86284f8dfe670d842a9417592f32ab759941074c",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "response",
+        "metadataSha256": "1f29a365a0338e2a2127886db071bcf29e8fabc46be069e9b503c6554ec6c70d",
+        "pngSha256": "de81d28f46667510e32858eed0f7e99f178c8a979d8130bbaf0324db82ff90dc",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "selection",
+        "metadataSha256": "57d5a19d5bb380277c0ebb51daaf249fde0089ec2fbb9dc41492e8fe3f150873",
+        "pngSha256": "cc24dc1cbf120a0e8f38b07866f9580beaa10ef4e166204b0349dda8d4f2702d",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "setup",
+        "metadataSha256": "8170a6208d3a3f7900ed8846b75836ca83cb0f6956dd1acd6fbb430580e1896b",
+        "pngSha256": "bd3de015e9c2803d633eca565b081ae627b073af53363d59e789c8baed7d23af",
+        "pixelsChecked": 246400
+      },
+      {
+        "state": "small-busy",
+        "metadataSha256": "ce7579468aeb5bbf82c2f2187bc88463ba29859d34c9d8a0b5816ffbe4fc6d45",
+        "pngSha256": "490fd8114689eb8103e73939c5ebdf27da1996880c91ea2229ad83e8818dbf95",
+        "pixelsChecked": 96000
+      },
+      {
+        "state": "transcribe-only",
+        "metadataSha256": "c82e90edd0ae9a84740f41d386b9f8167984c800912814a25856ff9d417fab38",
+        "pngSha256": "e9977ff0c34360986b54d8f2390f63636b9d335440e9191482ba278a3a5533a9",
+        "pixelsChecked": 201600
+      },
+      {
+        "state": "vocabulary",
+        "metadataSha256": "d168c600ea22d6541afcb3228ffeaf1da2703b9b26d75ae3dfc2774d46842982",
+        "pngSha256": "07fb9fb612af5d4318d350615df821ac67ebfac8626802f0bd6041a6cba33a70",
+        "pixelsChecked": 246400
+      }
+    ],
+    "minimumControlsRegression": {
+      "audioAiActionsQueued": false,
+      "controls": [
+        {
+          "bounds": [
+            24,
+            64,
+            344,
+            82
+          ],
+          "enabled": true,
+          "id": 223,
+          "visible": true
+        },
+        {
+          "bounds": [
+            356,
+            64,
+            496,
+            82
+          ],
+          "enabled": true,
+          "id": 224,
+          "visible": true
+        },
+        {
+          "bounds": [
+            24,
+            84,
+            344,
+            124
+          ],
+          "enabled": false,
+          "id": 203,
+          "visible": true
+        },
+        {
+          "bounds": [
+            356,
+            84,
+            496,
+            124
+          ],
+          "enabled": false,
+          "id": 221,
+          "visible": true
+        },
+        {
+          "bounds": [
+            24,
+            136,
+            496,
+            172
+          ],
+          "enabled": true,
+          "id": 201,
+          "visible": true
+        },
+        {
+          "bounds": [
+            24,
+            184,
+            404,
+            376
+          ],
+          "enabled": true,
+          "id": 202,
+          "visible": true
+        },
+        {
+          "bounds": [
+            416,
+            348,
+            496,
+            376
+          ],
+          "enabled": true,
+          "id": 225,
+          "visible": true
+        },
+        {
+          "bounds": [
+            24,
+            384,
+            104,
+            424
+          ],
+          "enabled": true,
+          "id": 208,
+          "visible": true
+        }
+      ],
+      "exclusiveEnabledStop": true,
+      "focusPaintSynthetic": true,
+      "fullSelectedBIdentityAndScopeAvailable": true,
+      "height": 440,
+      "nativeFieldMetrics": [
+        {
+          "clientHeight": 40,
+          "expectedFormFontInstalled": true,
+          "glyphHeight": 21,
+          "id": 203,
+          "logicalFontHeight": -16,
+          "selectionRowHeight": 34
+        },
+        {
+          "clientHeight": 40,
+          "expectedFormFontInstalled": true,
+          "glyphHeight": 21,
+          "id": 221,
+          "logicalFontHeight": -16,
+          "selectionRowHeight": 34
+        },
+        {
+          "clientHeight": 44,
+          "expectedFormFontInstalled": true,
+          "glyphHeight": 21,
+          "id": 209,
+          "logicalFontHeight": -16,
+          "selectionRowHeight": null
+        },
+        {
+          "clientHeight": 24,
+          "expectedFormFontInstalled": true,
+          "glyphHeight": 21,
+          "id": 228,
+          "logicalFontHeight": -16,
+          "selectionRowHeight": null
+        }
+      ],
+      "readerPreference": [
+        300,
+        320
+      ],
+      "readerRoundTripPreservesRawSelectionAndPreference": true,
+      "selectedSourceIndex": 1,
+      "settingsWrites": false,
+      "sourceAndContextLocked": true,
+      "width": 520
+    },
+    "actualFormFontAndFaceVerified": true,
+    "shell35RegressionRetained": true,
+    "realKeyboardDesktopCompositorAudioVerified": false
+  },
+  "package": {
+    "archive": "NotchLite-portatile.zip",
+    "sha256": "8a0c3fed4480a8a847d0d4e9c8f9f0c8533c9107eee2a21b0bf11e19f5a6860d",
+    "bytes": 2099319,
+    "binary": {
+      "sha256": "2bbf09f2bd7c15a6206c9bc6dcd641ecd685e56fb68cfba30a08a214f3f516fc",
+      "bytes": 2782720
+    },
+    "zipCrcPassed": true,
+    "normalAppStarted": false
+  },
+  "independentPackageReview": {
+    "passed": true,
+    "receiptSha256": "9a2822ec994f187b395847ca81b30834f47031f5ff2aa8a8618baccbe5410cba"
+  },
+  "installation": {
+    "updatedWhileClosed": true,
+    "backupVersion": "0.1.35",
+    "settingsAndWhisperManifestHashesUnchanged": true,
+    "normalAppStarted": false
+  },
+  "artifactSha256": {
+    "before-controls.png": "33900b1d4d27dff899249663a4e225f62fe48afc14abd0405401b94b00db3439",
+    "controls.png": "86d807cb4de4d4e76e48cb4d6353e100dd945d105a14795c2d0bda71618a4b2b",
+    "filled-context.png": "c084bb16cf7998c4b94385c6a46d02136876ee45faeadb7ee159901366df782d",
+    "minimum-busy.png": "b95a86461d895dfc534501454d963faeb76db92aa349c05fb0f168b21b2eca6c",
+    "reader.png": "de81d28f46667510e32858eed0f7e99f178c8a979d8130bbaf0324db82ff90dc"
+  },
+  "limits": {
+    "desktopUsed": false,
+    "realCompositorVerified": false,
+    "physicalKeyboardOrMouseTested": false,
+    "realCallTested": false,
+    "audioOrAiRequested": false,
+    "ramRemeasured": false,
+    "newUpstreamCodeImported": false
+  }
+}

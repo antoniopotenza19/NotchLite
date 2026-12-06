@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Native call Controls visual hierarchy and typography measurements",
+  "corrections": [
+    {
+      "rule": "Refine the hierarchy across reading and setup, not only the outer window contour.",
+      "example": "The flat reader and the raised source group, outlined fields and heavy setup footer used conflicting visual structures.",
+      "correction": "Shared outer alignment, filled fields, 16 DIP values with readable labels and one primary accent; retain permission locks, raw text and explicit Stop.",
+      "proof": "Before/after production native renders use the same public fixture text. Independent minimum busy Controls review checks hierarchy, source B identity, non-overlap, Stop focus and reader round-trip preservation.",
+      "limit": "Visual review of synthetic native renders is not a user study or a desktop compositor test."
+    },
+    {
+      "rule": "An authored control rectangle is not a measurement of a native combo face or installed font.",
+      "example": "The first diagnostic substituted body.target.height for the combo's closed height, despite claiming it was a native observation.",
+      "correction": "Read GetClientRect and CB_GETITEMHEIGHT, verify the child WM_GETFONT value, and measure its LOGFONT/TEXTMETRIC with an owned memory DC.",
+      "proof": "Independent reviewer identified the evidence gap; final diagnostics require the actual closed face and row to fit the 16 DIP form font at the minimum Controls size."
+    }
+  ]
+}

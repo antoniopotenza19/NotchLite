@@ -35,7 +35,7 @@ fn request(args:&[OsString])->std::result::Result<Option<Request>,String>{
         match key{
             "--output-file" if output.is_none()=>output=Some(PathBuf::from(value)),
             "--dpi" if dpi.is_none()=>dpi=Some(value.to_str().and_then(|v|v.parse::<u32>().ok()).filter(|v|matches!(v,96|144|192)).ok_or("Use DPI96,144 or192")?),
-            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy"|"response"|"response-expanded"|"vocabulary"|"small-busy")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active, controls-busy, response, response-expanded, vocabulary or small-busy")?.to_string()),
+            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy"|"response"|"response-expanded"|"vocabulary"|"small-busy"|"controls-min-busy")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active, controls-busy, response, response-expanded, vocabulary, small-busy or controls-min-busy")?.to_string()),
             _=>return Err("Use --call-render-check --output-file ABS.bmp [--dpi 96|144|192] [--state reference|idle|busy|controls]".into()),
         }
     }
@@ -134,6 +134,14 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
         view.status=if state=="controls-active"{"Ascolto sintetico attivo"}else{"Elaborazione sintetica in corso"}.into();
     }
     if state=="controls-busy"{view.listening=false;view.task_busy=true;view.can_review=false;}
+    if state=="controls-min-busy"{
+        view.task_busy=true;view.review_pending=true;view.can_review=false;
+        let prefix="Synthetic audio output with a long shared device identity for source selection regression - ".repeat(2);
+        view.candidates=vec![CallTarget{key:1,label:format!("{prefix}A")},CallTarget{key:2,label:format!("{prefix}B")}];view.candidate_key=Some(2);
+        view.scope="Solo l'uscita sintetica scelta; microfono escluso. Identita completa disponibile nei dettagli. ".repeat(4);
+        view.status="Elaborazione sintetica in corso; ascolto ancora attivo. ".repeat(3);
+        view.provider="Diagnostica pubblica sintetica: nessun dispositivo, servizio o modello e stato aperto. ".repeat(6);
+    }
     if state=="filled-context"{view.context_text="Call sul progetto C++. Obiettivo: spiegare proprietà esclusiva e durata delle risorse.".into();view.context_revision=1;}
     if state=="vocabulary"{view.vocabulary_text="std::move, noexcept, unique_ptr, RAII".into();}
     if matches!(state,"response"|"response-expanded"){
@@ -155,8 +163,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
     let result=(||->Result<(Vec<u8>,serde_json::Value)>{
         let mut view=fixture(&request.state).map_err(|e|Error::new(E_FAIL,e))?;
         let controls=matches!(request.state.as_str(),"controls"|"details"|"filled-context"|"vocabulary");
-        let reader_size=if request.state=="small-busy"{SizeDip{width:300,height:320}}else{SizeDip::COMPACT};
-        let size=assist_layout::call_display_size(reader_size,controls||matches!(request.state.as_str(),"controls-active"|"controls-busy"|"setup"));
+        let reader_size=if matches!(request.state.as_str(),"small-busy"|"controls-min-busy"){SizeDip{width:300,height:320}}else{SizeDip::COMPACT};
+        let size=assist_layout::call_display_size(reader_size,controls||matches!(request.state.as_str(),"controls-active"|"controls-busy"|"controls-min-busy"|"setup"));
         let(width,height)=(scale(size.width,request.dpi),scale(size.height,request.dpi));
         let queue=Rc::new(ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())});
         let work=ScreenRect{left:-30000,top:-30000,right:-20000,bottom:-20000};
@@ -170,12 +178,13 @@ pub(super) fn run()->std::result::Result<bool,String>{
             Some(response_regression(&window,&view,request.state=="response-expanded")?)
         }else{None};
         let vocabulary=if request.state=="vocabulary"{Some(vocabulary_regression(&window,&view)?)}else{None};
-        if matches!(request.state.as_str(),"controls-active"|"controls-busy"){
+        if matches!(request.state.as_str(),"controls-active"|"controls-busy"|"controls-min-busy"){
             // Apply the active snapshot first, preserving the real startup
             // transition; then reopen its controls without showing the window.
             change_call_view(window.hwnd,&window.state,true)?;
             layout_controls(window.hwnd,&window.state);
         }
+        let minimum_controls=if request.state=="controls-min-busy"{Some(minimum_controls_regression(&window,&view)?)}else{None};
         let setup_regression=if request.state=="setup"{Some(setup_regression(&window,&view)?)}else{None};
         let source_identity=if request.state=="details"{
             // Only the stable selection key changes; status, provider and scope
@@ -217,7 +226,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
                 let _=SetViewportOrgEx(dib.dc,points[0].x,points[0].y,None);
                 IntersectClipRect(dib.dc,0,0,points[1].x-points[0].x,points[1].y-points[0].y);
                 SendMessageW(*child,WM_PRINT,WPARAM(dib.dc.0 as usize),LPARAM((PRF_CLIENT|PRF_ERASEBKGND|PRF_NONCLIENT|PRF_CHILDREN)as isize));
-                if request.state=="small-busy"&&*id==STOP{
+                if matches!(request.state.as_str(),"small-busy"|"controls-min-busy")&&*id==STOP{
                     // A hidden HWND cannot demonstrate OS keyboard focus. Draw
                     // that explicit fixture state with the production painter.
                     let item=DRAWITEMSTRUCT{CtlType:windows::Win32::UI::Controls::ODT_BUTTON,CtlID:STOP as u32,itemAction:windows::Win32::UI::Controls::ODA_DRAWENTIRE,itemState:ODS_FOCUS,hwndItem:*child,hDC:dib.dc,rcItem:RECT{left:0,top:0,right:points[1].x-points[0].x,bottom:points[1].y-points[0].y},..Default::default()};
@@ -236,6 +245,11 @@ pub(super) fn run()->std::result::Result<bool,String>{
                     ||windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(CALL_REVIEW)).as_bool(){
                     return Err(Error::new(E_FAIL,"Small busy reader must retain visible Stop focus and disabled primary"));
                 }
+            }
+            if request.state=="controls-min-busy"{
+                let body=assist_layout::call_controls_rects(width,height,request.dpi).map_err(|_|Error::new(E_FAIL,"Minimum Controls geometry unavailable"))?;
+                let colour=window.state.paint.borrow().accent.0;let expected=[(colour&255)as u8,((colour>>8)&255)as u8,((colour>>16)&255)as u8];
+                if dib.pixel_rgb(body.buttons[3].left+scale(12,request.dpi),body.buttons[3].bottom-scale(6,request.dpi))!=Some(expected){return Err(Error::new(E_FAIL,"Minimum Controls must paint a visible Stop focus mark"));}
             }
             let frame_regression=frame_regression(&window,&dib,region.0)?;
             let fonts=font_metadata(dib.dc,&window.state.paint.borrow());
@@ -261,8 +275,9 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["borderlessFrameRegression"]=frame_regression;
             metadata["readerChromeGeometry"]=reader_geometry(&window,dib.dc)?;
             metadata["transcriptViewportRegression"]=transcript_viewport(&window)?;
-            metadata["syntheticStopFocusPaint"]=serde_json::json!(request.state=="small-busy");
+            metadata["syntheticStopFocusPaint"]=serde_json::json!(matches!(request.state.as_str(),"small-busy"|"controls-min-busy"));
             metadata["nativeShellRegression"]=shell_regression.clone().unwrap_or(serde_json::Value::Null);
+            metadata["minimumControlsRegression"]=minimum_controls.clone().unwrap_or(serde_json::Value::Null);
             metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
             metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
             metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
@@ -278,6 +293,52 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+fn minimum_controls_regression(window:&OverlayWindow,view:&CallView)->Result<serde_json::Value>{unsafe{
+    let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
+    let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Missing minimum Controls preference"))?;
+    let preferred=size.preferred.get();let position=size.position.borrow().clone();
+    let answer=window.state.control(CALL_SUGGESTION);let raw=text(answer,32768);
+    SendMessageW(answer,EM_SETSEL,WPARAM(2),LPARAM(10));let selection=SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0));
+    for _ in 0..2{SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_CONTROLS as usize),LPARAM(window.state.control(CALL_CONTROLS).0 as isize));}
+    check(window.state.call_controls.get()&&size.preferred.get()==preferred&&*size.position.borrow()==position&&text(answer,32768)==raw&&SendMessageW(answer,EM_GETSEL,WPARAM(0),LPARAM(0))==selection,"Controls round trip changed reader preference or selected raw answer")?;
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_DETAILS as usize),LPARAM(window.state.control(CALL_DETAILS).0 as isize));
+    check(window.state.call_details.get(),"Minimum Controls details did not open")?;
+    let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;
+    check(client.right==scale(520,window.state.dpi.get())&&client.bottom==scale(440,window.state.dpi.get()),"Minimum Controls dimensions are not 520 by 440 DIP")?;
+    let body=assist_layout::call_controls_rects(client.right,client.bottom,window.state.dpi.get()).map_err(|_|Error::new(E_FAIL,"Invalid minimum Controls layout"))?;
+    let mut native_fields=Vec::new();
+    for id in [CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT,CALL_VOCABULARY]{
+        let child=window.state.control(id);let font=HFONT(SendMessageW(child,WM_GETFONT,WPARAM(0),LPARAM(0)).0 as *mut core::ffi::c_void);
+        check(font==window.state.paint.borrow().form,"Controls value HWND did not receive the 16 DIP form font")?;
+        let dc=CreateCompatibleDC(None);check(!dc.is_invalid(),"Cannot measure native form font")?;
+        let previous=SelectObject(dc,HGDIOBJ(font.0));let mut metrics=TEXTMETRICW::default();let measured=GetTextMetricsW(dc,&mut metrics).as_bool();
+        let mut logical=LOGFONTW::default();let logical_read=GetObjectW(HGDIOBJ(font.0),std::mem::size_of::<LOGFONTW>()as i32,Some((&mut logical as *mut LOGFONTW).cast()))!=0;
+        SelectObject(dc,previous);let _=DeleteDC(dc);
+        check(measured&&logical_read&&logical.lfHeight.abs()==scale(16,window.state.dpi.get()),"Actual form font metrics differ from the 16 DIP value role")?;
+        let mut field=RECT::default();GetClientRect(child,&mut field)?;
+        let combo=matches!(id,CALL_TARGET|CALL_LANGUAGE);
+        let selection_row=if combo{Some(SendMessageW(child,CB_GETITEMHEIGHT,WPARAM(usize::MAX),LPARAM(0)).0)}else{None};
+        if combo{check(field.bottom-field.top==body.target.height()&&selection_row.is_some_and(|height|height>=metrics.tmHeight as isize),"Actual closed combo face or selection row clips the value font")?;}
+        native_fields.push(serde_json::json!({"id":id,"clientHeight":field.bottom-field.top,"selectionRowHeight":selection_row,"logicalFontHeight":logical.lfHeight,"glyphHeight":metrics.tmHeight,"expectedFormFontInstalled":true}));
+    }
+    let mut controls=Vec::new();
+    for id in [CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL,CALL_TARGET,CALL_LANGUAGE,CALL_SCOPE,CALL_PROVIDER,CALL_DETAILS,STOP]{
+        let child=window.state.control(id);let visible=GetWindowLongPtrW(child,GWL_STYLE)as u32&WS_VISIBLE.0!=0;
+        let mut r=RECT::default();GetWindowRect(child,&mut r)?;let mut points=[POINT{x:r.left,y:r.top},POINT{x:r.right,y:r.bottom}];MapWindowPoints(HWND::default(),window.hwnd,&mut points);
+        let mut field=RECT::default();GetClientRect(child,&mut field)?;
+        let bottom=if matches!(id,CALL_TARGET|CALL_LANGUAGE){points[0].y+field.bottom-field.top}else{points[1].y};
+        check(visible&&points[0].x>=0&&points[0].y>=0&&points[1].x<=client.right&&bottom<=client.bottom,"Minimum Controls contains a clipped visible control")?;
+        controls.push(serde_json::json!({"id":id,"bounds":[points[0].x,points[0].y,points[1].x,bottom],"visible":visible,"enabled":windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(child).as_bool()}));
+    }
+    let provider=text(window.state.control(CALL_PROVIDER),8192).ok_or_else(||Error::new(E_FAIL,"Details missing"))?;
+    check(provider.contains(&view.candidates[1].label)&&!provider.contains(&view.candidates[0].label)&&provider.contains(&view.scope),"Minimum Controls lost the full selected B source or scope")?;
+    check(SendMessageW(window.state.control(CALL_TARGET),CB_GETCURSEL,WPARAM(0),LPARAM(0)).0==1,"Minimum Controls silently changed the selected source")?;
+    check([CALL_TARGET,CALL_LANGUAGE,CALL_CONTEXT,CALL_IMPORT,CALL_VOCABULARY].into_iter().all(|id|!windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(id)).as_bool()),"Busy source or context controls became editable")?;
+    check(windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(STOP)).as_bool()&&[CONFIRM,CONFIRM_AI,DECLINE].into_iter().all(|id|GetWindowLongPtrW(window.state.control(id),GWL_STYLE)as u32&WS_VISIBLE.0==0),"Busy Controls lost its exclusive enabled Stop footer")?;
+    check(window.state.queue.actions.borrow().is_empty()&&LAYOUT_PERSISTS.with(Cell::get)==0,"Controls round trip queued an action or persisted its projection")?;
+    Ok(serde_json::json!({"width":client.right,"height":client.bottom,"readerPreference":[preferred.width,preferred.height],"selectedSourceIndex":1,"fullSelectedBIdentityAndScopeAvailable":true,"sourceAndContextLocked":true,"exclusiveEnabledStop":true,"readerRoundTripPreservesRawSelectionAndPreference":true,"nativeFieldMetrics":native_fields,"controls":controls,"audioAiActionsQueued":false,"settingsWrites":false,"focusPaintSynthetic":true}))
+}}
 
 fn shell_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
     let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
@@ -555,7 +616,7 @@ fn setup_regression(window:&OverlayWindow,idle:&CallView)->Result<serde_json::Va
 
 unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
     let mut fonts=serde_json::Map::new();
-    for(name,font)in [("heading",paint.heading),("question",paint.question),("answer",paint.body),("label",paint.label),("status",paint.status),("key",paint.key)]{
+    for(name,font)in [("heading",paint.heading),("question",paint.question),("answer",paint.body),("form",paint.form),("ui",paint.font),("label",paint.label),("status",paint.status),("key",paint.key)]{
         let previous=SelectObject(dc,HGDIOBJ(font.0));let mut face=[0u16;128];let count=GetTextFaceW(dc,Some(&mut face)).max(0)as usize;
         let mut metrics=TEXTMETRICW::default();let _=GetTextMetricsW(dc,&mut metrics);
         let mut logical=LOGFONTW::default();GetObjectW(HGDIOBJ(font.0),std::mem::size_of::<LOGFONTW>()as i32,Some((&mut logical as *mut LOGFONTW).cast()));
