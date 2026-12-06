@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Native graphite Call resize, short chrome labels and RichEdit viewport",
+  "example": "0.1.38 skipped SetWindowPos at an identical mouse point, yet resize_call had already rewritten the resize label.32 duplicates caused32WM_SETTEXT. A formatting viewport could also end through a partial answer line.",
+  "correction": "Measure actual native dispatch rather than infer an idle path from unchanged bounds. Compare short chrome labels and actual child rectangles, retain editable-text replacement rules, stage formatting without its separate paint, and use complete native leading rows. For RichEdit row checks, use actual adjacent native row origins; neither a null WM_GETFONT nor a possibly mixed fallback SCF_SELECTION face describes the ink of all the text. Verify ASCII pixels separately.",
+  "proof": "Same preselected8changedsizes+32repeat input: duplicate mutation counters become0; child positioning requests120\u219284. Raw Unicode, selection and middle anchor retained. Independent receipts and native rows in EVIDENCE.json.",
+  "limits": "Counts are neither frame timing nor FPS. Native line boxes do not prove all Unicode fallback ink bounds; ASCII pixels supply separate evidence. Read queries are not included in the selected mutation-message counts. Physical motion and new RAM usage are unmeasured.",
+  "tailCorrection": {
+    "scope": "Overflow reader already scrolled to its end",
+    "example": "Before shrinking, the last line was at144..168; the viewport became72 high while the line stayed at144.",
+    "rule": "Capture prior end-following before changing native child size, restore the end after formatting, and preserve middle reading positions.",
+    "proof": "Same selected near-tail case now moves scroll792\u2192888\u2192792\u2192840\u2192792; last line stays within each native viewport and CHARRANGE remains3..10."
+  }
+}

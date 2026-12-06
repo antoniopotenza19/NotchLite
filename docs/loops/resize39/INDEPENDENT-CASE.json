@@ -1,0 +1,56 @@
+{
+  "case": "duplicate-pointer-no-native-work-and-unicode-scroll-breakpoints",
+  "selectedBeforeImplementation": true,
+  "fixture": "own hidden graphite reader; negative origin; short nonwrapping lines with accent, combining mark and emoji; UTF16 native selection; middle scroll",
+  "route": "reachable BR gesture visits widths419,420,499,500 at alternating heights360,440; repeat identical mouse point4times each; include300x320 and return560x360 then cancel",
+  "duplicateAcceptance": "No additional native top-level moves, region replacements, child SetWindowPos, control SetWindowText, RichEdit EM_SETRECT, explicit redraw; counters at real shared dispatch sites",
+  "allChangedFrames": [
+    "left/top fixed",
+    "actual HRGN and child geometry current",
+    "raw Unicode text and native selection stable",
+    "actual GDI baselines valid at thresholds",
+    "layered alpha255 flags2 only and WDA17 retained"
+  ],
+  "scroll": "duplicates retain exact native scroll; true geometry changes allow natural clamp, not reset when middle anchor valid; nonwrapping roundtrip returns original scroll anchor",
+  "cancel": "restores complete prior geometry and pending preference flags",
+  "actions": "no source switch/audio/AI/pref writes",
+  "limits": "Only owned hidden HWND paths and actual operation counts. No visible desktop/compositor or latency/performance claim.",
+  "tailExtension": {
+    "chosenBeforeAnyTailProductFix": true,
+    "fixture": "40 short nonwrapping answer lines, native effective CHARFORMAT font metrics, UTF16 selection3..10;560x440at valid native bottom",
+    "changes": [
+      [
+        300,
+        320
+      ],
+      [
+        560,
+        440
+      ],
+      [
+        300,
+        360
+      ],
+      [
+        560,
+        440
+      ]
+    ],
+    "noScrollInjectionAfterSizeChanges": true,
+    "acceptance": [
+      "last native line glyph remains fully visible after every size change when starting at tail",
+      "every answer glyph interval intersecting formatting viewport fits it (actual EM_POSFROMCHAR plus effective font metrics, not modulo alone)",
+      "raw text and UTF16 selection3..10 unchanged",
+      "legitimate native scroll bound clamping allowed; exact original near-tail scroll not required",
+      "middle-scroll32duplicate case remains unchanged and must retain exact reading anchor",
+      "no new source, audio, AI or preference actions"
+    ],
+    "limits": "Effective uniformly formatted base-font metrics are not a complete per-glyph Unicode fallback-shaping proof; native owned-window behavior is separate from physical compositor motion."
+  },
+  "tailOracleCorrection": {
+    "example": "An18DIP selected fallback font reports tmHeight25 with24px line leading; using full font height rejects initial valid linebox144..168 in viewport0..168.",
+    "scope": "Near-tail39 diagnostic acceptance only; retain rawUnicode/selection test independently",
+    "revisedOracle": "Actual adjacent EM_POSFROMCHAR row advance proves complete native line boxes. Rendered ASCII code frames substantiate glyph readability; do not claim universal Unicode fallback ink bounds.",
+    "proof": "independent-tail-red/receipt.json confirms initial linebox valid, then unchanged last origin144 exceeds shrink viewport bottom72."
+  }
+}

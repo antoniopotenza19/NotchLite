@@ -1,0 +1,142 @@
+{
+  "case": "near-tail-shrink-preserves-last-visible-native-line",
+  "result": "RED independently reclassified with native line boxes",
+  "metadata": "native-fourth/response.json (local synthetic evidence)",
+  "metadataSha256": "6b957a5fcb29baa36ac082779b1a6c8eb2d2e52a307bf74f06fa8e88e2de4e77",
+  "frames": [
+    {
+      "size": [
+        560,
+        440
+      ],
+      "formatRect": [
+        0,
+        0,
+        512,
+        168
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "lastLineOrigin": 144,
+      "actualAdjacentRowAdvance": 24,
+      "lastNativeLineBox": [
+        144,
+        168
+      ],
+      "lastNativeLineBoxFits": true,
+      "declaredPrimaryFace": "Segoe UI Variable Text",
+      "selectionReturnedFace": "Segoe UI Symbol",
+      "selectionMaskHex": "0xd7ffffff"
+    },
+    {
+      "size": [
+        300,
+        320
+      ],
+      "formatRect": [
+        0,
+        0,
+        252,
+        72
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "lastLineOrigin": 144,
+      "actualAdjacentRowAdvance": 24,
+      "lastNativeLineBox": [
+        144,
+        168
+      ],
+      "lastNativeLineBoxFits": false,
+      "declaredPrimaryFace": "Segoe UI Variable Text",
+      "selectionReturnedFace": "Segoe UI Symbol",
+      "selectionMaskHex": "0xd7ffffff"
+    },
+    {
+      "size": [
+        560,
+        440
+      ],
+      "formatRect": [
+        0,
+        0,
+        512,
+        168
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "lastLineOrigin": 144,
+      "actualAdjacentRowAdvance": 24,
+      "lastNativeLineBox": [
+        144,
+        168
+      ],
+      "lastNativeLineBoxFits": true,
+      "declaredPrimaryFace": "Segoe UI Variable Text",
+      "selectionReturnedFace": "Segoe UI Symbol",
+      "selectionMaskHex": "0xd7ffffff"
+    },
+    {
+      "size": [
+        300,
+        360
+      ],
+      "formatRect": [
+        0,
+        0,
+        252,
+        120
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "lastLineOrigin": 144,
+      "actualAdjacentRowAdvance": 24,
+      "lastNativeLineBox": [
+        144,
+        168
+      ],
+      "lastNativeLineBoxFits": false,
+      "declaredPrimaryFace": "Segoe UI Variable Text",
+      "selectionReturnedFace": "Segoe UI Symbol",
+      "selectionMaskHex": "0xd7ffffff"
+    },
+    {
+      "size": [
+        560,
+        440
+      ],
+      "formatRect": [
+        0,
+        0,
+        512,
+        168
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "lastLineOrigin": 144,
+      "actualAdjacentRowAdvance": 24,
+      "lastNativeLineBox": [
+        144,
+        168
+      ],
+      "lastNativeLineBoxFits": true,
+      "declaredPrimaryFace": "Segoe UI Variable Text",
+      "selectionReturnedFace": "Segoe UI Symbol",
+      "selectionMaskHex": "0xd7ffffff"
+    }
+  ],
+  "discardedOracle": "Full TEXTMETRIC.tmHeight was25 for a24px line advance and included non-ink leading; additionally selection face differs from default primaryface. Do not equate this to actual all-Unicode ink clipping.",
+  "confirmedFailure": "Last line origin144 remains outside formatting bottom72 after shrink, independent of glyph-bound interpretation.",
+  "reviewerNativeExecution": false,
+  "physicalCompositorVerified": false
+}

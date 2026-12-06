@@ -1,0 +1,37 @@
+{
+  "case": "duplicate-pointer-no-native-work-and-unicode-scroll-breakpoints",
+  "result": "expected baseline RED",
+  "nativeArtifactCreatedBy": "coordinator",
+  "reviewerNativeExecution": false,
+  "metadataSha256": "b58d3d010ea3c8f46412b61e5b0019c75e046fe764c78a21aa754245527febb7",
+  "changedCounts": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 16,
+    "childSetRectNp": 0,
+    "childSetText": 32,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 120,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 16,
+    "regionReplaceCalls": 8,
+    "resizeRedrawCalls": 8
+  },
+  "duplicateCounts": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 0,
+    "childSetRectNp": 0,
+    "childSetText": 32,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 0,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 0,
+    "regionReplaceCalls": 0,
+    "resizeRedrawCalls": 0
+  },
+  "duplicateEvents": 32,
+  "sameSizeRepeatsNoWork": false,
+  "rawAndUtf16SelectionRetained": true,
+  "scope": "Only actual owned-window message counts; no physical compositor or timing proof. Baseline glyph metric is HWND HFONT and not valid for effective RichEdit CHARFORMAT size."
+}

@@ -9,7 +9,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_GETSEL, EM_SETSEL, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT};
+use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED, EM_GETFIRSTVISIBLELINE, EM_GETSEL, EM_SETSEL, EM_LINESCROLL, EM_SETLIMITTEXT, EM_SETRECT, EM_SETRECTNP, EM_GETRECT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus, RegisterHotKey, UnregisterHotKey, MOD_CONTROL, MOD_NOREPEAT, VK_CAPITAL};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -802,7 +802,20 @@ fn color(fg: crate::gfx::Color, bg: crate::gfx::Color) -> COLORREF {
 }
 fn wide(text: &str) -> Vec<u16> { text.chars().map(|c| if c == '\0' { '\u{FFFD}' } else { c }).collect::<String>().encode_utf16().chain(Some(0)).collect() }
 fn set_text(hwnd: HWND, text: &str) { if !hwnd.is_invalid() { let text = wide(text); unsafe { let _ = SetWindowTextW(hwnd, PCWSTR(text.as_ptr())); } } }
+// Only short native chrome labels use this comparison. Editable content keeps
+// its existing explicit replacement/selection rules and no cached HWND state.
+fn set_label_if_changed(hwnd:HWND,value:&str){
+    if hwnd.is_invalid(){return;}
+    let mut current=[0u16;128];
+    let length=unsafe{GetWindowTextLengthW(hwnd)};
+    if length>=0&&(length as usize)<current.len(){
+        let copied=unsafe{GetWindowTextW(hwnd,&mut current)};
+        if copied==length&&value.encode_utf16().eq(current[..copied as usize].iter().copied()){return;}
+    }
+    set_text(hwnd,value);
+}
 fn visible(hwnd: HWND, show: bool) { if !hwnd.is_invalid() { unsafe {
+    if (GetWindowLongPtrW(hwnd,GWL_STYLE)as u32&WS_VISIBLE.0!=0)==show{return;}
     if render_check::active() {
         // Fixture children remain behind a never-shown parent. Set only their
         // style so WM_PRINT can inspect the same page without ShowWindow.
@@ -810,7 +823,7 @@ fn visible(hwnd: HWND, show: bool) { if !hwnd.is_invalid() { unsafe {
         SetWindowLongPtrW(hwnd,GWL_STYLE,(if show{style|WS_VISIBLE.0}else{style&!WS_VISIBLE.0}) as isize);
     }else{let _ = ShowWindow(hwnd, if show { SW_SHOWNA } else { SW_HIDE });}
 } } }
-fn enabled(hwnd: HWND, allow: bool) { if !hwnd.is_invalid() { unsafe { let _ = EnableWindow(hwnd, allow); } } }
+fn enabled(hwnd: HWND, allow: bool) { if !hwnd.is_invalid() { unsafe { if windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(hwnd).as_bool()!=allow { let _ = EnableWindow(hwnd, allow); } } } }
 fn text(hwnd: HWND, max: usize) -> Option<String> {
     let length = unsafe { GetWindowTextLengthW(hwnd) };
     if length < 0 || length as usize > max { return None; }
@@ -902,12 +915,23 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
     let mut y = margin;
     let place = |id, x: i32, top: i32, w: i32, h: i32| {
         let child = state.control(id);
-        if !child.is_invalid() { unsafe { let flags=SWP_NOZORDER|SWP_NOACTIVATE|if defer_redraw{SWP_NOREDRAW|SWP_NOCOPYBITS}else{SET_WINDOW_POS_FLAGS(0)};let _ = SetWindowPos(child, None, x, top, w.max(1), h.max(1), flags); } }
+        if !child.is_invalid() { unsafe {
+            let (w,h)=(w.max(1),h.max(1));
+            if state.kind==Kind::Call {
+                let mut actual=RECT::default();
+                if GetWindowRect(child,&mut actual).is_ok(){
+                    let mut origin=POINT{x:actual.left,y:actual.top};
+                    if ScreenToClient(hwnd,&mut origin).as_bool()&&origin.x==x&&origin.y==top&&actual.right-actual.left==w&&actual.bottom-actual.top==h{return;}
+                }
+            }
+            let flags=SWP_NOZORDER|SWP_NOACTIVATE|if defer_redraw{SWP_NOREDRAW|SWP_NOCOPYBITS}else{SET_WINDOW_POS_FLAGS(0)};
+            let _ = SetWindowPos(child,None,x,top,w,h,flags);
+        } }
     };
     let was_updating = state.updating.replace(true);
-    place(99, margin, y, (width - px(if state.kind == Kind::Call { 158 } else { 62 })).max(1), px(24));
-    place(CLOSE, client.right - margin - px(58), y, px(58), px(24)); y += px(28);
     if state.kind == Kind::Dashboard {
+        place(99,margin,y,(width-px(62)).max(1),px(24));
+        place(CLOSE,client.right-margin-px(58),y,px(58),px(24));y+=px(28);
         for (id, height) in [(CONNECTION, 36), (USAGE, 32), (RESOURCES, 32)] {
             place(id, margin, y, width, px(height)); y += px(height) + gap;
         }
@@ -947,7 +971,7 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
                 place(id,rect.left,rect.top,rect.width(),rect.height());
             }
         }
-        set_text(state.control(CALL_CONTROLS),if controls {"Torna alla lettura"}else{"Controlli"});
+        set_label_if_changed(state.control(CALL_CONTROLS),if controls {"Torna alla lettura"}else{"Controlli"});
         enabled(state.control(CALL_RESIZE),!controls);
         for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL,CALL_DETAILS] {visible(state.control(id),controls);}
         let active=if let Content::Call(view)=&*state.content.borrow(){!setup_available(view)}else{false};
@@ -955,11 +979,11 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
         visible(state.control(STOP),!controls||active);
         let details=controls&&state.call_details.get();
         for id in [CALL_CONTEXT_LABEL,CALL_CONTEXT,CALL_IMPORT,CALL_VOCABULARY_LABEL,CALL_VOCABULARY]{visible(state.control(id),controls&&!details);}
-        set_text(state.control(CALL_DETAILS),if details{"Riduci"}else{"Dettagli"});
+        set_label_if_changed(state.control(CALL_DETAILS),if details{"Riduci"}else{"Dettagli"});
         for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_REVIEW] {visible(state.control(id),!controls);}
         let split=if let Content::Call(view)=&*state.content.borrow(){answer::suggested_answer(&view.suggestion).is_some()}else{false};
         visible(state.control(CALL_ANSWER_TOGGLE),!controls&&split);
-        if let Content::Call(view)=&*state.content.borrow(){set_text(state.control(CALL_STATUS),&call_status_text(view,controls));}
+        if let Content::Call(view)=&*state.content.borrow(){set_label_if_changed(state.control(CALL_STATUS),&call_status_text(view,controls));}
         let position=|id,rect:ScreenRect|place(id,rect.left,rect.top,rect.width(),rect.height());
         let text_rects=if controls {
             if let Ok(body)=assist_layout::call_controls_rects(client.right,client.bottom,dpi) {
@@ -980,7 +1004,8 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
             }else{None}
         }else{
             if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi) {
-                for (id,rect) in [CALL_RESIZE,CALL_REVIEW,STOP].into_iter().zip(body.buttons){position(id,rect);}
+                // Resize already occupies the common header slot above.
+                for (id,rect) in [CALL_REVIEW,STOP].into_iter().zip(body.buttons.into_iter().skip(1)){position(id,rect);}
                 position(CALL_ANSWER_TOGGLE,body.answer_toggle);
                 let mut labels=body.labels;
                 if !split{labels[1].right=body.editors[1].right;}
@@ -990,18 +1015,25 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
         if let Some((labels,editors))=text_rects {
             for (id,rect) in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL].into_iter().zip(labels){position(id,ScreenRect{top:rect.top-px(5),bottom:rect.bottom-px(5),..rect});}
             for (id, rect) in [CALL_TRANSCRIPT, CALL_SUGGESTION].into_iter().zip(editors) {
+                let child=state.control(id);let follow_end=native_rich::follow_end_on_resize(child);
                 let offset=if id==CALL_TRANSCRIPT{9}else{6};position(id,ScreenRect{top:rect.top-px(offset),..rect});
-                let child = state.control(id); let mut editor = RECT::default();
+                let mut editor = RECT::default();
                 if unsafe { GetClientRect(child, &mut editor) }.is_ok() {
-                    if id==CALL_TRANSCRIPT{
-                        // Follow-tail uses this formatting viewport. Complete
-                        // native line rows avoid clipping the first visible
-                        // glyph when the compact reader shows two lines.
-                        let advance=scale(25,unsafe{GetDpiForWindow(child)}.max(1)).max(1);
-                        let rows=((editor.bottom-editor.top)/advance).max(1);
-                        editor.bottom=editor.top+rows*advance;
+                    // Both readers end on complete native leading rows. A
+                    // partial answer row looked broken at the minimum size.
+                    let advance=scale(if id==CALL_TRANSCRIPT{25}else{24},unsafe{GetDpiForWindow(child)}.max(1)).max(1);
+                    let rows=((editor.bottom-editor.top)/advance).max(1);
+                    editor.bottom=editor.top+rows*advance;
+                    let mut current=RECT::default();
+                    unsafe {
+                        SendMessageW(child,EM_GETRECT,WPARAM(0),LPARAM((&mut current as *mut RECT)as isize));
+                        if current.left!=editor.left||current.top!=editor.top||current.right!=editor.right||current.bottom!=editor.bottom{
+                            // During staging, avoid an independent editor paint
+                            // before the parent requests the completed frame.
+                            SendMessageW(child,if defer_redraw{EM_SETRECTNP}else{EM_SETRECT},WPARAM(0),LPARAM((&editor as *const RECT)as isize));
+                        }
                     }
-                    unsafe { SendMessageW(child, EM_SETRECT, WPARAM(0), LPARAM((&editor as *const RECT) as isize)); }
+                    if follow_end{native_rich::scroll_to_bottom(child);}
                 }
             }
         }
@@ -1012,7 +1044,7 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
 fn resize_label(state: &WindowState) {
     if let Some(resize) = &state.resize {
         let size = resize.preferred.get();
-        set_text(state.control(CALL_RESIZE), if resize.save_failed.get()||resize.position_failed.get() { "Non salvato" }
+        set_label_if_changed(state.control(CALL_RESIZE), if resize.save_failed.get()||resize.position_failed.get() { "Non salvato" }
             else if size.width > SizeDip::COMPACT.width || size.height > SizeDip::COMPACT.height { "Compatto" } else { "Ingrandisci" });
     }
 }
@@ -1583,6 +1615,7 @@ fn apply_call_region(hwnd:HWND,state:&WindowState)->Result<()> {
     if region.is_invalid(){return Err(Error::new(E_FAIL,"Impossibile creare la sagoma arrotondata"));}
     let previous=state.rounded_size.replace(key);
     // SetWindowRgn owns the HRGN only after success; no per-frame region lives here.
+    render_check::record_region_replace();
     if unsafe{SetWindowRgn(hwnd,region,false)}==0 {
         state.rounded_size.set(previous);unsafe{let _=DeleteObject(HGDIOBJ(region.0));}
         return Err(Error::new(E_FAIL,"Impossibile applicare la sagoma arrotondata"));

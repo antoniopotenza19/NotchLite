@@ -1,0 +1,67 @@
+{
+  "case": "duplicate-pointer-no-native-work-and-unicode-scroll-breakpoints",
+  "casePassed": true,
+  "failures": [],
+  "changedCountsBefore": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 16,
+    "childSetRectNp": 0,
+    "childSetText": 32,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 120,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 16,
+    "regionReplaceCalls": 8,
+    "resizeRedrawCalls": 8
+  },
+  "changedCountsAfter": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 0,
+    "childSetRectNp": 13,
+    "childSetText": 7,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 84,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 16,
+    "regionReplaceCalls": 8,
+    "resizeRedrawCalls": 8
+  },
+  "duplicateCountsBefore": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 0,
+    "childSetRectNp": 0,
+    "childSetText": 32,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 0,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 0,
+    "regionReplaceCalls": 0,
+    "resizeRedrawCalls": 0
+  },
+  "duplicateCountsAfter": {
+    "childEnable": 0,
+    "childPaint": 0,
+    "childSetRect": 0,
+    "childSetRectNp": 0,
+    "childSetText": 0,
+    "childShowWindow": 0,
+    "childWindowPosChanging": 0,
+    "parentPaint": 0,
+    "parentWindowPosChanging": 0,
+    "regionReplaceCalls": 0,
+    "resizeRedrawCalls": 0
+  },
+  "duplicateEvents": 32,
+  "retained38Passed": true,
+  "baselineMetadataSha256": "b58d3d010ea3c8f46412b61e5b0019c75e046fe764c78a21aa754245527febb7",
+  "finalMetadataSha256": "64e91f7856780c6bdda5b1e442a8c5e328c62cbea77b738a121592ce1aac61f8",
+  "reviewerNativeExecution": false,
+  "limits": [
+    "Counts are actual own-hidden-HWND messages, not timing or resource measurements",
+    "Physical compositor motion and visible native dropdown not tested",
+    "Full answer glyph/near-tail checks are a separately reviewed oracle"
+  ]
+}
