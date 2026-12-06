@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.35:** guscio call ricostruito senza lo stile di cornice ridimensionabile nel grafite normale. Trascinamento e resize sono gestiti dal pannello; Esc e annullamento ripristinano posizione e preferenze. Corretto anche il passaggio a Controlli durante un gesto. [Prove native e limiti del compositore](docs/loops/shell35/STATUS.md).
+
 **Preview 0.1.34:** cornice DWM disabilitata nel grafite normale, focus sottolineato e angoli realmente trasparenti nelle anteprime. Il controllo precedente ignorava i pixel esterni alla regione arrotondata: ora BMP e PNG sono verificati anche lì. [Risultato e limiti](docs/loops/border34/STATUS.md).
 
 **Preview 0.1.33:** lettore call ridisegnato su riferimenti Mobbin: risposta sulla superficie grafite, metadati senza badge pieno e footer compatto. Corretti titolo della domanda espansa e righe della trascrizione alla misura minima. [Render, riferimenti e verifiche](docs/loops/reader33/STATUS.md).

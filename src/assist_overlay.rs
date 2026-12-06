@@ -24,6 +24,7 @@ mod render_check;
 mod native_rich;
 mod native_combo;
 mod answer;
+mod shell;
 pub fn run_render_diagnostic() -> std::result::Result<bool,String> { render_check::run() }
 
 const MAX_ROWS: usize = 128;
@@ -164,6 +165,12 @@ pub fn translate_message(message: &MSG) -> bool {
     let windows = WINDOWS.with(|items| items.borrow().clone());
     for hwnd in windows {
         unsafe {
+            if message.message==WM_KEYDOWN&&message.wParam.0==0x1b
+                &&(message.hwnd==hwnd||IsChild(hwnd,message.hwnd).as_bool()){
+                if let Some(state)=(GetWindowLongPtrW(hwnd,GWLP_USERDATA)as *const WindowState).as_ref(){
+                    if state.pointer.get().is_some(){SendMessageW(hwnd,WM_CANCELMODE,WPARAM(0),LPARAM(0));return true;}
+                }
+            }
             if IsWindowVisible(hwnd).as_bool()
                 && (message.hwnd == hwnd || IsChild(hwnd, message.hwnd).as_bool())
                 && IsDialogMessageW(hwnd, message).as_bool() { return true; }
@@ -466,6 +473,25 @@ enum Kind { Dashboard, Call }
 fn custom_call_frame(kind:Kind,graphite:bool,high_contrast:bool)->bool {
     kind==Kind::Call&&graphite&&!high_contrast
 }
+fn overlay_style(kind:Kind,graphite:bool,high_contrast:bool)->WINDOW_STYLE {
+    WS_POPUP|WS_CLIPCHILDREN|if kind==Kind::Dashboard{WS_BORDER}
+        else if custom_call_frame(kind,graphite,high_contrast){WINDOW_STYLE(0)}else{WS_THICKFRAME}
+}
+fn apply_shell_style(hwnd:HWND,state:&WindowState)->Result<()>{unsafe{
+    if state.kind!=Kind::Call{return Ok(());}
+    let custom=custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast);
+    let current=GetWindowLongPtrW(hwnd,GWL_STYLE)as u32;
+    let style=(current&!(WS_CAPTION.0|WS_THICKFRAME.0))|overlay_style(state.kind,theme::graphite(),state.paint.borrow().high_contrast).0;
+    let ex=GetWindowLongPtrW(hwnd,GWL_EXSTYLE)as u32;
+    let new_ex=if custom{ex&!(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)}else{ex};
+    if style==current&&new_ex==ex{return Ok(());}
+    shell::finish(hwnd,state,false)?;
+    for(index,value)in [(GWL_STYLE,style),(GWL_EXSTYLE,new_ex)]{
+        SetLastError(ERROR_SUCCESS);
+        if SetWindowLongPtrW(hwnd,index,value as isize)==0&&GetLastError()!=ERROR_SUCCESS{return Err(Error::from_win32());}
+    }
+    SetWindowPos(hwnd,None,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
+}}
 enum Content { Dashboard(DashboardView), Call(CallView) }
 #[derive(Clone)]
 struct CallGesture {
@@ -527,6 +553,7 @@ impl CallResizeState {
         }
     }
     fn persist(&self, hwnd: HWND) {
+        if render_check::record_layout_persist(){self.changed.set(false);self.position_changed.set(false);return;}
         if self.changed.replace(false)||self.save_failed.get(){self.save_failed.set(call_panel_size::save(self.preferred.get()).is_err());}
         if self.position_changed.replace(false)||self.position_failed.get(){self.position_failed.set(call_panel_position::save(self.position.borrow().as_ref()).is_err());}
         set_text(hwnd, if self.save_failed.get()||self.position_failed.get(){"NotchLite · Assistente call · layout non salvato"}else{"NotchLite · Assistente call"});
@@ -625,6 +652,7 @@ struct WindowState {
     resize: Option<Rc<CallResizeState>>,
     call_controls: Cell<bool>, call_details:Cell<bool>, answer_expanded:Cell<bool>, glass: Cell<bool>, review_hotkey: Cell<ReviewHotkey>,
     rounded_size:Cell<(i32,i32,u32)>,
+    pointer:Cell<Option<shell::Gesture>>,
     _rich:Option<native_rich::Library>,
 }
 impl WindowState {
@@ -637,7 +665,8 @@ impl OverlayWindow {
         let state = Box::new(WindowState { kind, destroyed: Cell::new(false), updating: Cell::new(true), initialized: Cell::new(false), dpi: Cell::new(96), queue,
             content: RefCell::new(if kind == Kind::Dashboard { Content::Dashboard(DashboardView::default()) } else { Content::Call(CallView::default()) }),
             controls: RefCell::new(Vec::new()), paint: RefCell::new(PaintResources::new(96, kind)?), resize,
-            call_controls:Cell::new(false),call_details:Cell::new(false),answer_expanded:Cell::new(false),glass:Cell::new(false),review_hotkey:Cell::new(ReviewHotkey::Inactive),rounded_size:Cell::new((0,0,0)),_rich:if kind==Kind::Call{Some(native_rich::Library::load()?)}else{None} });
+            call_controls:Cell::new(false),call_details:Cell::new(false),answer_expanded:Cell::new(false),glass:Cell::new(false),review_hotkey:Cell::new(ReviewHotkey::Inactive),rounded_size:Cell::new((0,0,0)),pointer:Cell::new(None),_rich:if kind==Kind::Call{Some(native_rich::Library::load()?)}else{None} });
+        let style=overlay_style(kind,theme::graphite(),state.paint.borrow().high_contrast);
         let hwnd = unsafe {
             let instance = GetModuleHandleW(None)?;
             let class = WNDCLASSW { style:CS_DBLCLKS, lpfnWndProc: Some(wndproc), hInstance: instance.into(), lpszClassName: w!("NotchLiteAssistOverlay"),
@@ -645,7 +674,7 @@ impl OverlayWindow {
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS { return Err(Error::from_win32()); }
             CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT | WS_EX_TOPMOST, w!("NotchLiteAssistOverlay"),
                 if kind == Kind::Dashboard { w!("NotchLite · Codex dashboard") } else { w!("NotchLite · Assistente call") },
-                WS_POPUP | WS_CLIPCHILDREN | if kind == Kind::Call { WS_THICKFRAME } else { WS_BORDER }, work.left, work.top, 2, 2, None, None, instance,
+                style, work.left, work.top, 2, 2, None, None, instance,
                 Some((&*state as *const WindowState).cast()))?
         };
         let window = Self { hwnd, state };
@@ -697,6 +726,7 @@ fn update_resources(hwnd:HWND,state:&WindowState,dpi:u32)->Result<()> {
         if state.kind==Kind::Call&&matches!(*id,CALL_TARGET|CALL_LANGUAGE){native_combo::configure(*child,dpi);}
     }
     let previous=state.paint.replace(next);drop(previous);state.dpi.set(dpi);
+    apply_shell_style(hwnd,state)?;
     if state.kind==Kind::Call {state.glass.set(crate::assist_glass::apply(hwnd,dpi,theme::graphite()));}
     unsafe{let _=InvalidateRect(hwnd,None,true);}Ok(())
 }
@@ -973,6 +1003,9 @@ fn resize_call(hwnd: HWND, state: &WindowState, requested: SizeDip, drag: Option
 /// Even a work-area clamp must not be persisted as a reader resize or move.
 fn change_call_view(hwnd:HWND,state:&WindowState,controls:bool)->Result<()> {
     let previous=state.call_controls.get();if previous==controls{return Ok(());}
+    // A modeless pointer gesture cannot outlive a different layout projection.
+    // Roll it back before taking the Controls snapshot, including its peer.
+    shell::finish(hwnd,state,false)?;
     let previous_details=state.call_details.get();
     if !controls{state.call_details.set(false);}
     let Some(size)=&state.resize else{state.call_controls.set(controls);return Ok(())};
@@ -1580,6 +1613,14 @@ unsafe fn paint_client(dc:HDC,state:&WindowState,rect:RECT) {
     }
 }
 
+fn message_point(value:LPARAM)->POINT{
+    POINT{x:(value.0 as u16 as i16)as i32,y:((value.0 as u32>>16)as u16 as i16)as i32}
+}
+unsafe fn pointer_failed(hwnd:HWND,state:&WindowState){
+    let _=shell::finish(hwnd,state,false);shell::revoke(hwnd,state);
+    reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == WM_NCCREATE {
         let Some(create) = (lparam.0 as *const CREATESTRUCTW).as_ref() else { return LRESULT(0) };
@@ -1592,6 +1633,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
     let Some(state) = pointer.as_ref() else { return DefWindowProcW(hwnd, message, wparam, lparam) };
     match message {
         WM_NCDESTROY => {
+            shell::revoke(hwnd,state);
             if let Some(size)=&state.resize {size.cancel_gesture();}
             state.destroyed.set(true);
             reset_review_hotkey(hwnd,state);
@@ -1610,7 +1652,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             return LRESULT(0);
         }
         WM_SHOWWINDOW if state.kind==Kind::Call => {
-            if wparam.0==0{reset_review_hotkey(hwnd,state);}else{sync_review_hotkey_from_content(hwnd,state);}
+            if wparam.0==0{let _=shell::finish(hwnd,state,false);reset_review_hotkey(hwnd,state);}else{sync_review_hotkey_from_content(hwnd,state);}
         }
         WM_CLOSE => { close_action(state); let _ = DestroyWindow(hwnd); return LRESULT(0); }
         WM_COMMAND => {
@@ -1622,6 +1664,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 layout_controls(hwnd,state);let _=InvalidateRect(hwnd,None,true);
             }
             else if id == CALL_RESIZE && notification == BN_CLICKED && !state.call_controls.get() {
+                if shell::finish(hwnd,state,false).is_err(){pointer_failed(hwnd,state);return LRESULT(0);}
                 if let Some(size) = &state.resize {
                     if size.save_failed.get()||size.position_failed.get() { size.changed.set(true);size.position_changed.set(true); }
                     else {
@@ -1636,11 +1679,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             else { command(state, id, notification); }
             return LRESULT(0);
         }
-        // Keep the sizing style/loop, but reserve no standard thick-frame client inset.
+        WM_NCLBUTTONDOWN if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast)=>{
+            match shell::begin(hwnd,state,wparam.0 as u32,message_point(lparam)){
+                Ok(true)=>return LRESULT(0),Ok(false)=>{},Err(_)=>{pointer_failed(hwnd,state);return LRESULT(0);}
+            }
+        }
+        WM_MOUSEMOVE if state.pointer.get().is_some()=>{
+            let mut point=message_point(lparam);
+            if !ClientToScreen(hwnd,&mut point).as_bool()||shell::update(hwnd,state,point).is_err(){pointer_failed(hwnd,state);}
+            return LRESULT(0);
+        }
+        WM_LBUTTONUP if state.pointer.get().is_some()=>{
+            if shell::finish(hwnd,state,true).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
+        }
+        WM_CANCELMODE | WM_CAPTURECHANGED if state.pointer.get().is_some()=>{
+            if shell::finish(hwnd,state,false).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
+        }
+        WM_KEYDOWN if wparam.0==0x1b&&state.pointer.get().is_some()=>{
+            if shell::finish(hwnd,state,false).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
+        }
+        WM_SETCURSOR if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast)=>{
+            let hit=lparam.0 as u32&0xffff;
+            let cursor=match hit{HTLEFT=>Some(IDC_SIZEWE),HTBOTTOM=>Some(IDC_SIZENS),HTBOTTOMLEFT=>Some(IDC_SIZENESW),_=>None};
+            if let Some(cursor)=cursor{if let Ok(cursor)=LoadCursorW(None,cursor){windows::Win32::UI::WindowsAndMessaging::SetCursor(cursor);return LRESULT(1);}}
+        }
+        // The entire rounded surface is client-owned; no native frame inset.
         // The proposed client rect is already the full window for both NCCALCSIZE forms.
         WM_NCCALCSIZE if state.kind == Kind::Call => return LRESULT(0),
-        // Retain WS_THICKFRAME for the native sizing loop without asking the
-        // classic nonclient painter to add its light border over our client.
+        // Normal graphite has no sizing-frame style or native frame painter.
         WM_NCPAINT if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast) => return LRESULT(0),
         WM_NCACTIVATE if custom_call_frame(state.kind,theme::graphite(),state.paint.borrow().high_contrast)&&!IsIconic(hwnd).as_bool()=>{
             // Documented -1 lParam updates active state without repainting NC.
@@ -1816,15 +1882,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         }
                     }
                 }
-                layout_controls(hwnd,state);return LRESULT(0);
+                layout_controls(hwnd,state);if shell::rebase(hwnd,state).is_err(){pointer_failed(hwnd,state);}return LRESULT(0);
             }
             // Resource failure is handled by the same fail-closed transition as
             // an actual topology change, never by leaving stale DPI resources.
-            if let Some(size)=&state.resize {size.cancel_gesture();}
+            shell::revoke(hwnd,state);if let Some(size)=&state.resize {size.cancel_gesture();}
             reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_DPICHANGED => {
             reset_review_hotkey(hwnd,state);
+            shell::revoke(hwnd,state);
             if message==WM_SETTINGCHANGE && state.kind==Kind::Call {let _=update_resources(hwnd,state,state.dpi.get());}
             if let Some(size) = &state.resize { size.cancel_gesture(); }
             let _ = ShowWindow(hwnd, SW_HIDE);

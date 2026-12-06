@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Native frameless popup style and modeless pointer transactions",
+  "corrections": [
+    {
+      "rule": "A no-frame acceptance test must reject frame-generating native styles, not require them for resizing.",
+      "example": "Version 0.1.34 suppressed DWM painting but retained WS_THICKFRAME; the client renderer passed while the user still reported a thin perimeter line.",
+      "correction": "Use a plain popup for normal graphite and a client-owned pointer gesture. Assert forbidden frame and extended-edge bits are absent before, during and after resizing.",
+      "proof": "Independent case rejects the pinned 0.1.34 nativeSizingStyleRetained evidence; the new hidden HWND reports raw styles without frame bits throughout reachable signed-coordinate gestures.",
+      "limit": "Style and hidden pixel evidence cannot prove the visible compositor result; unchanged client PNGs must not be presented as that proof."
+    },
+    {
+      "rule": "Cancel a modeless pointer transaction before changing its layout projection or explicit size.",
+      "example": "Keyboard activation of Controls during a reader resize left the old reader snapshot active; subsequent cancellation restored a 360-pixel-high reader rectangle while Controls still required at least 440 pixels.",
+      "correction": "Finish the custom gesture with rollback before taking the Controls snapshot, and before the explicit size command. Keep unrelated text notifications from cancelling an ongoing drag.",
+      "proof": "Independent reviewer selected the transition case; the pre-fix debug fixture exits with the clipping error. The same actual WM_COMMAND and late cancellation are rerun after the fix, checking valid Controls geometry and visible Stop."
+    }
+  ]
+}
