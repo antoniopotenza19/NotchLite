@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.34:** cornice DWM disabilitata nel grafite normale, focus sottolineato e angoli realmente trasparenti nelle anteprime. Il controllo precedente ignorava i pixel esterni alla regione arrotondata: ora BMP e PNG sono verificati anche lì. [Risultato e limiti](docs/loops/border34/STATUS.md).
+
 **Preview 0.1.33:** lettore call ridisegnato su riferimenti Mobbin: risposta sulla superficie grafite, metadati senza badge pieno e footer compatto. Corretti titolo della domanda espansa e righe della trascrizione alla misura minima. [Render, riferimenti e verifiche](docs/loops/reader33/STATUS.md).
 
 **Preview 0.1.32:** eliminato il contorno esterno grafite; ricomposizione più conservativa dei segmenti; preparazione AI riutilizzata per le richieste successive nella stessa chiamata, su azione esplicita e per massimo 60 secondi. [Prove, tempi e limiti](docs/loops/precision32/STATUS.md).
