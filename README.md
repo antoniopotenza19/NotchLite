@@ -1,5 +1,7 @@
 # NotchLite
 
+**Preview 0.1.33:** lettore call ridisegnato su riferimenti Mobbin: risposta sulla superficie grafite, metadati senza badge pieno e footer compatto. Corretti titolo della domanda espansa e righe della trascrizione alla misura minima. [Render, riferimenti e verifiche](docs/loops/reader33/STATUS.md).
+
 **Preview 0.1.32:** eliminato il contorno esterno grafite; ricomposizione più conservativa dei segmenti; preparazione AI riutilizzata per le richieste successive nella stessa chiamata, su azione esplicita e per massimo 60 secondi. [Prove, tempi e limiti](docs/loops/precision32/STATUS.md).
 
 **Preview 0.1.31:** risposta in primo piano e domanda riletta espandibile nel pannello grafite; azioni native **Call / Coding / Focus**; glossario Whisper facoltativo e temporaneo. Aggiunto un [banco prova finito](benchmarks/loop34/README.md) con fixture fissate, confronto baseline/glossario e AI solo su richiesta esplicita, massimo 3 invii utili. [Uso corrente](docs/TRY-IT.md).
