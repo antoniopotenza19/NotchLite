@@ -279,6 +279,7 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["nativeShellRegression"]=shell_regression.clone().unwrap_or(serde_json::Value::Null);
             metadata["minimumControlsRegression"]=minimum_controls.clone().unwrap_or(serde_json::Value::Null);
             metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
+            metadata["nativeLayeredComposition"]=composition_snapshot(&window,true)?;
             metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
             metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
             dib.apply_region_alpha(region.0);
@@ -293,6 +294,22 @@ pub(super) fn run()->std::result::Result<bool,String>{
     metadata.write_all(serde_json::to_string_pretty(&result.1).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
     println!("{}",result.1);Ok(true)
 }
+
+fn composition_snapshot(window:&OverlayWindow,expected_layered:bool)->Result<serde_json::Value>{unsafe{
+    let ex=GetWindowLongPtrW(window.hwnd,GWL_EXSTYLE)as u32;
+    let layered=ex&WS_EX_LAYERED.0!=0;
+    if layered!=expected_layered||ex&(WS_EX_TRANSPARENT.0|WS_EX_NOREDIRECTIONBITMAP.0|WS_EX_NOACTIVATE.0)!=0{return Err(Error::new(E_FAIL,"Unexpected call composition variant or input-transparent style"));}
+    let(mut key,mut alpha,mut flags)=(COLORREF(0),0u8,LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+    let alpha_read=GetLayeredWindowAttributes(window.hwnd,Some(&mut key),Some(&mut alpha),Some(&mut flags)).is_ok();
+    if layered&&(!alpha_read||alpha!=255||flags!=LWA_ALPHA){return Err(Error::new(E_FAIL,"Layered call must be fully opaque without colour-key transparency"));}
+    let mut affinity=0u32;let affinity_read=GetWindowDisplayAffinity(window.hwnd,&mut affinity).is_ok();
+    if (layered&&!affinity_read)||(affinity_read&&affinity!=WDA_EXCLUDEFROMCAPTURE.0)||crate::window_policy::has_failures(){return Err(Error::new(E_FAIL,"Call composition lost its capture exclusion request"));}
+    let region=Region(CreateRectRgn(0,0,0,0));let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;
+    if GetWindowRgn(window.hwnd,region.0).0==ERROR||PtInRegion(region.0,0,0).as_bool()||!PtInRegion(region.0,client.right/2,client.bottom/2).as_bool(){return Err(Error::new(E_FAIL,"Call composition lost its rounded native region"));}
+    let mut bounds=RECT::default();GetWindowRect(window.hwnd,&mut bounds)?;
+    let mut extended=RECT::default();let extended_read=windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(window.hwnd,windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS,(&mut extended as *mut RECT).cast(),std::mem::size_of::<RECT>()as u32).is_ok();
+    Ok(serde_json::json!({"layered":layered,"nativeExtendedStyle":ex,"alphaReadbackSucceeded":alpha_read,"constantAlpha":alpha,"alphaFlags":flags.0,"colourKeyEnabled":flags.0&LWA_COLORKEY.0!=0,"captureAffinityReadbackSucceeded":affinity_read,"captureAffinity":if affinity_read{Some(affinity)}else{None},"roundedWindowRegionRetained":true,"windowBounds":[bounds.left,bounds.top,bounds.right,bounds.bottom],"extendedFrameBounds":if extended_read{Some([extended.left,extended.top,extended.right,extended.bottom])}else{None},"physicalCompositorVerified":false,"rectangularOutlineVisuallyResolved":false}))
+}}
 
 fn minimum_controls_regression(window:&OverlayWindow,view:&CallView)->Result<serde_json::Value>{unsafe{
     let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
@@ -345,9 +362,10 @@ fn shell_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
     let bounds=|hwnd:HWND|->Result<ScreenRect>{let mut r=RECT::default();GetWindowRect(hwnd,&mut r)?;Ok(ScreenRect{left:r.left,top:r.top,right:r.right,bottom:r.bottom})};
     let place=|hwnd:HWND,r:ScreenRect|SetWindowPos(hwnd,None,r.left,r.top,r.width(),r.height(),SWP_NOZORDER|SWP_NOACTIVATE);
     let point=|p:POINT|LPARAM((u32::from(p.x as u16)|(u32::from(p.y as u16)<<16))as isize);
+    let composition_samples=RefCell::new(Vec::new());
     let style=||->Result<[u32;2]>{
         let s=GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32;let e=GetWindowLongPtrW(window.hwnd,GWL_EXSTYLE)as u32;
-        check(s&(WS_CAPTION.0|WS_THICKFRAME.0)==0&&e&(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)==0,"Frameless shell acquired a native frame style")?;Ok([s,e])
+        check(s&(WS_CAPTION.0|WS_THICKFRAME.0)==0&&e&(WS_EX_WINDOWEDGE.0|WS_EX_CLIENTEDGE.0|WS_EX_STATICEDGE.0|WS_EX_DLGMODALFRAME.0)==0,"Frameless shell acquired a native frame style")?;composition_samples.borrow_mut().push(composition_snapshot(window,true)?);Ok([s,e])
     };
     let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Fixture resize state missing"))?;
     let peer=OverlayWindow::create(Kind::Dashboard,size.work.get(),window.state.queue.clone(),None)?;
@@ -411,8 +429,9 @@ fn shell_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
     let high_contrast=window.state.paint.borrow().high_contrast;window.state.paint.borrow_mut().high_contrast=true;
     apply_shell_style(window.hwnd,&window.state)?;
     check(GetWindowLongPtrW(window.hwnd,GWL_STYLE)as u32&WS_THICKFRAME.0!=0,"Accessible native frame fallback was removed")?;
+    composition_samples.borrow_mut().push(composition_snapshot(window,false)?);
     window.state.paint.borrow_mut().high_contrast=high_contrast;apply_shell_style(window.hwnd,&window.state)?;samples.push(style()?);
-    Ok(serde_json::json!({"negativeScreenOrigin":original.left<0&&original.top<0,"reachableResizeStarts":reachable,"minimumWidth":clamped_width.width(),"minimumHeight":clamped_height.height(),"rightAndTopAnchorsRetained":true,"escapeFromAnswerChildRestores":true,"cancelModeRestores":true,"controlsTransitionRevokesOldGesture":true,"activeControlsStopVisible":true,"captureLossRestores":true,"peerAndMetadataRestored":true,"rawTextAndSelectionPreserved":true,"syntheticCrossDisplayDrag":true,"styleSamplesBeforeDuringAfter":samples,"releaseCommitCalls":1,"fixtureSettingsWrites":0,"realMouseCapture":false,"globalCursorRead":false,"highContrastStyleSimulatedAndRestored":true,"compositorVerified":false}))
+    Ok(serde_json::json!({"negativeScreenOrigin":original.left<0&&original.top<0,"reachableResizeStarts":reachable,"minimumWidth":clamped_width.width(),"minimumHeight":clamped_height.height(),"rightAndTopAnchorsRetained":true,"escapeFromAnswerChildRestores":true,"cancelModeRestores":true,"controlsTransitionRevokesOldGesture":true,"activeControlsStopVisible":true,"captureLossRestores":true,"peerAndMetadataRestored":true,"rawTextAndSelectionPreserved":true,"syntheticCrossDisplayDrag":true,"styleSamplesBeforeDuringAfter":samples,"compositionSamples":composition_samples.into_inner(),"releaseCommitCalls":1,"fixtureSettingsWrites":0,"realMouseCapture":false,"globalCursorRead":false,"highContrastStyleSimulatedAndRestored":true,"compositorVerified":false}))
 }}
 
 /// Inspect only our memory DIB and hidden HWND. This does not capture DWM's

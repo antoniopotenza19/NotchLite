@@ -1,0 +1,1166 @@
+{
+  "version": "0.1.37",
+  "status": "experimental-composition",
+  "visualDefectClosed": false,
+  "userObservedIssue": "Stationary rectangular outline outside rounded call panel",
+  "binary": {
+    "sha256": "757a90e9cf932024632293b2c6703f093829d6587d9abc06b069136f56749fde",
+    "bytes": 2787328
+  },
+  "rustTestsPassed": 313,
+  "hiddenNativeFixturesPassed": 17,
+  "sourceInputsAndCurrentGraphMatch": true,
+  "nativeComposition": {
+    "alphaFlags": 2,
+    "alphaReadbackSucceeded": true,
+    "captureAffinity": 17,
+    "captureAffinityReadbackSucceeded": true,
+    "colourKeyEnabled": false,
+    "constantAlpha": 255,
+    "extendedFrameBounds": [
+      -20576,
+      -29984,
+      -20016,
+      -29624
+    ],
+    "layered": true,
+    "nativeExtendedStyle": 589960,
+    "physicalCompositorVerified": false,
+    "rectangularOutlineVisuallyResolved": false,
+    "roundedWindowRegionRetained": true,
+    "windowBounds": [
+      -20576,
+      -29984,
+      -20016,
+      -29624
+    ]
+  },
+  "compositionTransitionSamples": [
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20316,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20316,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29664
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29664
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -19930,
+        -29925,
+        -19370,
+        -29565
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -19930,
+        -29925,
+        -19370,
+        -29565
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29576
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29576
+      ]
+    },
+    {
+      "alphaFlags": 0,
+      "alphaReadbackSucceeded": false,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 0,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": false,
+      "nativeExtendedStyle": 65928,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    },
+    {
+      "alphaFlags": 2,
+      "alphaReadbackSucceeded": true,
+      "captureAffinity": 17,
+      "captureAffinityReadbackSucceeded": true,
+      "colourKeyEnabled": false,
+      "constantAlpha": 255,
+      "extendedFrameBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ],
+      "layered": true,
+      "nativeExtendedStyle": 589960,
+      "physicalCompositorVerified": false,
+      "rectangularOutlineVisuallyResolved": false,
+      "roundedWindowRegionRetained": true,
+      "windowBounds": [
+        -20576,
+        -29984,
+        -20016,
+        -29624
+      ]
+    }
+  ],
+  "independentStructuralReview": {
+    "case": "layered-native-region-affinity-roundtrip",
+    "casePassed": true,
+    "failures": [],
+    "fixtures": [
+      {
+        "state": "controls-min-busy",
+        "metadataSha256": "bb73ab483be02dd9b0d963449e8c39433b1e8206c53d6bb4a9aabf73450ec92c",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -20536,
+            -29984,
+            -20016,
+            -29544
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -20536,
+            -29984,
+            -20016,
+            -29544
+          ]
+        }
+      },
+      {
+        "state": "filled-context",
+        "metadataSha256": "ebf95cd42903f634b5305b2f8ac4b420253dc49f26d6eefc2ebb4acb5ea1e393",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ]
+        }
+      },
+      {
+        "state": "small-busy",
+        "metadataSha256": "0484cbedfea88e9c6a872b01116dd3c571b671ceb8b3f24360901757fd6508db",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29700,
+            -29680
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29700,
+            -29680
+          ]
+        }
+      },
+      {
+        "state": "response",
+        "metadataSha256": "5609685f0a9e9110f9b76de1acd01c0b36c5e92085d8ac3b2226cbb1e502c51f",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29624
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29624
+          ]
+        }
+      },
+      {
+        "state": "response-expanded",
+        "metadataSha256": "0ccee51016d65b843d1c6d98c46957d856a876b914e444aa2f01197448d2f63d",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "idle",
+        "metadataSha256": "1751d2846c8e98b5626243b308c083597614e08d5b9c6633cf408fcde2345258",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "busy",
+        "metadataSha256": "0a3a625b61aa874c97b4e0b106dc6cae822b2af3d79ecf08831273e345af3d43",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "controls",
+        "metadataSha256": "6d59dcbd7626aa90d2949b9451574dfd40758678fdc396f16353eaf4888814c4",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ]
+        }
+      },
+      {
+        "state": "controls-active",
+        "metadataSha256": "9b377bcdb5cad6baaaa871dd56a808182fb36da0ffd38267a90aba82625dd3e9",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ]
+        }
+      },
+      {
+        "state": "controls-busy",
+        "metadataSha256": "403120778042ccd09a3439fc19089fb77978eb67e56dc8c172cbddb239e8c4ac",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ]
+        }
+      },
+      {
+        "state": "selection",
+        "metadataSha256": "47b78b898bcb4b71ec867a615e24cd84ce122e26ac2eee0f6e7aaa6d68b3f41b",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "error",
+        "metadataSha256": "8f282906d2bc10f56e3ea86588f3905d7d7be1112ee7540b62078d664f342615",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "details",
+        "metadataSha256": "94c74858cc192c3aa5f960562ab6cd9504f5737a5226df7a0d32ac6f6e5459f6",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ]
+        }
+      },
+      {
+        "state": "transcribe-only",
+        "metadataSha256": "36f6f04305651a8c739225ebe88e89e2e144fc569894903a7fc766b254c1fed9",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      },
+      {
+        "state": "vocabulary",
+        "metadataSha256": "b516706e4e642a935aa6563d896143f414c3029a8c0828f3cd1d946d9f4ed1b3",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29560
+          ]
+        }
+      },
+      {
+        "state": "setup",
+        "metadataSha256": "d4ea94587ede1a43032ba53fdc70b7a01a4e7140c507f703c18e43be7305987a",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -20576,
+            -29984,
+            -20016,
+            -29544
+          ]
+        }
+      },
+      {
+        "state": "reference",
+        "metadataSha256": "98739a9edc2f29de00bf9ccb6b9ba7298a6cec5446c79aaa308fef611138fe3a",
+        "nativeLayeredComposition": {
+          "alphaFlags": 2,
+          "alphaReadbackSucceeded": true,
+          "captureAffinity": 17,
+          "captureAffinityReadbackSucceeded": true,
+          "colourKeyEnabled": false,
+          "constantAlpha": 255,
+          "extendedFrameBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ],
+          "layered": true,
+          "nativeExtendedStyle": 589960,
+          "physicalCompositorVerified": false,
+          "rectangularOutlineVisuallyResolved": false,
+          "roundedWindowRegionRetained": true,
+          "windowBounds": [
+            -30000,
+            -30000,
+            -29440,
+            -29640
+          ]
+        }
+      }
+    ],
+    "roundtripCompositionSamples": [
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20316,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20316,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29664
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29664
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -19930,
+          -29925,
+          -19370,
+          -29565
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -19930,
+          -29925,
+          -19370,
+          -29565
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29576
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29576
+        ]
+      },
+      {
+        "alphaFlags": 0,
+        "alphaReadbackSucceeded": false,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 0,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": false,
+        "nativeExtendedStyle": 65928,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      },
+      {
+        "alphaFlags": 2,
+        "alphaReadbackSucceeded": true,
+        "captureAffinity": 17,
+        "captureAffinityReadbackSucceeded": true,
+        "colourKeyEnabled": false,
+        "constantAlpha": 255,
+        "extendedFrameBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ],
+        "layered": true,
+        "nativeExtendedStyle": 589960,
+        "physicalCompositorVerified": false,
+        "rectangularOutlineVisuallyResolved": false,
+        "roundedWindowRegionRetained": true,
+        "windowBounds": [
+          -20576,
+          -29984,
+          -20016,
+          -29624
+        ]
+      }
+    ],
+    "retainedControlsAndShellChecks": true,
+    "reusedPriorCheckerSha256": "1aa3fadf173e4b00650ac9f9e525ae81430e811628739abf60f8d1beee596aeb",
+    "nativeBinaryExecutedByReviewer": false,
+    "compositorVerified": false,
+    "rectangularOutlineVisuallyResolved": false,
+    "limits": [
+      "Own hidden HWND API measurements only; native runs performed by coordinator",
+      "No real monitor, visible combo popup, physical pointer, call, or screen sharing verified"
+    ]
+  },
+  "all17ClientPngBytesEqualVersion036": true,
+  "installation": {
+    "updatedWhileClosed": true,
+    "backupVersion": "0.1.36",
+    "settingsAndWhisperManifestHashesUnchanged": true,
+    "normalAppStarted": false
+  },
+  "limits": {
+    "desktopUsed": false,
+    "physicalCompositorVerified": false,
+    "visiblePopupOrScreenSharingClientTested": false,
+    "ramRemeasured": false,
+    "realAudioOrAiRequested": false,
+    "failureInjectionTested": false
+  }
+}

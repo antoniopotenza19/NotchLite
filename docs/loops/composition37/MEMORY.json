@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Call popup compositor boundary and truthful visual acceptance",
+  "rule": "Do not close a real compositor-outline defect using only client paint exports, native style bits or alpha readbacks.",
+  "example": "Version 0.1.36 passed frameless styles and transparent-corner exports, but the user still reported a stationary rectangular perimeter outside the call panel's rounded shape.",
+  "correction": "Separate structural/API checks from physical visual acceptance. Trial an alternative composition path with uniform opaque alpha, retaining native children, exact shape and capture policy; label the physical defect open until observed on the real panel.",
+  "proof": "Independent case checks actual layered/alpha/affinity through resize and native-fallback transitions. All17 client PNG hashes remain identical to0.1.36, so they cannot be presented as visual proof of this composition change.",
+  "visualDefectClosed": false,
+  "untested": ["Physical compositor perimeter", "Real pointer and monitor transitions", "Real call sharing-client capture", "RAM impact of changed composition path"]
+}
