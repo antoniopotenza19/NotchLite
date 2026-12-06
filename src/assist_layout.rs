@@ -192,28 +192,28 @@ pub fn call_controls_rects(width: i32, height: i32, dpi: u32) -> Result<CallCont
             right: (left + w).try_into().map_err(|_| PlacementError::InvalidGeometry)?,
             bottom: (top + h).try_into().map_err(|_| PlacementError::InvalidGeometry)? })
     };
-    let target_width=i64::from(width)-px(64)-gap-px(140);
-    let target=rect(px(32),px(92),target_width,px(36))?;
-    let language=rect(i64::from(target.right)+gap,px(92),px(140),px(36))?;
+    let target_width=content_width-gap-px(140);
+    let target=rect(margin,px(84),target_width,px(40))?;
+    let language=rect(i64::from(target.right)+gap,px(84),px(140),px(40))?;
     let footer=i64::from(height)-px(56);
     let details=rect(i64::from(width)-margin-px(80),footer-px(36),px(80),px(28))?;
-    let information=[header.status,rect(px(32),px(136),i64::from(width)-px(64),px(32))?,
+    let information=[header.status,rect(margin,px(136),content_width,px(36))?,
         rect(margin,footer-px(32),content_width-px(92),px(20))?,target,
         rect(margin,px(184),content_width-px(100),px(20))?,
-        rect(margin,px(212),content_width,px(48)+(i64::from(height)-px(440)))?];
-    let vocabulary_label=rect(margin,i64::from(information[5].bottom)+px(16),content_width,px(20))?;
-    let vocabulary=rect(margin,i64::from(vocabulary_label.bottom)+px(8),content_width,px(32))?;
-    let stop=rect(margin,footer,px(104),px(40))?;
+        rect(margin+px(12),px(214),content_width-px(24),px(44)+(i64::from(height)-px(440)))?];
+    let vocabulary_label=rect(margin,i64::from(information[5].bottom)+px(18),content_width,px(20))?;
+    let vocabulary=rect(margin+px(12),i64::from(vocabulary_label.bottom)+px(12),content_width-px(24),px(24))?;
+    let stop=rect(margin,footer,px(80),px(40))?;
     let decline=stop; // Mutually exclusive: Ignora before capture, Stop while active.
-    let ai_left=i64::from(width)-margin-px(184);
-    let confirm=rect(ai_left-gap-px(132),footer,px(132),px(40))?;
+    let ai_left=i64::from(width)-margin-px(172);
+    let confirm=rect(ai_left-gap-px(136),footer,px(136),px(40))?;
     Ok(CallControlsRects { information, target, language, resize:header.resize,
-        source_label:rect(px(32),px(72),target_width,px(18))?,
-        language_label:rect(i64::from(language.left),px(72),px(140),px(18))?,details,
+        source_label:rect(margin,px(64),target_width,px(18))?,
+        language_label:rect(i64::from(language.left),px(64),px(140),px(18))?,details,
         source_plane:rect(px(16),px(60),i64::from(width)-px(32),px(116))?,
-        context_plane:rect(px(16),px(208),i64::from(width)-px(32),i64::from(information[5].bottom)+px(4)-px(208))?,
+        context_plane:rect(margin,px(208),content_width,i64::from(information[5].bottom)+px(6)-px(208))?,
         vocabulary_label,vocabulary,
-        vocabulary_plane:rect(px(16),i64::from(vocabulary.top)-px(4),i64::from(width)-px(32),vocabulary.height()as i64+px(8))?,
+        vocabulary_plane:rect(margin,i64::from(vocabulary.top)-px(8),content_width,vocabulary.height()as i64+px(16))?,
         import:rect(i64::from(width)-margin-px(80),px(180),px(80),px(28))?,
         buttons:[confirm,rect(ai_left,footer,i64::from(width)-margin-ai_left,px(40))?,decline,stop] })
 }
@@ -345,7 +345,7 @@ mod tests {
                 assert!(body.information[1].bottom<body.source_plane.bottom);
                 assert!(body.information[4].right<body.import.left);
                 assert!(body.import.bottom<=body.information[5].top);
-                assert!(body.information[5].height()>=px(48));
+                assert!(body.information[5].height()>=px(40),"Two 16-DIP context rows need at least forty DIP");
                 assert!(body.information[5].bottom<body.context_plane.bottom);
                 assert!(body.context_plane.bottom<body.vocabulary_label.top);
                 assert!(body.vocabulary_label.bottom<body.vocabulary_plane.top);
@@ -359,6 +359,11 @@ mod tests {
                 assert!(body.buttons[2].right<body.buttons[0].left);
                 assert!(body.buttons[0].right < body.buttons[1].left);
                 assert!(body.buttons.iter().all(|r|r.top==body.buttons[0].top&&r.height()==px(40)));
+                assert_eq!(body.target.height(),px(40));assert_eq!(body.target.left,body.context_plane.left);
+                assert_eq!(body.target.left,body.vocabulary_plane.left);
+                assert_eq!(body.vocabulary_plane.right,body.language.right);
+                assert!(body.information[5].left>=body.context_plane.left+px(12));
+                assert!(body.information[5].right<=body.context_plane.right-px(12));
             }
         }
         assert_eq!(call_controls_rects(519, 440, 96), Err(PlacementError::InsufficientSpace));
