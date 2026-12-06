@@ -113,7 +113,7 @@ pub struct CallReaderRects {
     pub status: ScreenRect,
     pub labels: [ScreenRect; 2],
     pub editors: [ScreenRect; 2],
-    pub answer_plane: ScreenRect,
+    pub separator: ScreenRect,
     pub answer_toggle: ScreenRect,
     /// One row: resize, explicit AI review, Stop.
     pub buttons: [ScreenRect; 3],
@@ -140,32 +140,41 @@ pub fn call_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementErr
         controls:rect(width-px(128),12,px(32),32),resize:rect(width-px(88),12,px(32),32),close:rect(width-px(48),12,px(32),32)})
 }
 
+/// Reader chrome is four DIP slimmer; setup retains its existing field grid.
+pub fn call_reader_header_rects(width:i32,dpi:u32)->Result<CallHeaderRects,PlacementError>{
+    let header=call_header_rects(width,dpi)?;
+    let up=((4*i64::from(dpi)+48)/96)as i32;
+    let shifted=|r:ScreenRect|ScreenRect{top:r.top-up,bottom:r.bottom-up,..r};
+    Ok(CallHeaderRects{title:header.title.map(shifted),status:shifted(header.status),language:shifted(header.language),
+        controls:shifted(header.controls),resize:shifted(header.resize),close:shifted(header.close)})
+}
+
 /// Answer first; a shorter live transcript remains visible below it.
 pub fn call_reader_rects(width:i32,height:i32,dpi:u32)->Result<CallReaderRects,PlacementError>{
     if width<=0||height<=0||dpi==0{return Err(PlacementError::InvalidGeometry);}
     let px=|dip:i64|((dip*i64::from(dpi)+48)/96).max(1);
-    let header=call_header_rects(width,dpi)?;
+    let header=call_reader_header_rects(width,dpi)?;
     let margin=px(24);let content=i64::from(width)-margin*2;
     let rect=|left:i64,top:i64,w:i64,h:i64|->Result<ScreenRect,PlacementError>{
         if w<=0||h<=0{return Err(PlacementError::InsufficientSpace);}
         Ok(ScreenRect{left:left.try_into().map_err(|_|PlacementError::InvalidGeometry)?,top:top.try_into().map_err(|_|PlacementError::InvalidGeometry)?,
             right:(left+w).try_into().map_err(|_|PlacementError::InvalidGeometry)?,bottom:(top+h).try_into().map_err(|_|PlacementError::InvalidGeometry)?})
     };
-    let footer=i64::from(height)-px(56);let labels_h=px(18);
-    let transcript_h=px(42)+(i64::from(height)-px(360))/3;
+    let footer=i64::from(height)-px(52);let labels_h=px(18);
+    let transcript_h=px(42)+(i64::from(height)-px(360)).max(0)/3;
     let transcript_top=footer-px(16)-transcript_h;
     let label_a=rect(margin,transcript_top-px(24),content,labels_h)?;
     let editor_a=rect(margin,transcript_top,content,transcript_h)?;
-    let toggle_w=px(144).min(content-px(64));
-    let label_b=rect(px(32),px(72),i64::from(width)-px(64)-toggle_w-px(8),labels_h)?;
-    let editor_b=rect(px(32),px(100),i64::from(width)-px(64),i64::from(label_a.top)-px(20)-px(100))?;
+    let toggle_w=px(128).min(content-px(64));
+    let label_b=rect(margin,px(60),content-toggle_w-px(4),labels_h)?;
+    let editor_b=rect(margin,px(88),content,i64::from(label_a.top)-px(20)-px(88))?;
     if transcript_h<px(28)||editor_b.height()<(px(40)as i32){return Err(PlacementError::InsufficientSpace);}
-    let answer_plane=rect(px(16),px(60),i64::from(width)-px(32),i64::from(editor_b.bottom)+px(8)-px(60))?;
-    let answer_toggle=rect(i64::from(width)-px(32)-toggle_w,px(66),toggle_w,px(28))?;
-    let stop_width=if width>=px(420)as i32{px(104)}else{px(88)};
-    let review_width=px(208).min(content-stop_width-px(16));
-    Ok(CallReaderRects{status:header.status,labels:[label_a,label_b],editors:[editor_a,editor_b],answer_plane,answer_toggle,
-        buttons:[header.resize,rect(i64::from(width)-margin-review_width,footer,review_width,px(40))?,rect(margin,footer,stop_width,px(40))?]})
+    let separator=rect(margin,i64::from(label_a.top)-px(12),content,1)?;
+    let answer_toggle=rect(i64::from(width)-margin-toggle_w,px(52),toggle_w,px(28))?;
+    let stop_width=px(80);
+    let review_width=px(140).min(content-stop_width-px(16));
+    Ok(CallReaderRects{status:header.status,labels:[label_a,label_b],editors:[editor_a,editor_b],separator,answer_toggle,
+        buttons:[header.resize,rect(i64::from(width)-margin-review_width,footer,review_width,px(36))?,rect(margin,footer,stop_width,px(36))?]})
 }
 
 /// Compact setup shares the reader's 56 DIP header and 40 DIP action row.
@@ -371,7 +380,7 @@ mod tests {
         for dpi in [96,120,144,192]{
             let px=|dip:i64|((dip*i64::from(dpi)+48)/96)as i32;
             for (width,height) in [(px(300)-2,px(320)),(px(560),px(360)),(px(640),px(900))]{
-                let reader=call_reader_rects(width,height,dpi).unwrap();let header=call_header_rects(width,dpi).unwrap();
+                let reader=call_reader_rects(width,height,dpi).unwrap();let header=call_reader_header_rects(width,dpi).unwrap();
                 assert!(reader.status.bottom<reader.labels[1].top);
                 assert!(reader.editors[1].bottom<reader.labels[0].top);
                 assert!(reader.labels[1].bottom<reader.editors[1].top);
@@ -387,9 +396,14 @@ mod tests {
                 assert!(header.language.right<header.controls.left);
                 assert!(header.controls.right<header.resize.left&&header.resize.right<header.close.left);
                 for editor in reader.editors{assert!(editor.left>=px(24)&&editor.right<=width-px(24));}
-                assert!(reader.answer_plane.left<reader.labels[1].left&&reader.answer_plane.right>reader.labels[1].right);
-                assert!(reader.answer_plane.top<reader.labels[1].top&&reader.editors[1].bottom<reader.answer_plane.bottom);
-                assert!(reader.answer_plane.bottom<reader.buttons[1].top);
+                assert_eq!(reader.editors[0].left,reader.editors[1].left);
+                assert_eq!(reader.editors[0].right,reader.editors[1].right);
+                assert_eq!(reader.separator.left,reader.editors[1].left);
+                assert_eq!(reader.separator.right,reader.editors[1].right);
+                assert!(reader.editors[1].bottom<reader.separator.top&&reader.separator.bottom<reader.labels[0].top);
+                assert_eq!(reader.separator.height(),1,"The separator remains one physical pixel at every DPI");
+                assert_eq!(reader.buttons[1].height(),px(36));
+                assert!(reader.editors[0].height()>=px(42),"Minimum readers retain room for two complete transcript rows");
             }
         }
         assert!(call_reader_rects(180,360,96).is_err());
@@ -411,16 +425,18 @@ mod tests {
         assert_eq!(call_display_size(SizeDip::EXPANDED,true),SizeDip::EXPANDED);
     }
     #[test]
-    fn reader_interior_groups_the_answer_without_changing_the_capsule_footprint(){
+    fn flat_reader_aligns_both_texts_without_changing_the_capsule_footprint(){
         let reader=call_reader_rects(560,360,96).unwrap();
-        assert_eq!((reader.labels[0].left,reader.labels[0].top),(24,222));
-        assert_eq!((reader.editors[0].left,reader.editors[0].top,reader.editors[0].bottom),(24,246,288));
-        assert_eq!((reader.labels[1].left,reader.labels[1].top),(32,72));
-        assert_eq!((reader.editors[1].left,reader.editors[1].top,reader.editors[1].bottom),(32,100,202));
-        assert_eq!((reader.answer_plane.left,reader.answer_plane.top,reader.answer_plane.right,reader.answer_plane.bottom),(16,60,544,210));
-        assert_eq!((reader.buttons[1].left,reader.buttons[1].top,reader.buttons[1].right,reader.buttons[1].bottom),(328,304,536,344));
-        let header=call_header_rects(560,96).unwrap();
+        assert_eq!((reader.labels[0].left,reader.labels[0].top),(24,226));
+        assert_eq!((reader.editors[0].left,reader.editors[0].top,reader.editors[0].bottom),(24,250,292));
+        assert_eq!((reader.labels[1].left,reader.labels[1].top),(24,60));
+        assert_eq!((reader.editors[1].left,reader.editors[1].top,reader.editors[1].bottom),(24,88,206));
+        assert_eq!((reader.separator.left,reader.separator.top,reader.separator.right,reader.separator.bottom),(24,214,536,215));
+        assert_eq!((reader.buttons[1].left,reader.buttons[1].top,reader.buttons[1].right,reader.buttons[1].bottom),(396,308,536,344));
+        let header=call_reader_header_rects(560,96).unwrap();
         assert_eq!((header.status.left,header.language.left,header.language.width()),(168,250,50));
+        assert_eq!((header.status.top,header.close.top),(12,8));
+        assert_eq!((call_header_rects(560,96).unwrap().status.top,call_header_rects(560,96).unwrap().close.top),(16,12),"Setup keeps its existing field grid");
     }
     #[test]
     fn enlarged_call_reflows_dashboard_and_keeps_top_right_anchor_at_each_dpi() {

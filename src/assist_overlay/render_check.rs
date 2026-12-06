@@ -6,6 +6,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Component,Path,PathBuf,Prefix};
 use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,DPI_AWARENESS_CONTEXT};
+use windows::Win32::UI::Controls::{EM_GETRECT,EM_GETLINECOUNT,EM_LINEINDEX,EM_POSFROMCHAR,RichEdit as re};
 
 thread_local!{static ACTIVE:Cell<bool>=const{Cell::new(false)};}
 pub(super) fn active()->bool{ACTIVE.with(Cell::get)}
@@ -29,7 +30,7 @@ fn request(args:&[OsString])->std::result::Result<Option<Request>,String>{
         match key{
             "--output-file" if output.is_none()=>output=Some(PathBuf::from(value)),
             "--dpi" if dpi.is_none()=>dpi=Some(value.to_str().and_then(|v|v.parse::<u32>().ok()).filter(|v|matches!(v,96|144|192)).ok_or("Use DPI96,144 or192")?),
-            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy"|"response"|"response-expanded"|"vocabulary")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active, controls-busy, response, response-expanded or vocabulary")?.to_string()),
+            "--state" if state.is_none()=>state=Some(value.to_str().filter(|v|matches!(*v,"reference"|"idle"|"busy"|"controls"|"details"|"selection"|"setup"|"filled-context"|"error"|"transcribe-only"|"controls-active"|"controls-busy"|"response"|"response-expanded"|"vocabulary"|"small-busy")).ok_or("Use reference, idle, busy, controls, details, selection, setup, filled-context, error, transcribe-only, controls-active, controls-busy, response, response-expanded, vocabulary or small-busy")?.to_string()),
             _=>return Err("Use --call-render-check --output-file ABS.bmp [--dpi 96|144|192] [--state reference|idle|busy|controls]".into()),
         }
     }
@@ -88,6 +89,11 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
         view.suggestion=source["answer"].as_str().ok_or("Fixture answer missing")?.into();
     }
     if state=="busy"{view.task_busy=true;view.can_review=false;}
+    if state=="small-busy"{
+        view.task_busy=true;view.review_pending=true;view.can_review=false;
+        view.status="Errore sintetico molto lungo: richiesta AI temporaneamente indisponibile; conserva la domanda, l’ascolto continua. Nessun dispositivo o servizio è stato contattato.".into();
+        view.suggestion=format!("Question reviewed: Explain exception safety, ownership and the difference between unique_ptr and shared_ptr.\nSuggested answer: {}",view.status.repeat(6));
+    }
     if matches!(state,"controls"|"details"|"filled-context"){
         view.status="Pronto · uscita sintetica selezionata".into();view.scope="Solo l’audio riprodotto dall’uscita scelta. Il microfono resta escluso; l’ascolto parte dopo la conferma.".into();
         view.provider="Diagnostica sintetica pubblica: nessun dispositivo è stato aperto. Esempio errore: campioni audio non disponibili. Verificare che l’uscita selezionata corrisponda a quella della call.\nTrascrizione locale · suggerimenti su richiesta · nessun invio eseguito.".into();
@@ -118,16 +124,17 @@ pub(super) fn run()->std::result::Result<bool,String>{
     let result=(||->Result<(Vec<u8>,serde_json::Value)>{
         let mut view=fixture(&request.state).map_err(|e|Error::new(E_FAIL,e))?;
         let controls=matches!(request.state.as_str(),"controls"|"details"|"filled-context"|"vocabulary");
-        let size=assist_layout::call_display_size(SizeDip::COMPACT,controls||matches!(request.state.as_str(),"controls-active"|"controls-busy"|"setup"));
+        let reader_size=if request.state=="small-busy"{SizeDip{width:300,height:320}}else{SizeDip::COMPACT};
+        let size=assist_layout::call_display_size(reader_size,controls||matches!(request.state.as_str(),"controls-active"|"controls-busy"|"setup"));
         let(width,height)=(scale(size.width,request.dpi),scale(size.height,request.dpi));
         let queue=Rc::new(ActionQueue{actions:RefCell::new(VecDeque::new()),wake:Cell::new(HWND::default())});
         let work=ScreenRect{left:-30000,top:-30000,right:-20000,bottom:-20000};
-        let resize=Rc::new(CallResizeState::new(SizeDip::COMPACT,work));
+        let resize=Rc::new(CallResizeState::new(reader_size,work));
         let window=OverlayWindow::create(Kind::Call,work,queue,Some(resize))?;
         window.state.call_controls.set(controls);window.state.call_details.set(request.state=="details");
         window.position(ScreenRect{left:work.left,top:work.top,right:work.left+width,bottom:work.top+height},request.dpi)?;
         window.call(&view);
-        let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"){
+        let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"|"small-busy"){
             Some(response_regression(&window,&view,request.state=="response-expanded")?)
         }else{None};
         let vocabulary=if request.state=="vocabulary"{Some(vocabulary_regression(&window,&view)?)}else{None};
@@ -172,10 +179,26 @@ pub(super) fn run()->std::result::Result<bool,String>{
                 let _=SetViewportOrgEx(dib.dc,points[0].x,points[0].y,None);
                 IntersectClipRect(dib.dc,0,0,points[1].x-points[0].x,points[1].y-points[0].y);
                 SendMessageW(*child,WM_PRINT,WPARAM(dib.dc.0 as usize),LPARAM((PRF_CLIENT|PRF_ERASEBKGND|PRF_NONCLIENT|PRF_CHILDREN)as isize));
+                if request.state=="small-busy"&&*id==STOP{
+                    // A hidden HWND cannot demonstrate OS keyboard focus. Draw
+                    // that explicit fixture state with the production painter.
+                    let item=DRAWITEMSTRUCT{CtlType:windows::Win32::UI::Controls::ODT_BUTTON,CtlID:STOP as u32,itemAction:windows::Win32::UI::Controls::ODA_DRAWENTIRE,itemState:ODS_FOCUS,hwndItem:*child,hDC:dib.dc,rcItem:RECT{left:0,top:0,right:points[1].x-points[0].x,bottom:points[1].y-points[0].y},..Default::default()};
+                    draw_call_button(&window.state,&item);
+                }
                 let _=RestoreDC(dib.dc,saved);printed.push(*id);
             }
             let _=GdiFlush();
             if IsWindowVisible(window.hwnd).as_bool(){return Err(Error::new(E_FAIL,"Fixture became visible"));}
+            if request.state=="small-busy"{
+                let body=assist_layout::call_reader_rects(width,height,request.dpi).map_err(|_|Error::new(E_FAIL,"Small reader geometry unavailable"))?;
+                let paint=window.state.paint.borrow();let colour=paint.accent.0;
+                let expected=[(colour&255)as u8,((colour>>8)&255)as u8,((colour>>16)&255)as u8];
+                let inset=scale(3,request.dpi);let focus=dib.pixel_rgb(body.buttons[2].left+inset,body.buttons[2].top+inset);
+                if focus!=Some(expected)||!windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(STOP)).as_bool()
+                    ||windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(window.state.control(CALL_REVIEW)).as_bool(){
+                    return Err(Error::new(E_FAIL,"Small busy reader must retain visible Stop focus and disabled primary"));
+                }
+            }
             let frame_regression=frame_regression(&window,&dib,region.0)?;
             let fonts=font_metadata(dib.dc,&window.state.paint.borrow());
             let readers=serde_json::json!({"question":native_rich::describe(window.state.control(CALL_TRANSCRIPT)),"answer":native_rich::describe(window.state.control(CALL_SUGGESTION))});
@@ -198,6 +221,9 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["answerPresentationRegression"]=answer_presentation.clone().unwrap_or(serde_json::Value::Null);
             metadata["vocabularyRegression"]=vocabulary.clone().unwrap_or(serde_json::Value::Null);
             metadata["borderlessFrameRegression"]=frame_regression;
+            metadata["readerChromeGeometry"]=reader_geometry(&window,dib.dc)?;
+            metadata["transcriptViewportRegression"]=transcript_viewport(&window)?;
+            metadata["syntheticStopFocusPaint"]=serde_json::json!(request.state=="small-busy");
             Ok((dib.bmp(),metadata))
         }})();
         window.state.review_hotkey.set(ReviewHotkey::Inactive);
@@ -218,6 +244,12 @@ fn frame_regression(window:&OverlayWindow,dib:&Dib,region:HRGN)->Result<serde_js
         return Ok(serde_json::json!({"customGraphiteFrame":false,"highContrastPreserved":paint.high_contrast,"compositorVerified":false}));
     }
     let expected=[(paint.bg.0&255)as u8,((paint.bg.0>>8)&255)as u8,((paint.bg.0>>16)&255)as u8];
+    let flat_reader=if !window.state.call_controls.get(){
+        for(x,y)in [(18,100),(18,160)]{
+            let pixel=dib.pixel_rgb(scale(x,window.state.dpi.get()),scale(y,window.state.dpi.get()));
+            if pixel!=Some(expected){return Err(Error::new(E_FAIL,"A raised answer wrapper remains on the flat reader"));}
+        }true
+    }else{false};
     let mut samples=0usize;let mut max_channel=0u8;
     let mut sample=|x:i32,y:i32|->Result<()>{
         if !PtInRegion(region,x,y).as_bool(){return Ok(());}
@@ -252,10 +284,71 @@ fn frame_regression(window:&OverlayWindow,dib:&Dib,region:HRGN)->Result<serde_js
     if !thick_frame||!no_standard_border||!full_client||ncpaint!=0||inactive==0||drag!=HTCAPTION as isize||!resize||IsWindowVisible(window.hwnd).as_bool(){
         return Err(Error::new(E_FAIL,"Hidden custom-frame style, NC, drag or resize regression"));
     }
-    Ok(serde_json::json!({"customGraphiteFrame":true,"clientEdgeSamples":samples,"allSampledEdgePixelsEqualBody":true,"brightestEdgeChannel":max_channel,"nativeSizingStyleRetained":thick_frame,"standardBorderStylesAbsent":no_standard_border,"clientFillsWindowBounds":full_client,"ncPaintHandled":ncpaint==0,"ncActivationNoRepaintPolicyExercised":true,"deactivationAccepted":inactive!=0,"activationMessageResult":active,"captionHitTestRetained":true,"readerResizeHitTestsRetained":resize,"controlsResizeDeliberatelyDisabled":window.state.call_controls.get(),"topLevelShown":false,"compositorVerified":false,"realPointerGestureVerified":false}))
+    Ok(serde_json::json!({"customGraphiteFrame":true,"clientEdgeSamples":samples,"allSampledEdgePixelsEqualBody":true,"brightestEdgeChannel":max_channel,"flatReaderWrapperAbsent":flat_reader,"nativeSizingStyleRetained":thick_frame,"standardBorderStylesAbsent":no_standard_border,"clientFillsWindowBounds":full_client,"ncPaintHandled":ncpaint==0,"ncActivationNoRepaintPolicyExercised":true,"deactivationAccepted":inactive!=0,"activationMessageResult":active,"captionHitTestRetained":true,"readerResizeHitTestsRetained":resize,"controlsResizeDeliberatelyDisabled":window.state.call_controls.get(),"topLevelShown":false,"compositorVerified":false,"realPointerGestureVerified":false}))
 }}
 
 fn normalized_lines(value:&str)->String {value.replace("\r\n","\n").replace('\r',"\n")}
+
+fn transcript_viewport(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
+    if window.state.call_controls.get(){return Ok(serde_json::Value::Null);}
+    let reader=window.state.control(CALL_TRANSCRIPT);let mut rect=RECT::default();
+    SendMessageW(reader,EM_GETRECT,WPARAM(0),LPARAM((&mut rect as *mut RECT)as isize));
+    let count=SendMessageW(reader,EM_GETLINECOUNT,WPARAM(0),LPARAM(0)).0.max(1);
+    let native_dpi=GetDpiForWindow(reader).max(1);let advance=scale(25,native_dpi).max(1);
+    let mut format=re::CHARFORMAT2W{Base:re::CHARFORMATW{cbSize:std::mem::size_of::<re::CHARFORMAT2W>()as u32,..Default::default()},..Default::default()};
+    SendMessageW(reader,re::EM_GETCHARFORMAT,WPARAM(0),LPARAM((&mut format as *mut re::CHARFORMAT2W)as isize));
+    let glyph_height=((i64::from(format.Base.yHeight)*i64::from(native_dpi)+1439)/1440)as i32;
+    let mut rows=Vec::new();
+    for line in count.saturating_sub(2).max(0)..count{
+        let index=SendMessageW(reader,EM_LINEINDEX,WPARAM(line as usize),LPARAM(0)).0;
+        let mut point=POINT{x:i32::MIN,y:i32::MIN};SendMessageW(reader,EM_POSFROMCHAR,WPARAM((&mut point as *mut POINT)as usize),LPARAM(index));
+        if point.y<rect.top||point.y+glyph_height>rect.bottom{return Err(Error::new(E_FAIL,format!("Latest transcript row {line} clipped at y{}, glyph{}, viewport{}..{}",point.y,glyph_height,rect.top,rect.bottom)));}
+        rows.push(serde_json::json!({"line":line,"y":point.y,"glyphHeight":glyph_height}));
+    }
+    if rect.bottom-rect.top<advance*2||(rect.bottom-rect.top)%advance!=0{return Err(Error::new(E_FAIL,"Transcript viewport must fit complete native rows"));}
+    Ok(serde_json::json!({"nativeDpi":native_dpi,"formatTop":rect.top,"formatBottom":rect.bottom,"nativeLineAdvance":advance,"lastRows":rows,"lastTwoRowsFullyReadable":true,"wholeLineViewport":true}))
+}}
+
+/// Report actual owned child bounds and native text extents, rather than only
+/// authored layout numbers. No clipboard or other application's window is read.
+fn reader_geometry(window:&OverlayWindow,dc:HDC)->Result<serde_json::Value>{unsafe{
+    let state=&window.state;if state.call_controls.get(){return Ok(serde_json::Value::Null);}
+    let paint=state.paint.borrow();let mut client=RECT::default();GetClientRect(window.hwnd,&mut client)?;
+    let mut children=Vec::new();
+    let measure=|font:HFONT,value:&str|->i32{
+        let previous=SelectObject(dc,HGDIOBJ(font.0));let mut label:Vec<u16>=value.encode_utf16().collect();let mut bounds=RECT::default();
+        DrawTextW(dc,&mut label,&mut bounds,DT_CALCRECT|DT_SINGLELINE);SelectObject(dc,previous);bounds.right-bounds.left
+    };
+    for(id,role)in [(CALL_STATUS,"status"),(CALL_TRANSCRIPT_LABEL,"transcriptLabel"),(CALL_SUGGESTION_LABEL,"answerLabel"),(CALL_TRANSCRIPT,"transcript"),(CALL_SUGGESTION,"answer"),(CALL_ANSWER_TOGGLE,"questionToggle"),(CALL_REVIEW,"primary"),(STOP,"stop"),(CALL_CONTROLS,"controls"),(CALL_RESIZE,"resize"),(CLOSE,"close")]{
+        let child=state.control(id);let visible=GetWindowLongPtrW(child,GWL_STYLE)as u32&WS_VISIBLE.0!=0;
+        let mut bounds=RECT::default();GetWindowRect(child,&mut bounds)?;
+        let mut points=[POINT{x:bounds.left,y:bounds.top},POINT{x:bounds.right,y:bounds.bottom}];MapWindowPoints(HWND::default(),window.hwnd,&mut points);
+        let caption=if matches!(id,CALL_TRANSCRIPT|CALL_SUGGESTION){None}else{text(child,512)};
+        let text_width=caption.as_ref().map(|value|measure(control_font(&paint,id,Kind::Call),value));
+        let inset=if id==STOP{scale(47,state.dpi.get())}else if matches!(id,CALL_REVIEW|CALL_ANSWER_TOGGLE){scale(24,state.dpi.get())}else{0};
+        let available=points[1].x-points[0].x-inset;
+        if visible&&matches!(id,CALL_REVIEW|CALL_ANSWER_TOGGLE|STOP|CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION_LABEL|CALL_STATUS)&&text_width.is_some_and(|width|width>available){
+            return Err(Error::new(E_FAIL,format!("Native {role} caption is clipped: {}px, available {available}px",text_width.unwrap_or(0))));
+        }
+        children.push(serde_json::json!({"role":role,"id":id,"left":points[0].x,"top":points[0].y,"right":points[1].x,"bottom":points[1].y,"width":points[1].x-points[0].x,"height":points[1].y-points[0].y,"visible":visible,"enabled":windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(child).as_bool(),"caption":caption,"captionWidthPixels":text_width,"captionAvailablePixels":available}));
+    }
+    let layout=assist_layout::call_reader_rects(client.right,client.bottom,state.dpi.get()).map_err(|_|Error::new(E_FAIL,"Reader geometry unavailable"))?;
+    let available=layout.buttons[1].width()-scale(24,state.dpi.get());let mut primary_captions=Vec::new();
+    for caption in ["Configura ascolto","Rispondi","Attendi…","Non pronto","AI spenta"]{
+        let width=measure(paint.font,caption);
+        if width>available{return Err(Error::new(E_FAIL,format!("Primary caption {caption} needs {width}px, available {available}px")));}
+        primary_captions.push(serde_json::json!({"caption":caption,"widthPixels":width,"availablePixels":available}));
+    }
+    let mut answer_captions=Vec::new();
+    for caption in ["Domanda e risposta","Risposta suggerita","Elaborazione…"]{
+        let width=measure(paint.label,caption);let available=layout.labels[1].width();
+        if width>available{return Err(Error::new(E_FAIL,format!("Answer heading {caption} needs {width}px, available {available}px")));}
+        answer_captions.push(serde_json::json!({"caption":caption,"widthPixels":width,"availablePixels":available}));
+    }
+    let hint=state.review_hotkey.get()==ReviewHotkey::Registered&&layout.buttons[1].left-layout.buttons[2].right>=scale(112,state.dpi.get())
+        &&matches!(&*state.content.borrow(),Content::Call(view)if review_action(view,true).is_some());
+    Ok(serde_json::json!({"children":children,"primaryCaptionsMeasured":primary_captions,"answerCaptionsMeasured":answer_captions,"quietShortcutVisible":hint,"answerAndTranscriptAligned":layout.editors[0].left==layout.editors[1].left&&layout.editors[0].right==layout.editors[1].right,"separator":[layout.separator.left,layout.separator.top,layout.separator.right,layout.separator.bottom],"questionToggleStyle":"ghost","stopStyle":"ghost","primaryCornerRadiusDip":12,"languageBadgeFill":false,"highContrastCustomFrameSuppressed":!custom_call_frame(Kind::Call,true,true),"syntheticPalettePolicyOnly":true}))
+}}
 
 /// Synthetic text only: exercise the native toggle and retain the full response.
 fn response_regression(window:&OverlayWindow,view:&CallView,expanded:bool)->Result<serde_json::Value>{unsafe{
@@ -265,9 +358,32 @@ fn response_regression(window:&OverlayWindow,view:&CallView,expanded:bool)->Resu
     if state.answer_expanded.get()||normalized_lines(&read()?)!=normalized_lines(expected){return Err(Error::new(E_FAIL,"Answer was not presented first"));}
     SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));
     if !state.answer_expanded.get()||normalized_lines(&read()?)!=normalized_lines(&view.suggestion){return Err(Error::new(E_FAIL,"Full original response is not available for native copy"));}
-    if !expanded{SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));}
+    let reader=state.control(CALL_SUGGESTION);SendMessageW(reader,EM_SETSEL,WPARAM(0),LPARAM(-1));
+    let(mut start,mut end)=(0u32,0u32);SendMessageW(reader,EM_GETSEL,WPARAM((&mut start as *mut u32)as usize),LPARAM((&mut end as *mut u32)as isize));
+    if start!=0||end==0{return Err(Error::new(E_FAIL,"Full raw response could not be selected"));}
+    let selected_end=end;
+    let mut refresh=view.clone();refresh.provider.push_str(" · synthetic snapshot");window.call(&refresh);
+    let expanded_caption=if view.task_busy||view.review_pending{"Elaborazione…"}else{"Domanda e risposta"};
+    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(expanded_caption)||normalized_lines(&read()?)!=normalized_lines(&view.suggestion){
+        return Err(Error::new(E_FAIL,"Expanded heading or full response changed after a snapshot"));
+    }
+    SendMessageW(reader,EM_GETSEL,WPARAM((&mut start as *mut u32)as usize),LPARAM((&mut end as *mut u32)as isize));
+    if start!=0||end!=selected_end{return Err(Error::new(E_FAIL,"Unrelated snapshot lost full raw response selection"));}
+    let busy=CallView{task_busy:true,..refresh.clone()};window.call(&busy);
+    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some("Elaborazione…"){return Err(Error::new(E_FAIL,"Busy snapshot lost its heading"));}
+    window.call(view);
+    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(expanded_caption){return Err(Error::new(E_FAIL,"Expanded heading was not restored"));}
+    SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));
+    if normalized_lines(&read()?)!=normalized_lines(expected){return Err(Error::new(E_FAIL,"Question toggle corrupted the suggested answer after full selection"));}
+    SendMessageW(reader,EM_GETSEL,WPARAM((&mut start as *mut u32)as usize),LPARAM((&mut end as *mut u32)as isize));
+    if start!=end{return Err(Error::new(E_FAIL,"Question toggle retained a stale full-response selection"));}
+    window.call(&refresh);
+    let collapsed_caption=if view.task_busy||view.review_pending{"Elaborazione…"}else{"Risposta suggerita"};
+    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(collapsed_caption){return Err(Error::new(E_FAIL,"Collapsed heading changed after a snapshot"));}
+    window.call(view);
+    if expanded{SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));}
     if !state.queue.actions.borrow().is_empty(){return Err(Error::new(E_FAIL,"Presentation toggle must not enqueue AI or audio actions"));}
-    Ok(serde_json::json!({"answerFirstByDefault":true,"fullRawResponseRetained":true,"nativeToggleExercised":true,"questionExpanded":expanded,"actionsQueued":0}))
+    Ok(serde_json::json!({"answerFirstByDefault":true,"fullRawResponseRetained":true,"nativeToggleExercised":true,"fullRawResponseSelectedThenToggleSafe":true,"expandedCaptionRetainedAcrossSnapshot":true,"collapsedCaptionRetainedAcrossSnapshot":true,"busyHeadingPriorityRetained":true,"snapshotRetainsRawSelection":true,"questionExpanded":expanded,"actionsQueued":0,"clipboardReadOrWritten":false}))
 }}
 
 /// Exercise UTF-8 validation through the real native submit path, without workers.
@@ -339,6 +455,8 @@ unsafe fn font_metadata(dc:HDC,paint:&PaintResources)->serde_json::Value{
     #[test]fn fixture_uses_public_static_data_without_any_runtime_or_audio(){
         let reference=fixture("reference").unwrap();assert!(reference.listening&&reference.can_review&&reference.ai_enabled);assert!(reference.transcript.contains("unique_ptr"));
         let busy=fixture("busy").unwrap();assert!(busy.task_busy&&!busy.can_review);
+        let small=fixture("small-busy").unwrap();assert!(small.task_busy&&small.review_pending&&!small.can_review&&small.status.len()>100);
+        assert!(answer::suggested_answer(&small.suggestion).is_some());
         let idle=fixture("idle").unwrap();assert!(!idle.listening&&idle.transcript.is_empty());
         let setup=fixture("setup").unwrap();assert!(!setup.listening&&!setup.task_busy&&!setup.review_pending&&setup.transcript.is_empty());
         assert!(!fixture("filled-context").unwrap().context_text.is_empty());

@@ -1,0 +1,536 @@
+{
+  "version": "0.1.33",
+  "date": "2026-12-06",
+  "binary": {
+    "sha256": "6060b7d5b39be7c55324b1f66c6428f4d51d7afeea0a8dea0d178a7203559959",
+    "bytes": 2745856
+  },
+  "rustTestsPassed": 306,
+  "hiddenNativeRendersPassed": 15,
+  "visualRounds": 2,
+  "referenceScreens": [
+    {
+      "id": "615fc9cf-720a-4615-80cb-3217c6a1244d",
+      "app_name": "Fireflies",
+      "platform": "web",
+      "mobbin_url": "https://mobbin.com/screens/615fc9cf-720a-4615-80cb-3217c6a1244d?utm_source=chatgpt&utm_medium=ai-assistant&utm_source_platform=mcp"
+    },
+    {
+      "id": "c660e4c0-f122-428b-949d-8980d57b4527",
+      "app_name": "Amie",
+      "platform": "web",
+      "mobbin_url": "https://mobbin.com/screens/c660e4c0-f122-428b-949d-8980d57b4527?utm_source=chatgpt&utm_medium=ai-assistant&utm_source_platform=mcp"
+    },
+    {
+      "id": "8ada6545-583d-436a-b58b-5714a49967b3",
+      "app_name": "Dialpad",
+      "platform": "web",
+      "mobbin_url": "https://mobbin.com/screens/8ada6545-583d-436a-b58b-5714a49967b3?utm_source=chatgpt&utm_medium=ai-assistant&utm_source_platform=mcp"
+    }
+  ],
+  "minimumReaderCase": {
+    "viewport": {
+      "formatBottom": 50,
+      "formatTop": 0,
+      "lastRows": [
+        {
+          "glyphHeight": 17,
+          "line": 2,
+          "y": 0
+        },
+        {
+          "glyphHeight": 17,
+          "line": 3,
+          "y": 25
+        }
+      ],
+      "lastTwoRowsFullyReadable": true,
+      "nativeDpi": 96,
+      "nativeLineAdvance": 25,
+      "wholeLineViewport": true
+    },
+    "focusPaintSynthetic": true,
+    "captionGeometry": {
+      "answerAndTranscriptAligned": true,
+      "answerCaptionsMeasured": [
+        {
+          "availablePixels": 120,
+          "caption": "Domanda e risposta",
+          "widthPixels": 119
+        },
+        {
+          "availablePixels": 120,
+          "caption": "Risposta suggerita",
+          "widthPixels": 109
+        },
+        {
+          "availablePixels": 120,
+          "caption": "Elaborazione…",
+          "widthPixels": 86
+        }
+      ],
+      "children": [
+        {
+          "bottom": 36,
+          "caption": "Ascolto",
+          "captionAvailablePixels": 62,
+          "captionWidthPixels": 43,
+          "enabled": true,
+          "height": 24,
+          "id": 200,
+          "left": 30,
+          "right": 92,
+          "role": "status",
+          "top": 12,
+          "visible": true,
+          "width": 62
+        },
+        {
+          "bottom": 199,
+          "caption": "Trascrizione",
+          "captionAvailablePixels": 252,
+          "captionWidthPixels": 69,
+          "enabled": true,
+          "height": 18,
+          "id": 212,
+          "left": 24,
+          "right": 276,
+          "role": "transcriptLabel",
+          "top": 181,
+          "visible": true,
+          "width": 252
+        },
+        {
+          "bottom": 73,
+          "caption": "Elaborazione…",
+          "captionAvailablePixels": 120,
+          "captionWidthPixels": 86,
+          "enabled": true,
+          "height": 18,
+          "id": 213,
+          "left": 24,
+          "right": 144,
+          "role": "answerLabel",
+          "top": 55,
+          "visible": true,
+          "width": 120
+        },
+        {
+          "bottom": 252,
+          "caption": null,
+          "captionAvailablePixels": 252,
+          "captionWidthPixels": null,
+          "enabled": true,
+          "height": 51,
+          "id": 204,
+          "left": 24,
+          "right": 276,
+          "role": "transcript",
+          "top": 201,
+          "visible": true,
+          "width": 252
+        },
+        {
+          "bottom": 166,
+          "caption": null,
+          "captionAvailablePixels": 252,
+          "captionWidthPixels": null,
+          "enabled": true,
+          "height": 84,
+          "id": 205,
+          "left": 24,
+          "right": 276,
+          "role": "answer",
+          "top": 82,
+          "visible": true,
+          "width": 252
+        },
+        {
+          "bottom": 80,
+          "caption": "Domanda riletta",
+          "captionAvailablePixels": 104,
+          "captionWidthPixels": 99,
+          "enabled": true,
+          "height": 28,
+          "id": 226,
+          "left": 148,
+          "right": 276,
+          "role": "questionToggle",
+          "top": 52,
+          "visible": true,
+          "width": 128
+        },
+        {
+          "bottom": 304,
+          "caption": "Attendi…",
+          "captionAvailablePixels": 116,
+          "captionWidthPixels": 55,
+          "enabled": false,
+          "height": 36,
+          "id": 222,
+          "left": 136,
+          "right": 276,
+          "role": "primary",
+          "top": 268,
+          "visible": true,
+          "width": 140
+        },
+        {
+          "bottom": 304,
+          "caption": "Stop",
+          "captionAvailablePixels": 33,
+          "captionWidthPixels": 28,
+          "enabled": true,
+          "height": 36,
+          "id": 208,
+          "left": 24,
+          "right": 104,
+          "role": "stop",
+          "top": 268,
+          "visible": true,
+          "width": 80
+        },
+        {
+          "bottom": 40,
+          "caption": "Controlli",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 52,
+          "enabled": true,
+          "height": 32,
+          "id": 215,
+          "left": 172,
+          "right": 204,
+          "role": "controls",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        },
+        {
+          "bottom": 40,
+          "caption": "Ingrandisci",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 66,
+          "enabled": true,
+          "height": 32,
+          "id": 214,
+          "left": 212,
+          "right": 244,
+          "role": "resize",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        },
+        {
+          "bottom": 40,
+          "caption": "Chiudi",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 39,
+          "enabled": true,
+          "height": 32,
+          "id": 100,
+          "left": 252,
+          "right": 284,
+          "role": "close",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        }
+      ],
+      "highContrastCustomFrameSuppressed": true,
+      "languageBadgeFill": false,
+      "primaryCaptionsMeasured": [
+        {
+          "availablePixels": 116,
+          "caption": "Configura ascolto",
+          "widthPixels": 107
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Rispondi",
+          "widthPixels": 52
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Attendi…",
+          "widthPixels": 55
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Non pronto",
+          "widthPixels": 72
+        },
+        {
+          "availablePixels": 116,
+          "caption": "AI spenta",
+          "widthPixels": 58
+        }
+      ],
+      "primaryCornerRadiusDip": 12,
+      "questionToggleStyle": "ghost",
+      "quietShortcutVisible": false,
+      "separator": [
+        24,
+        174,
+        276,
+        175
+      ],
+      "stopStyle": "ghost",
+      "syntheticPalettePolicyOnly": true
+    }
+  },
+  "expandedQuestionCase": {
+    "presentation": {
+      "actionsQueued": 0,
+      "answerFirstByDefault": true,
+      "busyHeadingPriorityRetained": true,
+      "clipboardReadOrWritten": false,
+      "collapsedCaptionRetainedAcrossSnapshot": true,
+      "expandedCaptionRetainedAcrossSnapshot": true,
+      "fullRawResponseRetained": true,
+      "fullRawResponseSelectedThenToggleSafe": true,
+      "nativeToggleExercised": true,
+      "questionExpanded": true,
+      "snapshotRetainsRawSelection": true
+    },
+    "captionGeometry": {
+      "answerAndTranscriptAligned": true,
+      "answerCaptionsMeasured": [
+        {
+          "availablePixels": 380,
+          "caption": "Domanda e risposta",
+          "widthPixels": 119
+        },
+        {
+          "availablePixels": 380,
+          "caption": "Risposta suggerita",
+          "widthPixels": 109
+        },
+        {
+          "availablePixels": 380,
+          "caption": "Elaborazione…",
+          "widthPixels": 86
+        }
+      ],
+      "children": [
+        {
+          "bottom": 36,
+          "caption": "Ascolto",
+          "captionAvailablePixels": 62,
+          "captionWidthPixels": 43,
+          "enabled": true,
+          "height": 24,
+          "id": 200,
+          "left": 182,
+          "right": 244,
+          "role": "status",
+          "top": 12,
+          "visible": true,
+          "width": 62
+        },
+        {
+          "bottom": 239,
+          "caption": "Trascrizione",
+          "captionAvailablePixels": 512,
+          "captionWidthPixels": 69,
+          "enabled": true,
+          "height": 18,
+          "id": 212,
+          "left": 24,
+          "right": 536,
+          "role": "transcriptLabel",
+          "top": 221,
+          "visible": true,
+          "width": 512
+        },
+        {
+          "bottom": 73,
+          "caption": "Domanda e risposta",
+          "captionAvailablePixels": 380,
+          "captionWidthPixels": 119,
+          "enabled": true,
+          "height": 18,
+          "id": 213,
+          "left": 24,
+          "right": 404,
+          "role": "answerLabel",
+          "top": 55,
+          "visible": true,
+          "width": 380
+        },
+        {
+          "bottom": 292,
+          "caption": null,
+          "captionAvailablePixels": 512,
+          "captionWidthPixels": null,
+          "enabled": true,
+          "height": 51,
+          "id": 204,
+          "left": 24,
+          "right": 536,
+          "role": "transcript",
+          "top": 241,
+          "visible": true,
+          "width": 512
+        },
+        {
+          "bottom": 206,
+          "caption": null,
+          "captionAvailablePixels": 512,
+          "captionWidthPixels": null,
+          "enabled": true,
+          "height": 124,
+          "id": 205,
+          "left": 24,
+          "right": 536,
+          "role": "answer",
+          "top": 82,
+          "visible": true,
+          "width": 512
+        },
+        {
+          "bottom": 80,
+          "caption": "Solo risposta",
+          "captionAvailablePixels": 104,
+          "captionWidthPixels": 78,
+          "enabled": true,
+          "height": 28,
+          "id": 226,
+          "left": 408,
+          "right": 536,
+          "role": "questionToggle",
+          "top": 52,
+          "visible": true,
+          "width": 128
+        },
+        {
+          "bottom": 344,
+          "caption": "Rispondi",
+          "captionAvailablePixels": 116,
+          "captionWidthPixels": 52,
+          "enabled": true,
+          "height": 36,
+          "id": 222,
+          "left": 396,
+          "right": 536,
+          "role": "primary",
+          "top": 308,
+          "visible": true,
+          "width": 140
+        },
+        {
+          "bottom": 344,
+          "caption": "Stop",
+          "captionAvailablePixels": 33,
+          "captionWidthPixels": 28,
+          "enabled": true,
+          "height": 36,
+          "id": 208,
+          "left": 24,
+          "right": 104,
+          "role": "stop",
+          "top": 308,
+          "visible": true,
+          "width": 80
+        },
+        {
+          "bottom": 40,
+          "caption": "Controlli",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 52,
+          "enabled": true,
+          "height": 32,
+          "id": 215,
+          "left": 432,
+          "right": 464,
+          "role": "controls",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        },
+        {
+          "bottom": 40,
+          "caption": "Ingrandisci",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 66,
+          "enabled": true,
+          "height": 32,
+          "id": 214,
+          "left": 472,
+          "right": 504,
+          "role": "resize",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        },
+        {
+          "bottom": 40,
+          "caption": "Chiudi",
+          "captionAvailablePixels": 32,
+          "captionWidthPixels": 39,
+          "enabled": true,
+          "height": 32,
+          "id": 100,
+          "left": 512,
+          "right": 544,
+          "role": "close",
+          "top": 8,
+          "visible": true,
+          "width": 32
+        }
+      ],
+      "highContrastCustomFrameSuppressed": true,
+      "languageBadgeFill": false,
+      "primaryCaptionsMeasured": [
+        {
+          "availablePixels": 116,
+          "caption": "Configura ascolto",
+          "widthPixels": 107
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Rispondi",
+          "widthPixels": 52
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Attendi…",
+          "widthPixels": 55
+        },
+        {
+          "availablePixels": 116,
+          "caption": "Non pronto",
+          "widthPixels": 72
+        },
+        {
+          "availablePixels": 116,
+          "caption": "AI spenta",
+          "widthPixels": 58
+        }
+      ],
+      "primaryCornerRadiusDip": 12,
+      "questionToggleStyle": "ghost",
+      "quietShortcutVisible": false,
+      "separator": [
+        24,
+        214,
+        536,
+        215
+      ],
+      "stopStyle": "ghost",
+      "syntheticPalettePolicyOnly": true
+    }
+  },
+  "desktopCaptured": false,
+  "normalAppStarted": false,
+  "realCallTested": false,
+  "nativeDpi": 96,
+  "fontAndPaletteChanged": false,
+  "backendsChanged": false,
+  "newDependencies": false,
+  "limitations": [
+    "Compositor DWM not captured",
+    "No physical monitor/DPI transition",
+    "Focus is synthetic native owner-draw, not physical Tab navigation",
+    "Setup layout outside current reader target retained"
+  ]
+}

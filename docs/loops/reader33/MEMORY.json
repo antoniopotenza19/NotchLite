@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Native call reader layout, truthful section captions and short transcript viewports",
+  "corrections": [
+    {
+      "rule": "State-dependent reader captions belong in the shared caption path, not only the toggle callback.",
+      "example": "Expanded raw Question reviewed + Suggested answer under Risposta suggerita was misleading; it now says Domanda e risposta.",
+      "correction": "One answer_caption helper serves toggles and snapshots, preserving busy/error/off states.",
+      "proof": "Independent reviewer selected response-expanded before seeing the candidate, found the mismatch, and rechecked the same corrected native fixture. The fixture toggles, selects full text, applies unrelated/busy/restored snapshots and verifies caption plus original text."
+    },
+    {
+      "rule": "A short native transcript viewport must reserve and align complete line advances while following the tail.",
+      "example": "At 300x320 DIP, the old38-pixel child showed a row at y=-12. The corrected51-pixel child has a50-pixel formatting viewport; final rows at y0 and25 with17-pixel glyphs are complete.",
+      "correction": "Clamp transcript layout to at least42 DIP and align its formatting rectangle to native25-DIP line advances. Keep answer typography and full raw content, not a string truncation.",
+      "proof": "A different independent verifier chose the minimum busy/focused-Stop case before the first render. It exposed the existing partial-row defect; the implementer corrected it; the same native case now passes EM_POSFROMCHAR/font bounds and visual review."
+    }
+  ],
+  "designLesson": "A rejected visual treatment needs observable structure changes, not only border colour changes. This pass removes the nested answer wrapper, aligns the readers and reduces control weight, following inspected Fireflies, Amie and Dialpad web patterns in the existing graphite tokens.",
+  "limits": "Hidden owned-window rendering is not a real desktop, physical keyboard, DWM compositor or monitor transition test."
+}

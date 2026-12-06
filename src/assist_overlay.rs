@@ -606,7 +606,7 @@ fn control_font(paint:&PaintResources,id:i32,kind:Kind)->HFONT{
 }
 fn configure_reader(hwnd:HWND,id:i32,paint:&PaintResources){
     let ink=if paint.high_contrast||!theme::graphite(){paint.fg}else if id==CALL_TRANSCRIPT{crate::assist_style::TRANSCRIPT}else{crate::assist_style::TEXT};
-    native_rich::configure(hwnd,control_font(paint,id,Kind::Call),if id==CALL_SUGGESTION{paint.card_bg}else{paint.bg},ink,if id==CALL_TRANSCRIPT{25}else{24});
+    native_rich::configure(hwnd,control_font(paint,id,Kind::Call),paint.bg,ink,if id==CALL_TRANSCRIPT{25}else{24});
 }
 impl Drop for PaintResources {
     fn drop(&mut self) { unsafe {
@@ -854,7 +854,8 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
         for (i, id) in [SEND, OPEN_CODEX, REFRESH, SHOW_CALL].into_iter().enumerate() { place(id, margin + (button_w + gap) * i as i32, buttons_y, button_w, px(28)); }
     } else {
         let controls=state.call_controls.get();
-        if let Ok(header)=assist_layout::call_header_rects(client.right,dpi){
+        let header=if controls{assist_layout::call_header_rects(client.right,dpi)}else{assist_layout::call_reader_header_rects(client.right,dpi)};
+        if let Ok(header)=header{
             for (id,rect) in [(CALL_CONTROLS,header.controls),(CALL_RESIZE,header.resize),(CLOSE,header.close)]{
                 place(id,rect.left,rect.top,rect.width(),rect.height());
             }
@@ -896,7 +897,9 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
                 position(CALL_STATUS,ScreenRect{left:body.status.left+px(14),..body.status});
                 for (id,rect) in [CALL_RESIZE,CALL_REVIEW,STOP].into_iter().zip(body.buttons){position(id,rect);}
                 position(CALL_ANSWER_TOGGLE,body.answer_toggle);
-                Some((body.labels,body.editors))
+                let mut labels=body.labels;
+                if !split{labels[1].right=body.editors[1].right;}
+                Some((labels,body.editors))
             }else{None}
         };
         if let Some((labels,editors))=text_rects {
@@ -905,6 +908,14 @@ fn layout_controls(hwnd: HWND, state: &WindowState) {
                 let offset=if id==CALL_TRANSCRIPT{9}else{6};position(id,ScreenRect{top:rect.top-px(offset),..rect});
                 let child = state.control(id); let mut editor = RECT::default();
                 if unsafe { GetClientRect(child, &mut editor) }.is_ok() {
+                    if id==CALL_TRANSCRIPT{
+                        // Follow-tail uses this formatting viewport. Complete
+                        // native line rows avoid clipping the first visible
+                        // glyph when the compact reader shows two lines.
+                        let advance=scale(25,unsafe{GetDpiForWindow(child)}.max(1)).max(1);
+                        let rows=((editor.bottom-editor.top)/advance).max(1);
+                        editor.bottom=editor.top+rows*advance;
+                    }
                     unsafe { SendMessageW(child, EM_SETRECT, WPARAM(0), LPARAM((&editor as *const RECT) as isize)); }
                 }
             }
@@ -1160,6 +1171,7 @@ fn update_answer_reader(state:&WindowState,view:&CallView) {
     native_rich::replace(state.control(CALL_SUGGESTION),value,false,24,state.dpi.get());
     unsafe {SendMessageW(state.control(CALL_SUGGESTION),EM_SETSEL,WPARAM(0),LPARAM(0));SendMessageW(state.control(CALL_SUGGESTION),EM_LINESCROLL,WPARAM(0),LPARAM(-1_000_000));}
     set_text(state.control(CALL_ANSWER_TOGGLE),if state.answer_expanded.get(){"Solo risposta"}else{"Domanda riletta"});
+    set_text(state.control(CALL_SUGGESTION_LABEL),answer_caption(view,state.answer_expanded.get(),state.review_hotkey.get()));
 }
 
 fn language_action(view:&CallView,controls:bool,index:isize)->Option<OverlayAction> {
@@ -1202,14 +1214,18 @@ fn audio_interrupted(view:&CallView)->bool {
     let status=view.status.to_ascii_lowercase();
     status.contains("discontin") || status.contains("interruzione")&&status.contains("audio")
 }
+fn answer_caption(view:&CallView,expanded:bool,hotkey:ReviewHotkey)->&'static str {
+    if view.task_busy||view.review_pending{"Elaborazione…"}
+    else if expanded&&answer::suggested_answer(&view.suggestion).is_some(){"Domanda e risposta"}
+    else if audio_interrupted(view){"Audio interrotto"}
+    else if !view.listening{"Ascolto spento"}
+    else if !view.ai_enabled{"AI spenta"}
+    else if hotkey==ReviewHotkey::Unavailable{"Usa Rispondi"}
+    else{"Risposta suggerita"}
+}
 fn review_caption(state:&WindowState) {
     let text=state.content.try_borrow().ok().and_then(|content|if let Content::Call(view)=&*content{
-        Some(if view.task_busy||view.review_pending{"Risposta · elaborazione…"}
-            else if audio_interrupted(view){"Risposta · audio interrotto"}
-            else if !view.listening{"Risposta · ascolto spento"}
-            else if !view.ai_enabled{"Risposta · AI spenta"}
-            else if state.review_hotkey.get()==ReviewHotkey::Unavailable{"Risposta · usa Rispondi"}
-            else{"Risposta suggerita"})
+        Some(answer_caption(view,state.answer_expanded.get(),state.review_hotkey.get()))
     }else{None}).unwrap_or("Risposta suggerita");
     set_text(state.control(CALL_SUGGESTION_LABEL),text);
 }
@@ -1392,14 +1408,15 @@ unsafe fn draw_call_button(state:&WindowState,item:&DRAWITEMSTRUCT){
     let paint=state.paint.borrow();let dc=item.hDC;let rect=item.rcItem;
     let disabled=item.itemState.0&ODS_DISABLED.0!=0;let selected=item.itemState.0&ODS_SELECTED.0!=0;
     let header=matches!(item.CtlID as i32,CALL_CONTROLS|CALL_RESIZE|CLOSE);
+    let reader_action=!state.call_controls.get()&&matches!(item.CtlID as i32,CALL_REVIEW|STOP|CALL_ANSWER_TOGGLE);
     let primary=matches!(item.CtlID as i32,CONFIRM_AI|CALL_REVIEW);
-    let filled=!disabled&&(primary||selected);
-    let ghost=item.CtlID==DECLINE as u32;
-    let fill=if filled{paint.accent}else if header||ghost{paint.bg}else if paint.high_contrast||!theme::graphite(){paint.input_bg}else{crate::assist_style::SURFACE};
-    FillRect(dc,&rect,if item.CtlID==CALL_ANSWER_TOGGLE as u32{paint.card}else{paint.background});
+    let ghost=item.CtlID==DECLINE as u32||reader_action&&item.CtlID!=CALL_REVIEW as u32;
+    let filled=!disabled&&(primary||selected&&!ghost);
+    let fill=if filled{paint.accent}else if ghost&&selected&&!disabled{paint.input_bg}else if header||ghost{paint.bg}else if paint.high_contrast||!theme::graphite(){paint.input_bg}else{crate::assist_style::SURFACE};
+    FillRect(dc,&rect,paint.background);
     SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,fill);
-    SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if (header||ghost)&&!selected{paint.bg}else if filled{paint.accent}else{paint.border_color});
-    let diameter=if rect.bottom-rect.top>=scale(36,state.dpi.get()){40}else{12};
+    SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if ghost&&paint.high_contrast{paint.fg}else if (header||ghost)&&!selected{paint.bg}else if filled{paint.accent}else{paint.border_color});
+    let diameter=if reader_action{24}else if rect.bottom-rect.top>=scale(36,state.dpi.get()){40}else{12};
     let _=RoundRect(dc,rect.left,rect.top,rect.right-1,rect.bottom-1,scale(diameter,state.dpi.get()),scale(diameter,state.dpi.get()));
     SetBkMode(dc,TRANSPARENT);let ink=if filled{paint.accent_fg}else if disabled{paint.border_color}else{paint.fg};SetTextColor(dc,ink);
     if header{
@@ -1412,21 +1429,13 @@ unsafe fn draw_call_button(state:&WindowState,item:&DRAWITEMSTRUCT){
             _=>{SetDCBrushColor(dc,ink);let brush=HBRUSH(GetStockObject(DC_BRUSH).0);for offset in [-5i32,0,5]{let x=cx+scale(offset.abs(),state.dpi.get())*offset.signum();let r=scale(1,state.dpi.get());FillRect(dc,&RECT{left:x-r,top:cy-r,right:x+r+1,bottom:cy+r+1},brush);}},
         }
     }else{
-        SelectObject(dc,HGDIOBJ(if primary{paint.heading.0}else{paint.font.0}));
+        SelectObject(dc,HGDIOBJ(if primary&&!reader_action{paint.heading.0}else{paint.font.0}));
         let mut text=[0u16;128];let length=GetWindowTextW(item.hwndItem,&mut text).max(0)as usize;
-        let mut label=RECT{left:rect.left+scale(18,state.dpi.get()),right:rect.right-scale(12,state.dpi.get()),..rect};
+        let mut label=RECT{left:rect.left+scale(if reader_action{12}else{18},state.dpi.get()),right:rect.right-scale(12,state.dpi.get()),..rect};
         if item.CtlID==STOP as u32{
             SetDCBrushColor(dc,ink);let x=rect.left+scale(18,state.dpi.get());let cy=(rect.top+rect.bottom)/2;
             FillRect(dc,&RECT{left:x,top:cy-scale(3,state.dpi.get()),right:x+scale(6,state.dpi.get()),bottom:cy+scale(3,state.dpi.get())},HBRUSH(GetStockObject(DC_BRUSH).0));
             label.left=rect.left+scale(35,state.dpi.get());DrawTextW(dc,&mut text[..length],&mut label,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-        }else
-        if !disabled && item.CtlID==CALL_REVIEW as u32 && state.review_hotkey.get()==ReviewHotkey::Registered && rect.right-rect.left>=scale(200,state.dpi.get()){
-            let mut key=RECT{left:rect.right-scale(100,state.dpi.get()),right:rect.right-scale(15,state.dpi.get()),top:rect.top+scale(10,state.dpi.get()),bottom:rect.top+scale(31,state.dpi.get())};
-            label.right=key.left-scale(10,state.dpi.get());DrawTextW(dc,&mut text[..length],&mut label,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-            SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,if paint.high_contrast{ink}else{COLORREF(0x00A48A75)});SelectObject(dc,GetStockObject(NULL_BRUSH));
-            let _=RoundRect(dc,key.left,key.top,key.right,key.bottom,scale(6,state.dpi.get()),scale(6,state.dpi.get()));
-            SelectObject(dc,HGDIOBJ(paint.key.0));
-            let mut hint:Vec<u16>="Ctrl+Caps".encode_utf16().collect();DrawTextW(dc,&mut hint,&mut key,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
         }else{DrawTextW(dc,&mut text[..length],&mut label,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
     }
     if item.itemState.0&ODS_FOCUS.0!=0&&item.itemState.0&ODS_NOFOCUSRECT.0==0{
@@ -1478,7 +1487,8 @@ fn apply_call_region(hwnd:HWND,state:&WindowState)->Result<()> {
     Ok(())
 }
 unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
-    let Ok(header)=assist_layout::call_header_rects(client.right,state.dpi.get())else{return};
+    let header=if state.call_controls.get(){assist_layout::call_header_rects(client.right,state.dpi.get())}else{assist_layout::call_reader_header_rects(client.right,state.dpi.get())};
+    let Ok(header)=header else{return};
     let saved=SaveDC(dc);if saved==0{return;}
     let paint=state.paint.borrow();SetBkMode(dc,TRANSPARENT);SetTextColor(dc,paint.fg);
     if let Some(title)=header.title {
@@ -1492,8 +1502,11 @@ unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
         let dot=if paint.high_contrast{paint.fg}else if view.listening{crate::assist_style::LISTENING}else{paint.border_color};SetDCBrushColor(dc,dot);SetDCPenColor(dc,dot);
         let x=header.status.left;let y=header.status.top+scale(9,state.dpi.get());
         let _=Ellipse(dc,x,y,x+scale(7,state.dpi.get()),y+scale(7,state.dpi.get()));
-        SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,if paint.high_contrast{paint.bg}else if theme::graphite(){crate::assist_style::SURFACE}else{paint.input_bg});
-        let chip=header.language;let _=RoundRect(dc,chip.left,chip.top,chip.right,chip.bottom,scale(12,state.dpi.get()),scale(12,state.dpi.get()));
+        let chip=header.language;
+        if state.call_controls.get(){
+            SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,if paint.high_contrast{paint.bg}else if theme::graphite(){crate::assist_style::SURFACE}else{paint.input_bg});
+            let _=RoundRect(dc,chip.left,chip.top,chip.right,chip.bottom,scale(12,state.dpi.get()),scale(12,state.dpi.get()));
+        }
         SetTextColor(dc,if paint.high_contrast{paint.fg}else{paint.accent});SelectObject(dc,HGDIOBJ(paint.label.0));
         let mut bounds=RECT{left:chip.left,top:chip.top,right:chip.right,bottom:chip.bottom};
         let mut text:Vec<u16>=call_language_caption(view).encode_utf16().collect();
@@ -1521,8 +1534,15 @@ unsafe fn draw_call_cards(dc:HDC,state:&WindowState,client:RECT){
             }
         }
     }else if let Ok(body)=assist_layout::call_reader_rects(client.right,client.bottom,dpi){
-        let plane=body.answer_plane;
-        let _=RoundRect(dc,plane.left,plane.top,plane.right,plane.bottom,px(32),px(32));
+        let line=body.separator;SetDCBrushColor(dc,paint.border_color);
+        FillRect(dc,&RECT{left:line.left,top:line.top,right:line.right,bottom:line.bottom},HBRUSH(GetStockObject(DC_BRUSH).0));
+        if state.review_hotkey.get()==ReviewHotkey::Registered&&body.buttons[1].left-body.buttons[2].right>=px(112){
+            if let Content::Call(view)=&*state.content.borrow(){if review_action(view,true).is_some(){
+                let action=body.buttons[1];let mut hint=RECT{left:action.left-px(96),right:action.left-px(12),top:action.top,bottom:action.bottom};
+                SetBkMode(dc,TRANSPARENT);SetTextColor(dc,if paint.high_contrast{paint.fg}else{crate::assist_style::SECONDARY});SelectObject(dc,HGDIOBJ(paint.key.0));
+                let mut text:Vec<u16>="Ctrl+Caps".encode_utf16().collect();DrawTextW(dc,&mut text,&mut hint,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+            }}
+        }
     }
     let _=RestoreDC(dc,saved);
 }
@@ -1822,9 +1842,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             if id==CALL_STATUS&&!resources.high_contrast{ink=crate::assist_style::SECONDARY;}
             let (background,brush)=if state.kind==Kind::Call{
                 match id{
-                    CALL_SUGGESTION|CALL_SUGGESTION_LABEL|CALL_SOURCE_LABEL|CALL_LANGUAGE_LABEL|CALL_SCOPE=>(resources.card_bg,resources.card),
+                    CALL_SOURCE_LABEL|CALL_LANGUAGE_LABEL|CALL_SCOPE=>(resources.card_bg,resources.card),
                     CALL_CONTEXT|CALL_VOCABULARY=>(resources.well_bg,resources.well),
-                    CALL_PROVIDER|CALL_TRANSCRIPT|CALL_TRANSCRIPT_LABEL=>(resources.bg,resources.background),
+                    CALL_PROVIDER|CALL_TRANSCRIPT|CALL_TRANSCRIPT_LABEL|CALL_SUGGESTION|CALL_SUGGESTION_LABEL=>(resources.bg,resources.background),
                     _ if message==WM_CTLCOLORLISTBOX=>(resources.input_bg,resources.input),
                     _=>(resources.bg,resources.background),
                 }
@@ -1840,6 +1860,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn answer_heading_follows_expansion_while_busy_state_keeps_priority(){
+        let mut view=CallView{listening:true,ai_enabled:true,suggestion:"Question reviewed: Why?\nSuggested answer: Because.".into(),..Default::default()};
+        assert_eq!(answer_caption(&view,false,ReviewHotkey::Inactive),"Risposta suggerita");
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Domanda e risposta");
+        view.task_busy=true;
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Elaborazione…");
+        view.task_busy=false;view.review_pending=true;
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Elaborazione…");
+        view.review_pending=false;view.suggestion="Unknown output stays visible".into();
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Risposta suggerita");
+    }
     #[test]
     fn borderless_frame_policy_retains_accessibility_and_other_window_frames(){
         assert!(custom_call_frame(Kind::Call,true,false));
