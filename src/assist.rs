@@ -61,6 +61,14 @@ fn audio_diagnostics(audio:&AudioSnapshot)->String {
 #[derive(Clone, Copy)]
 struct ReviewOwner { generation:u64, boundary:u64 }
 struct TextJob { worker:crate::call_ai::Worker, kind:crate::call_ai::TextTask, epoch:u64, started:Instant, review:Option<ReviewOwner> }
+const PREPARED_REVIEW_TTL:Duration=Duration::from_secs(60);
+struct PreparedReview { worker:crate::call_ai::Worker, kind:crate::call_ai::TextTask, generation:u64, parked:Instant }
+impl PreparedReview {
+    fn matches(&self,generation:u64,kind:crate::call_ai::TextTask,now:Instant)->bool {
+        self.generation==generation&&self.kind==kind&&now.checked_duration_since(self.parked).is_some_and(|age|age<PREPARED_REVIEW_TTL)
+            &&!self.worker.is_finished()
+    }
+}
 fn bounded_ai_error(error:&str)->String{
     let mut text=String::new();
     for character in error.chars(){
@@ -114,6 +122,7 @@ pub struct Assistant {
     call_ai_error: Option<String>,
     call_ai_retry_at: Option<Instant>,
     text_task: Option<TextJob>,
+    prepared_review:Option<PreparedReview>,
     call_ai_diagnostics:String,
     last_audio_diagnostics:String,
     task_epoch: u64,
@@ -145,7 +154,7 @@ impl Assistant {
             codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None, call_ai_error: None, call_ai_retry_at: None,
-            text_task: None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
+            text_task: None, prepared_review:None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
             call_context: String::new(), call_vocabulary: String::new(), context_revision: 0,
             selected_thread: None, selected_target: None, call_language: CallLanguage::Profile, attention: BTreeMap::new(), manual_call: false,
             observed_created_thread: None,
@@ -287,6 +296,7 @@ impl Assistant {
         if let Some(audio)=&self.audio {if audio.capture.is_some()&&audio.input_health.packets>0 {self.last_audio_diagnostics=audio_diagnostics(audio);}}
         if self.audio.as_ref().is_some_and(|audio| audio.suggested.is_none()) { self.dismissed_call = None; }
         self.tick_call();
+        self.expire_prepared_review();
         self.tick_review();
         self.tick_text_task();
         if !self.selected_target.is_some_and(|key| self.audio.as_ref().is_some_and(|s| s.candidates.iter().any(|c| c.key == key))) {
@@ -666,14 +676,27 @@ impl Assistant {
         if review.is_none()&&self.call_session.as_ref().is_some_and(|session|session.review_busy()){return Err("La domanda è già in elaborazione: attendi oppure premi Stop.".into());}
         if context.len()>2048{return Err("Il contesto supera 2048 byte; accorcialo in Controlli.".into());}
         self.task_epoch=self.task_epoch.wrapping_add(1);
-        let worker=crate::call_ai::Worker::start_task(self.task_epoch,context,kind)?;
-        worker.submit(self.task_epoch,&input)?;
+        let worker=if let Some(owner)=review {
+            let prepared=self.prepared_review.take().filter(|prepared|prepared.matches(owner.generation,kind,Instant::now()));
+            let worker=match prepared {
+                Some(prepared)=>prepared.worker,
+                None=>crate::call_ai::Worker::start_reusable_review(self.task_epoch,context.clone(),kind)?,
+            };
+            worker.submit_review(self.task_epoch,&context,&input)?;
+            worker
+        }else{
+            self.discard_prepared_review();
+            let worker=crate::call_ai::Worker::start_task(self.task_epoch,context,kind)?;
+            worker.submit(self.task_epoch,&input)?;
+            worker
+        };
         self.text_task=Some(TextJob{worker,kind,epoch:self.task_epoch,started:Instant::now(),review});
         self.call_notice=Some(if review.is_some(){"Revisione e risposta in corso; le nuove frasi restano per il prossimo invio. Stop annulla."}else{"Richiesta AI testuale esplicita · Stop annulla. L'audio non viene avviato."}.into());
         Ok(())
     }
 
     fn cancel_text_task(&mut self){
+        self.discard_prepared_review();
         self.task_epoch=self.task_epoch.wrapping_add(1);
         if let Some(mut job)=self.text_task.take(){
             // Stop can arrive after Retry-After but before the worker finishes
@@ -682,6 +705,30 @@ impl Assistant {
             if job.review.is_some(){self.record_call_ai_retry(job.worker.snapshot().retry_after_seconds,Instant::now());}
             if let(Some(owner),Some(session))=(job.review,&mut self.call_session){if session.generation==owner.generation{session.fail_review(owner.boundary);}}
         }
+    }
+    fn discard_prepared_review(&mut self){
+        if let Some(mut prepared)=self.prepared_review.take(){prepared.worker.stop();}
+    }
+    fn expire_prepared_review(&mut self){
+        let keep=self.prepared_review.as_ref().is_none_or(|prepared|{
+            prepared.matches(prepared.generation,prepared.kind,Instant::now())
+                &&self.call_session.as_ref().is_some_and(|session|session.generation==prepared.generation&&session.ai_enabled())
+                &&self.audio.as_ref().and_then(|audio|audio.capture.as_ref()).is_some_and(|capture|capture.generation==prepared.generation&&capture.state==crate::call_audio::CapturePhase::Listening)
+        });
+        if !keep{self.discard_prepared_review();}
+    }
+    fn finish_text_task(&mut self){
+        self.task_epoch=self.task_epoch.wrapping_add(1);
+        let Some(mut job)=self.text_task.take()else{return};
+        let owner=job.review.filter(|owner|self.call_session.as_ref().is_some_and(|session|session.generation==owner.generation&&session.ai_enabled()));
+        if let Some(owner)=owner{
+            if job.worker.park_review().is_ok(){
+                self.discard_prepared_review();
+                self.prepared_review=Some(PreparedReview{worker:job.worker,kind:job.kind,generation:owner.generation,parked:Instant::now()});
+                return;
+            }
+        }
+        job.worker.stop();
     }
     fn tick_text_task(&mut self){
         let Some(job)=&self.text_task else{return};
@@ -713,7 +760,7 @@ impl Assistant {
                     }
                     self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
                 }
-                self.cancel_text_task();
+                self.finish_text_task();
             }
         }else if let Some(error)=&snapshot.last_error{
             if review.is_some(){self.record_call_ai_retry(snapshot.retry_after_seconds,Instant::now());self.record_call_ai_error(error);self.call_ai_diagnostics=text_job_status(&snapshot);}
@@ -808,6 +855,66 @@ fn thread_uri(id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn prepared_fixture(generation:u64,parked:Instant)->PreparedReview{
+        PreparedReview{worker:crate::call_ai::Worker::parked_review_fixture(),kind:crate::call_ai::TextTask::ReviewReplyEnglish,generation,parked}
+    }
+    fn capture_fixture(generation:u64)->AudioSnapshot{
+        AudioSnapshot{capture:Some(crate::call_audio::CaptureStatus{generation,key:1,label:"Synthetic output".into(),pid:0,teams_root:None,output:Some("fixture".into()),state:crate::call_audio::CapturePhase::Listening}),..Default::default()}
+    }
+    #[test]
+    fn prepared_review_rejects_exact_ttl_clock_regression_and_scope_changes(){
+        let now=Instant::now();let prepared=prepared_fixture(7,now);
+        let kind=crate::call_ai::TextTask::ReviewReplyEnglish;
+        assert!(prepared.matches(7,kind,now),"Synthetic live worker gives a non-vacuous positive control");
+        assert!(prepared.matches(7,kind,now+Duration::from_secs(59)));
+        assert!(!prepared.matches(7,kind,now+Duration::from_secs(60)));
+        assert!(!prepared.matches(7,kind,now-Duration::from_millis(1)));
+        assert!(!prepared.matches(8,kind,now));
+        assert!(!prepared.matches(7,crate::call_ai::TextTask::ReviewReplyAuto,now));
+    }
+    #[test]
+    fn finished_prepared_worker_is_not_eligible_even_within_the_same_scope(){
+        let now=Instant::now();
+        let prepared=PreparedReview{worker:crate::call_ai::Worker::snapshot_fixture(Default::default()),kind:crate::call_ai::TextTask::ReviewReplyEnglish,generation:7,parked:now};
+        assert!(prepared.worker.is_finished());
+        assert!(!prepared.matches(7,prepared.kind,now));
+    }
+    #[test]
+    fn successful_review_parks_scrubbed_worker_but_stop_cannot_recreate_it(){
+        let mut assistant=Assistant::new();assistant.call_session=Some(crate::call_session::CallSession::ai_fixture(7));assistant.audio=Some(capture_fixture(7));
+        assistant.text_task=Some(TextJob{worker:crate::call_ai::Worker::completed_review_fixture(11),kind:crate::call_ai::TextTask::ReviewReplyEnglish,epoch:11,started:Instant::now(),review:Some(ReviewOwner{generation:7,boundary:1})});
+        assistant.finish_text_task();
+        let prepared=assistant.prepared_review.as_ref().expect("Matching completed review remains reusable");
+        assert!(prepared.worker.snapshot().suggestion.is_none());
+        assert!(!prepared.worker.is_finished());
+        assistant.stop_call();assert!(assistant.prepared_review.is_none());
+        assistant.audio=Some(capture_fixture(7));assistant.call_session=Some(crate::call_session::CallSession::ai_fixture(7));
+        assistant.tick_review();assert!(assistant.prepared_review.is_none()&&assistant.text_task.is_none()&&assistant.server_start.is_none());
+    }
+    #[test]
+    fn changed_capture_at_completion_and_idle_expiry_discard_preparation(){
+        let mut assistant=Assistant::new();assistant.call_session=Some(crate::call_session::CallSession::ai_fixture(8));assistant.audio=Some(capture_fixture(8));
+        assistant.text_task=Some(TextJob{worker:crate::call_ai::Worker::completed_review_fixture(11),kind:crate::call_ai::TextTask::ReviewReplyEnglish,epoch:11,started:Instant::now(),review:Some(ReviewOwner{generation:7,boundary:1})});
+        assistant.finish_text_task();assert!(assistant.prepared_review.is_none());
+        assistant.prepared_review=Some(prepared_fixture(7,Instant::now()));assistant.expire_prepared_review();assert!(assistant.prepared_review.is_none());
+        assistant.prepared_review=Some(prepared_fixture(8,Instant::now()-Duration::from_secs(60)));assistant.expire_prepared_review();assert!(assistant.prepared_review.is_none());
+    }
+    #[test]
+    fn failed_second_review_discards_preparation_keeps_retry_gate_and_hides_old_answer(){
+        let mut assistant=Assistant::new();assistant.call_session=Some(crate::call_session::CallSession::ai_fixture(7));assistant.audio=Some(capture_fixture(7));
+        assistant.call_suggestion="previous successful answer".into();
+        let snapshot=crate::call_ai::AiSnapshot{last_error:Some("subscription rejected on second review".into()),retry_after_seconds:Some(37),..Default::default()};
+        assistant.task_epoch=11;
+        assistant.text_task=Some(TextJob{worker:crate::call_ai::Worker::snapshot_fixture(snapshot),kind:crate::call_ai::TextTask::ReviewReplyEnglish,epoch:11,started:Instant::now(),review:Some(ReviewOwner{generation:7,boundary:2})});
+        assistant.tick_text_task();
+        assert!(assistant.text_task.is_none()&&assistant.prepared_review.is_none());
+        assert!(call_ai_retry_remaining(assistant.call_ai_retry_at,Instant::now()).is_some());
+        assert!(assistant.call_view().suggestion.contains("subscription rejected on second review"));
+        assert!(!assistant.call_view().suggestion.contains("previous successful answer"));
+        let gate=assistant.call_ai_retry_at;assistant.stop_call();assert_eq!(assistant.call_ai_retry_at,gate);
+        assert!(assistant.request_call_review().unwrap_err().contains("attesa"));
+        assert!(assistant.text_task.is_none()&&assistant.prepared_review.is_none()&&assistant.server_start.is_none());
+    }
     #[test]
     fn quick_call_requires_enabled_panel_and_available_monitor_without_starting_workers() {
         let mut assistant=Assistant::new();

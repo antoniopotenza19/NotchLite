@@ -112,11 +112,26 @@ fn tail(text: &str, bytes: usize) -> String {
     text[start..].to_string()
 }
 /// Add only the new suffix when consecutive audio segments overlap.
+/// A forced audio cut can change the final sentence punctuation, but must not
+/// turn two repeated words into new speech. Only plain words qualify for that
+/// comparison; numbers, C++ identifiers/operators and ellipses stay literal.
+fn boundary_word(word:&str)->&str {
+    let stem=word.strip_suffix(&['.',',','?','!',';',':'][..]).unwrap_or(word);
+    if stem.chars().next().is_some_and(char::is_alphabetic)
+        &&stem.chars().next_back().is_some_and(char::is_alphabetic)
+        &&stem.chars().all(|c|c.is_alphabetic()||matches!(c,'\''|'\u{2019}')) {stem}else{word}
+}
 fn merge(previous: &mut String, text: &str, overlaps: bool) -> String {
     let next: Vec<_> = text.split_whitespace().collect();
     let old: Vec<_> = previous.split_whitespace().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect();
-    let overlap = if overlaps { (1..=old.len().min(next.len())).rev().find(|&n|
-        old[old.len()-n..].iter().zip(&next[..n]).all(|(a,b)| a.to_lowercase() == b.to_lowercase())).unwrap_or(0) } else { 0 };
+    let overlap = if overlaps { (1..=old.len().min(next.len())).rev().find(|&n| {
+        let prior=&old[old.len()-n..];let head=&next[..n];
+        prior.iter().zip(head).all(|(a,b)|a.to_lowercase()==b.to_lowercase())
+            // Only the new punctuation rule requires case-sensitive anchors
+            // throughout. The original exact-token casefold rule stays intact.
+            ||(n>=2&&prior[..n-1]==head[..n-1]
+                &&boundary_word(prior[n-1])==boundary_word(head[n-1]))
+    }).unwrap_or(0) } else { 0 };
     let suffix = next[overlap..].join(" ");
     if !suffix.is_empty() {
         if !previous.is_empty() { previous.push('\n'); }
@@ -252,6 +267,13 @@ pub struct CallSession {
     review: ReviewStore,
 }
 impl CallSession {
+    /// Controller lifecycle tests only; owns no audio, files, thread or runtime.
+    #[cfg(test)]
+    pub(crate) fn ai_fixture(generation:u64)->Self {
+        Self {generation,stt:SttWorker::inert_fixture(),segmenter:Segmenter::default(),transcript:String::new(),reader:ReaderTranscript::default(),notice:None,suggestion:String::new(),context:String::new(),
+            with_ai:true,language:"en".into(),stopped:false,profile_label:String::new(),next_segment:0,last_result:0,completed_results:0,empty_results:0,
+            overlaps:BTreeMap::new(),latency:SegmentLatency::default(),queue:SegmentQueue::default(),review:ReviewStore::default()}
+    }
     pub fn new(generation: u64, config: Configuration, context: String, with_ai: bool) -> Result<Self, String> {
         if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
         let notice=if config.vad_model.is_none(){Some("Riconoscimento senza rilevatore vocale: aggiorna il profilo con Setup-CallTranscription.ps1 per ridurre il testo spurio nelle pause.".into())}else{None};
@@ -494,6 +516,62 @@ mod tests {
         assert_eq!(merge(&mut transcript,"domani mattina",false),"domani mattina");
         merge(&mut transcript,&"è ".repeat(10000),false);
         assert!(transcript.len() <= 16384); assert!(std::str::from_utf8(transcript.as_bytes()).is_ok());
+    }
+    #[test]
+    fn overlapping_sentence_punctuation_does_not_duplicate_boundary_words() {
+        let mut raw="Don't invalidate iterators.".to_string();
+        assert_eq!(merge(&mut raw,"invalidate iterators, when capacity is sufficient.",true),"when capacity is sufficient.");
+        assert_eq!(raw,"Don't invalidate iterators.\nwhen capacity is sufficient.");
+        let mut mixed="Non copiare il valore.".to_string();
+        assert_eq!(merge(&mut mixed,"il valore, use std::move instead.",true),"use std::move instead.");
+        assert!(mixed.starts_with("Non copiare il valore."));
+        let mut apostrophe="Explain why they don't.".to_string();
+        assert_eq!(merge(&mut apostrophe,"they don't, even in C++.",true),"even in C++.");
+        let mut unicode="Conserva la proprietà.".to_string();
+        assert_eq!(merge(&mut unicode,"la proprietà, senza copiarla.",true),"senza copiarla.");
+    }
+    #[test]
+    fn punctuation_overlap_never_normalizes_code_numbers_negations_or_single_word_replies() {
+        for (old,next) in [
+            ("Use std::move.","Use std::move instead."),
+            ("Compare args...","Compare args now."),
+            ("Call member()","Call member next."),
+            ("Use operator++.","Use operator+ next."),
+            ("Return value 1.","value 1 instead."),
+            ("Return value -1.","value 1 instead."),
+            ("We must delete objects.","not delete objects, even here."),
+            ("No.","no, do not delete it."),
+            ("A different word.","different words, follow."),
+            ("Set value 'A'.","value 'a', not 'A'."),
+            ("Use ID.","Use id, not ID."),
+            ("Set A value.","Set a value, not A."),
+            ("Set value 'A'.","value 'A', then stop."),
+        ] {
+            let mut raw=old.to_string();assert_eq!(merge(&mut raw,next,true),next,"{old} -> {next}");
+            assert!(raw.starts_with(old));
+        }
+        let mut paused="Don't invalidate iterators.".to_string();
+        assert_eq!(merge(&mut paused,"invalidate iterators, please.",false),"invalidate iterators, please.");
+    }
+    #[test]
+    fn punctuation_overlap_respects_sealed_questions_and_reader_rollover() {
+        let now=Instant::now();let mut store=ReviewStore::default();let mut reader=ReaderTranscript::default();let mut raw=String::new();
+        let first=merge(&mut raw,"Don't invalidate iterators.",false);reader.append(1,&first);store.append(1,first);
+        store.begin(2,1,"fixed context","en",now).unwrap();reader.clear_through(2);
+        assert!(store.take(1,now).unwrap().is_none(),"The sealed ASR barrier still waits for segment 2");
+        let sealed=merge(&mut raw,"invalidate iterators, unless it reallocates.",true);
+        assert_eq!(sealed,"unless it reallocates.");reader.append(2,&sealed);store.append(2,sealed);
+        assert!(reader.text.is_empty());
+        let request=store.take(2,now).unwrap().unwrap();
+        assert_eq!(request.1,"Don't invalidate iterators.\nunless it reallocates.");
+        let later=merge(&mut raw,"it reallocates, what about references?",true);
+        assert_eq!(later,"what about references?");reader.append(3,&later);store.append(3,later);
+        assert_eq!(reader.text,"what about references?");
+        assert!(store.fail(2));assert_eq!(store.begin(3,3,"changed context","it",now).unwrap(),2);
+        assert_eq!(store.take(3,now).unwrap().unwrap(),request);
+        assert!(store.ack(2));store.begin(3,3,"fixed context","en",now).unwrap();
+        assert_eq!(store.take(3,now).unwrap().unwrap().1,"what about references?");
+        assert!(raw.starts_with("Don't invalidate iterators."));
     }
     #[test]
     fn short_acknowledgements_are_padded_instead_of_discarded() {

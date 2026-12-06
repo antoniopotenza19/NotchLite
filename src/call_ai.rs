@@ -96,8 +96,10 @@ pub struct AiSnapshot {
 impl Default for AiSnapshot {
     fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,service_tier:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
 }
-struct Input { sequence:u64, text:String }
-struct State { snapshot:AiSnapshot, pending:Option<Input>, latest_sequence:Option<u64>, context:String, task:TextTask }
+struct Input { sequence:u64, text:String, submitted:Instant }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ReviewPhase { #[default] Idle, Queued, Running, Complete }
+struct State { snapshot:AiSnapshot, pending:Option<Input>, latest_sequence:Option<u64>, context:String, task:TextTask, review_phase:ReviewPhase, completed_reviews:u64 }
 impl State {
     fn queue(&mut self,input:Input){
         if self.latest_sequence.is_none_or(|sequence|input.sequence>sequence){self.latest_sequence=Some(input.sequence);self.pending=Some(input);}
@@ -119,9 +121,11 @@ impl RequestBudget {
         Ok(accepted)
     }
 }
-struct Shared { state:Mutex<State>, stop:AtomicBool, wake:Condvar, deadline:Option<Instant>, request_budget:Mutex<RequestBudget> }
+struct Shared { state:Mutex<State>, stop:AtomicBool, wake:Condvar, deadline:Mutex<Option<Instant>>, reusable_review:bool, request_budget:Mutex<RequestBudget> }
 impl Shared {
     fn lock(&self)->std::sync::MutexGuard<'_,State>{self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)}
+    fn deadline(&self)->Option<Instant>{*self.deadline.lock().unwrap_or_else(std::sync::PoisonError::into_inner)}
+    fn set_deadline(&self,value:Option<Instant>){*self.deadline.lock().unwrap_or_else(std::sync::PoisonError::into_inner)=value;}
     fn update(&self,change:impl FnOnce(&mut AiSnapshot)){
         let mut state=self.lock();
         // Serialize the final Stop scrub with publication of late network results.
@@ -129,7 +133,7 @@ impl Shared {
     }
     fn active(&self)->Result<(),String>{
         if self.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
-        if self.deadline.is_some_and(|deadline|Instant::now()>=deadline){return Err(format!("Operazione AI oltre il limite di {FINITE_SECONDS} secondi"));}
+        if self.deadline().is_some_and(|deadline|Instant::now()>=deadline){return Err(format!("Operazione AI oltre il limite di {FINITE_SECONDS} secondi"));}
         Ok(())
     }
 }
@@ -137,7 +141,36 @@ pub struct Worker { shared:Arc<Shared>, worker:Option<JoinHandle<()>> }
 impl Worker {
     #[cfg(test)]
     pub(crate) fn snapshot_fixture(snapshot:AiSnapshot)->Self{
-        Self{shared:Arc::new(Shared{state:Mutex::new(State{snapshot,pending:None,latest_sequence:None,context:String::new(),task:TextTask::ReviewReplyAuto}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:None,request_budget:Mutex::new(RequestBudget::default())}),worker:None}
+        Self{shared:Arc::new(Shared{state:Mutex::new(State{snapshot,pending:None,latest_sequence:None,context:String::new(),task:TextTask::ReviewReplyAuto,review_phase:ReviewPhase::Idle,completed_reviews:0}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Mutex::new(None),reusable_review:false,request_budget:Mutex::new(RequestBudget::default())}),worker:None}
+    }
+    #[cfg(test)]
+    pub(crate) fn parked_review_fixture()->Self{
+        let mut worker=Self::snapshot_fixture(AiSnapshot::default());
+        let shared=Arc::get_mut(&mut worker.shared).unwrap();
+        shared.reusable_review=true;
+        let state=shared.state.get_mut().unwrap();
+        state.task=TextTask::ReviewReplyEnglish;
+        state.snapshot.status="AI pronta · attendo Rispondi".into();
+        let owned=Arc::clone(&worker.shared);
+        worker.worker=Some(thread::spawn(move||{
+            let mut state=owned.lock();
+            while !owned.stop.load(Ordering::Acquire){
+                state=owned.wake.wait(state).unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+        }));
+        worker
+    }
+    #[cfg(test)]
+    pub(crate) fn completed_review_fixture(sequence:u64)->Self{
+        let worker=Self::parked_review_fixture();
+        {
+            let mut state=worker.shared.lock();
+            state.review_phase=ReviewPhase::Complete;state.completed_reviews=1;
+            state.latest_sequence=Some(sequence);state.context="private fixture context".into();
+            state.snapshot.suggestion=Some((sequence,"synthetic completed answer".into()));
+            state.snapshot.status="Testo pronto".into();
+        }
+        worker
     }
     pub fn start(generation:u64,context:String)->Result<Self,String>{Self::start_task(generation,context,TextTask::Reply)}
     pub fn start_task(generation:u64,context:String,task:TextTask)->Result<Self,String>{Self::start_mode(generation,context,task,false)}
@@ -145,9 +178,18 @@ impl Worker {
         Self::start_mode_limited(generation,context,task,probe,None)
     }
     fn start_mode_limited(_generation:u64,context:String,task:TextTask,probe:bool,useful_limit:Option<u64>)->Result<Self,String>{
+        Self::start_options(context,task,probe,useful_limit,false)
+    }
+    /// Created only by the first explicit review action in a confirmed call.
+    /// The owner must bound idle lifetime and Stop it on capture/task changes.
+    pub fn start_reusable_review(_generation:u64,context:String,task:TextTask)->Result<Self,String>{
+        Self::start_options(context,task,false,None,true)
+    }
+    fn start_options(context:String,task:TextTask,probe:bool,useful_limit:Option<u64>,reusable_review:bool)->Result<Self,String>{
+        if reusable_review&&!task.is_review(){return Err("La sessione riutilizzabile accetta solo revisioni su comando".into());}
         validate_context(task,&context)?;
         let deadline=(!task.is_reply()).then(||Instant::now()+Duration::from_secs(FINITE_SECONDS));
-        let shared=Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context,task}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline,request_budget:Mutex::new(RequestBudget{useful_limit,..RequestBudget::default()})});
+        let shared=Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context,task,review_phase:ReviewPhase::Idle,completed_reviews:0}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Mutex::new(deadline),reusable_review,request_budget:Mutex::new(RequestBudget{useful_limit,..RequestBudget::default()})});
         let owned=Arc::clone(&shared);
         let worker=thread::Builder::new().name("call-ai-samples".into()).spawn(move||{
             let result=run(&owned,probe);
@@ -156,20 +198,60 @@ impl Worker {
         Ok(Self{shared,worker:Some(worker)})
     }
     pub fn submit(&self,sequence:u64,text:&str)->Result<(),String>{
+        if self.shared.reusable_review{return Err("Usa submit_review con un contesto esplicito per ogni domanda".into());}
         let mut state=self.shared.lock();
         if self.shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
         if !state.task.is_reply()&&state.latest_sequence.is_some(){return Err("Operazione testuale già avviata: crea una nuova attività".into());}
         if text.trim().is_empty(){return if state.task.is_reply(){Ok(())}else{Err("Il testo AI è vuoto".into())};}
         let text=state.task.input(text)?;
-        state.queue(Input{sequence,text});
+        state.queue(Input{sequence,text,submitted:Instant::now()});
         self.shared.wake.notify_one();
         Ok(())
+    }
+    pub fn submit_review(&self,sequence:u64,context:&str,text:&str)->Result<(),String>{
+        let mut state=self.shared.lock();
+        if !self.shared.reusable_review||!state.task.is_review(){return Err("Questa attività non supporta revisioni riutilizzabili".into());}
+        if self.shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
+        if self.worker.as_ref().is_some_and(JoinHandle::is_finished){return Err("Sessione AI terminata: crea una nuova attività".into());}
+        if state.review_phase!=ReviewPhase::Idle||state.pending.is_some(){return Err("Attendi e conserva il risultato prima di inviare un’altra domanda".into());}
+        if state.latest_sequence.is_some_and(|previous|sequence<=previous){return Err("Sequenza della domanda già utilizzata".into());}
+        if text.trim().is_empty(){return Err("Il testo AI è vuoto".into());}
+        validate_context(state.task,context)?;
+        let text=state.task.input(text)?;
+        let submitted=Instant::now();
+        state.context=context.into();
+        state.snapshot.suggestion=None;state.snapshot.last_error=None;state.snapshot.retry_after_seconds=None;
+        state.snapshot.last_sample_millis=None;state.snapshot.preparation_millis=None;
+        state.snapshot.busy=true;state.snapshot.status="Revisione esplicita in attesa…".into();
+        state.review_phase=ReviewPhase::Queued;
+        state.queue(Input{sequence,text,submitted});
+        self.shared.set_deadline(Some(submitted+Duration::from_secs(FINITE_SECONDS)));
+        self.shared.wake.notify_one();
+        Ok(())
+    }
+    /// Acknowledge a completed result, then retain only static session metadata.
+    /// The worker waits without polling the service or generating more samples.
+    pub fn park_review(&self)->Result<(),String>{
+        let mut state=self.shared.lock();
+        if !self.shared.reusable_review||self.shared.stop.load(Ordering::Acquire)
+            ||state.review_phase!=ReviewPhase::Complete||state.snapshot.suggestion.is_none()||state.pending.is_some(){
+            return Err("Nessuna revisione completata da conservare".into());
+        }
+        state.pending=None;state.context.clear();state.snapshot.suggestion=None;
+        state.snapshot.busy=false;state.snapshot.status="AI pronta · attendo Rispondi".into();
+        state.review_phase=ReviewPhase::Idle;
+        self.shared.set_deadline(None);
+        self.shared.wake.notify_one();
+        Ok(())
+    }
+    pub fn is_finished(&self)->bool{
+        self.shared.stop.load(Ordering::Acquire)||self.worker.as_ref().is_none_or(JoinHandle::is_finished)
     }
     pub fn snapshot(&self)->AiSnapshot{self.shared.lock().snapshot.clone()}
     pub fn stop(&mut self){
         self.shared.stop.store(true,Ordering::Release);
-        {let mut state=self.shared.lock();state.pending=None;state.context.clear();state.snapshot.suggestion=None;state.snapshot.status="AI fermata".into();state.snapshot.busy=false;}
-        self.shared.wake.notify_one();
+        {let mut state=self.shared.lock();state.pending=None;state.context.clear();state.snapshot.suggestion=None;state.snapshot.status="AI fermata".into();state.snapshot.busy=false;state.review_phase=ReviewPhase::Idle;self.shared.set_deadline(None);}
+        self.shared.wake.notify_all();
         let until=Instant::now()+Duration::from_millis(900);
         while self.worker.as_ref().is_some_and(|w|!w.is_finished())&&Instant::now()<until{thread::sleep(Duration::from_millis(10));}
         if let Some(worker)=self.worker.take(){if worker.is_finished(){let _=worker.join();}}
@@ -260,7 +342,7 @@ impl Session {
     fn rpc(&mut self,method:&str,params:Value,shared:&Shared,seconds:f64,cleanup:bool)->Result<Value,String>{
         self.next+=1;let id=format!("notchlite-call-{}",self.next);
         let request=json!({"id":id,"method":method,"params":params});let mut deadline=Instant::now()+Duration::from_secs_f64(seconds);
-        if !cleanup{if let Some(finite)=shared.deadline{deadline=deadline.min(finite);}}
+        if !cleanup{if let Some(finite)=shared.deadline(){deadline=deadline.min(finite);}}
         let mut sent=false;
         loop{
             // Drain IDs for the static seed and its bootstrap turn, even on
@@ -373,7 +455,15 @@ fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),Str
     if let Some((input,output))=session.tokens{shared.update(|s|{s.input_tokens=Some(input);s.output_tokens=Some(output);});}
     let clock=Instant::now();let mut schedule=Schedule::default();let mut last_quota=Instant::now();let mut sampled=false;
     shared.update(|s|{s.status="AI pronta · attendo la trascrizione".into();s.preparation_millis=Some(millis(began.elapsed()));});
-    if !task.is_reply(){return run_finite(session,shared,&seed,&turn,task);}
+    if !task.is_reply(){
+        loop{
+            run_finite(session,shared,&seed,&turn,task)?;
+            if !shared.reusable_review{return Ok(());}
+            // No RPC, quota refresh or automatic submission between manual reviews.
+            // run_finite waits on the same queue/condvar; park and immediate
+            // resubmit can happen before this loop is scheduled again.
+        }
+    }
     while !shared.stop.load(Ordering::Acquire){
         let input={
             let mut state=shared.lock();
@@ -465,14 +555,35 @@ fn finite_sample(session:&mut Session,shared:&Shared,seed:&str,turn:&str,budget:
         }
     }
 }
-fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextTask)->Result<(),String>{
-    let input=loop{
+fn wait_finite_input(shared:&Shared)->Result<Input,String>{
+    loop{
         shared.active()?;
         let mut state=shared.lock();
-        if let Some(input)=state.pending.take(){break input;}
-        let _guard=shared.wake.wait_timeout(state,Duration::from_millis(100)).unwrap_or_else(std::sync::PoisonError::into_inner);
-    };
+        if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
+        if let Some(input)=state.pending.take(){
+            if shared.reusable_review{state.review_phase=ReviewPhase::Running;}
+            return Ok(input);
+        }
+        if shared.reusable_review&&shared.deadline().is_none(){
+            // Idle has no polling deadline. Queue, deadline changes and Stop
+            // share this mutex, so a submit cannot fall between check and wait.
+            let _guard=shared.wake.wait(state).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }else{
+            let _guard=shared.wake.wait_timeout(state,Duration::from_millis(100)).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+}
+fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextTask)->Result<(),String>{
+    let input=wait_finite_input(shared)?;
     shared.active()?;
+    let reused=shared.reusable_review&&shared.lock().completed_reviews>0;
+    if reused{
+        // Recheck the subscription before a new explicit question, never while
+        // parked. Static model/tier/policy metadata belong to this same seed.
+        let account=session.rpc("account/read",json!({"refreshToken":false}),shared,8.0,false)?;
+        if account["account"]["type"]!="chatgpt"{return Err("L'assistente call richiede accesso ChatGPT nel CLI ufficiale; le API key non vengono usate".into());}
+    }
+    shared.update(|snapshot|snapshot.preparation_millis=Some(millis(input.submitted.elapsed())));
     let context=shared.lock().context.clone();let mut budget=FiniteBudget::default();
     let output=if task==TextTask::Summarize||task.is_review(){
         let (map,reduce,phase)=if task.is_review(){(REVIEW_MAP,REVIEW_REDUCE,"Revisione domanda")}else{(MAP,REDUCE,"Riassunto")};
@@ -509,8 +620,23 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
         }translated
     };
     shared.active()?;
-    shared.update(|s|{s.suggestion=Some((input.sequence,output));s.busy=false;s.status="Testo pronto".into();s.last_error=None;});
+    let sequence=input.sequence;
+    // Drop private input and context before publishing the completion. The
+    // owner may park immediately after seeing it, even before this fn returns.
+    drop(input);drop(context);
+    publish_finite(shared,sequence,output);
     Ok(())
+}
+fn publish_finite(shared:&Shared,sequence:u64,output:String){
+    let mut state=shared.lock();
+    if shared.stop.load(Ordering::Acquire){return;}
+    if shared.reusable_review&&(state.review_phase!=ReviewPhase::Running||state.latest_sequence!=Some(sequence)){return;}
+    state.snapshot.suggestion=Some((sequence,output));state.snapshot.busy=false;
+    state.snapshot.status="Testo pronto".into();state.snapshot.last_error=None;
+    if shared.reusable_review{
+        state.review_phase=ReviewPhase::Complete;state.completed_reviews+=1;
+        shared.set_deadline(None);
+    }
 }
 fn drain_static_id(method:&str,sent:bool)->bool{sent&&matches!(method,"thread/start"|"turn/start")}
 fn millis(duration:Duration)->u64{duration.as_millis().min(u128::from(u64::MAX)) as u64}
@@ -680,6 +806,62 @@ fn run_loop_diagnostic(check:LoopCheck)->Result<bool,String>{
     run_fixed_text_diagnostic_limited(task,name,text.into(),Some(LOOP_USEFUL_REQUEST_LIMIT))
 }
 
+fn warm_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
+    if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-loop-warm-check")){return Ok(false);}
+    if args.len()!=1||args[0]!="--call-loop-warm-check"{
+        return Err("Usa soltanto --call-loop-warm-check: due domande sintetiche fisse, massimo tre invii utili totali inclusi i tentativi e un solo seed; nessun audio o file".into());
+    }
+    Ok(true)
+}
+fn run_warm_diagnostic()->Result<bool,String>{
+    let began=Instant::now();
+    let context="Test sintetico del pannello NotchLite. Nessun audio e nessuna conversazione reale.";
+    let mut worker=Worker::start_options(context.into(),TextTask::ReviewReplyEnglish,true,Some(LOOP_USEFUL_REQUEST_LIMIT),true)?;
+    let mut responses=Vec::new();
+    let result=(||->Result<(),String>{
+        for (index,(fixture,text)) in [("development",REVIEW_SHORT_QUESTION),("holdout",CODING_CPP_QUESTIONS)].into_iter().enumerate(){
+            let sequence=index as u64+1;let submitted=Instant::now();
+            worker.submit_review(sequence,context,text)?;
+            let until=submitted+Duration::from_secs(110);
+            let observed=loop{
+                let snapshot=worker.snapshot();
+                if let Some(error)=&snapshot.last_error{return Err(error.clone());}
+                if let Some((received,_))=&snapshot.suggestion{
+                    if *received!=sequence{return Err("Sequenza inattesa nella verifica di riutilizzo".into());}
+                    break snapshot;
+                }
+                if worker.is_finished(){return Err("Worker terminato prima della risposta sintetica".into());}
+                if Instant::now()>=until{return Err("Verifica di riutilizzo scaduta dopo 110 secondi".into());}
+                thread::sleep(Duration::from_millis(20));
+            };
+            let elapsed=millis(submitted.elapsed());
+            let response=observed.suggestion.as_ref().map(|(_,text)|text.clone());
+            worker.park_review()?;
+            let parked_scrubbed={let state=worker.shared.lock();state.context.is_empty()&&state.pending.is_none()
+                &&state.snapshot.suggestion.is_none()&&state.review_phase==ReviewPhase::Idle};
+            if !parked_scrubbed||worker.shared.deadline().is_some(){return Err("La sessione conserva dati privati dopo park".into());}
+            responses.push(json!({"fixture":fixture,"sequence":sequence,"response":response,
+                "seedReused":index>0,"preparationMillis":observed.preparation_millis,
+                "lastSampleMillis":observed.last_sample_millis,"firstSuggestionMillis":elapsed,
+                "cumulativeRequests":observed.requests,"parkedBuffersScrubbed":parked_scrubbed}));
+        }
+        Ok(())
+    })();
+    let observed=worker.snapshot();let stopping=Instant::now();worker.stop();let stop_millis=millis(stopping.elapsed());
+    let (useful,seed)={let budget=worker.shared.request_budget.lock().unwrap_or_else(std::sync::PoisonError::into_inner);(budget.useful_requests,budget.seed_requests)};
+    let scrubbed={let state=worker.shared.lock();state.pending.is_none()&&state.context.is_empty()&&state.snapshot.suggestion.is_none()&&!state.snapshot.busy};
+    let passed=result.is_ok()&&responses.len()==2&&(2..=LOOP_USEFUL_REQUEST_LIMIT).contains(&useful)&&seed==1&&scrubbed;
+    println!("{}",json!({"task":"loop-warm","diagnosticPassed":passed,"error":result.as_ref().err(),
+        "responses":responses,"model":observed.model,"serviceTier":observed.service_tier,
+        "usefulRequests":useful,"usefulRequestLimit":LOOP_USEFUL_REQUEST_LIMIT,"seedRequests":seed,
+        "elapsedMillis":millis(began.elapsed()),"stopRequested":true,"stopMillis":stop_millis,"resultsScrubbed":scrubbed,
+        "serverCancellationAcknowledged":worker.snapshot().cancellation_acknowledged,
+        "syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
+    result?;
+    if !passed{return Err("Verifica di riutilizzo non completata entro il budget".into());}
+    Ok(true)
+}
+
 fn cpp_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-cpp-check")){return Ok(false);}
     if args.len()!=1||args[0]!="--call-cpp-check"{return Err("Usa soltanto --call-cpp-check: la prova utilizza domande C++ sintetiche fisse".into());}Ok(true)
@@ -716,6 +898,7 @@ fn run_cpp_diagnostic()->Result<bool,String>{
 
 pub fn run_diagnostic()->Result<bool,String>{
     let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if warm_check_requested(&args)?{return run_warm_diagnostic();}
     if let Some(check)=loop_check_requested(&args)?{return run_loop_diagnostic(check);}
     if coding_check_requested(&args)?{return run_coding_diagnostic();}
     if let Some(long)=review_check_requested(&args)?{return run_review_diagnostic(long);}
@@ -827,7 +1010,7 @@ mod tests{
         assert_eq!(text_check_task(&args(&["--call-ai-check"])).unwrap(),None);
         assert_eq!(text_check_task(&[]).unwrap(),None);
     }
-    fn shared(task:TextTask)->Arc<Shared>{Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context:"synthetic context".into(),task}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:None,request_budget:Mutex::new(RequestBudget::default())})}
+    fn shared(task:TextTask)->Arc<Shared>{Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context:"synthetic context".into(),task,review_phase:ReviewPhase::Idle,completed_reviews:0}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Mutex::new(None),reusable_review:false,request_budget:Mutex::new(RequestBudget::default())})}
     #[test]fn manual_review_preserves_full_batch_and_uses_finite_budget(){
         for (language,task) in [("it",TextTask::ReviewReply),("en",TextTask::ReviewReplyEnglish),("auto",TextTask::ReviewReplyAuto)]{
             assert_eq!(TextTask::for_review_language(language),task);assert!(task.is_review()&&!task.is_reply());
@@ -927,8 +1110,8 @@ mod tests{
     }
     #[test]fn finite_attempts_deadline_stop_and_duplicate_submit_are_bounded(){
         let shared_budget=shared(TextTask::Summarize);let mut budget=FiniteBudget::default();for _ in 0..MAX_FINITE_REQUESTS{budget.reserve(&shared_budget).unwrap();}assert!(budget.reserve(&shared_budget).is_err());
-        let mut owned=Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context:String::new(),task:TextTask::Summarize}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Some(Instant::now()),request_budget:Mutex::new(RequestBudget::default())};
-        assert!(owned.active().unwrap_err().contains("85"));owned.deadline=None;assert!(owned.active().is_ok());owned.stop.store(true,Ordering::Release);assert!(owned.active().is_err());
+        let owned=Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context:String::new(),task:TextTask::Summarize,review_phase:ReviewPhase::Idle,completed_reviews:0}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Mutex::new(Some(Instant::now())),reusable_review:false,request_budget:Mutex::new(RequestBudget::default())};
+        assert!(owned.active().unwrap_err().contains("85"));owned.set_deadline(None);assert!(owned.active().is_ok());owned.stop.store(true,Ordering::Release);assert!(owned.active().is_err());
         let mut retry=Schedule::default();let mut attempts=FiniteBudget::default();attempts.reserve(&shared_budget).unwrap();assert!(retry.rate_limited(Duration::ZERO));
         shared_budget.stop.store(true,Ordering::Release);assert!(attempts.reserve(&shared_budget).is_err());assert_eq!(attempts.attempts,1,"Stop forbids the next retry attempt");
         let shared=shared(TextTask::Summarize);let mut worker=Worker{shared,worker:None};worker.submit(1,"first").unwrap();assert!(worker.submit(2,"second").is_err());worker.stop();assert!(worker.submit(3,"late").is_err());
@@ -1026,5 +1209,78 @@ mod tests{
         assert_eq!(budget.useful_requests,3);assert_eq!(budget.seed_requests,1);
         let mut normal=RequestBudget::default();for _ in 0..4{assert!(normal.send("thread/sample",||Ok(true)).unwrap());}
         assert_eq!(normal.useful_requests,4); // This diagnostic limit does not change the app.
+    }
+    #[test]fn reusable_review_requires_explicit_fresh_inputs_and_atomic_result_acknowledgement(){
+        let mut worker=Worker::parked_review_fixture();
+        let question="Do not assume the vector has capacity 8; preserve x != 4 and std::move(s).";
+        assert!(!worker.is_finished());
+        assert!(worker.submit(1,question).is_err());
+        assert!(worker.park_review().is_err());
+        worker.submit_review(7,"first context",question).unwrap();
+        assert!(worker.submit_review(8,"replacement","wrong").is_err());
+        assert!(worker.park_review().is_err());
+        let input=wait_finite_input(&worker.shared).unwrap();
+        assert_eq!(input.sequence,7);assert_eq!(input.text,question);drop(input);
+        publish_finite(&worker.shared,7,"complete answer".into());
+        assert!(worker.submit_review(8,"next","next question").is_err());
+        worker.park_review().unwrap();
+        {let state=worker.shared.lock();assert!(state.pending.is_none()&&state.context.is_empty()&&state.snapshot.suggestion.is_none());}
+        assert!(worker.shared.deadline().is_none());
+        assert!(worker.submit_review(7,"stale","stale").is_err());
+        // Resubmission can precede the worker returning to its wait loop.
+        worker.submit_review(8,"fresh context","What happens without reallocation?").unwrap();
+        publish_finite(&worker.shared,7,"late replay".into());
+        assert!(worker.snapshot().suggestion.is_none());
+        let input=wait_finite_input(&worker.shared).unwrap();assert_eq!(input.sequence,8);drop(input);
+        assert_eq!(worker.shared.lock().context,"fresh context");
+        worker.stop();
+        publish_finite(&worker.shared,8,"late result after Stop".into());
+        assert!(worker.snapshot().suggestion.is_none());
+        assert!(worker.shared.lock().context.is_empty());
+        assert!(worker.submit_review(9,"new","new").is_err());
+        assert!(worker.is_finished());
+    }
+    #[test]fn reusable_review_validation_deadlines_and_budget_do_not_leak_between_questions(){
+        assert!(Worker::start_options(String::new(),TextTask::Reply,false,None,true).is_err());
+        let mut worker=Worker::parked_review_fixture();
+        for (context,text) in [("x".repeat(2049),"question".into()),("context".into(),"x".repeat(16385)),("context".into()," ".into())]{
+            assert!(worker.submit_review(1,&context,&text).is_err());
+            assert!(worker.shared.lock().pending.is_none());
+        }
+        worker.shared.set_deadline(Some(Instant::now()-Duration::from_secs(1)));
+        worker.submit_review(1,"context","first").unwrap();
+        let first_deadline=worker.shared.deadline().unwrap();
+        assert!(first_deadline>Instant::now());assert!(worker.shared.active().is_ok());
+        let input=wait_finite_input(&worker.shared).unwrap();drop(input);
+        {let mut budget=worker.shared.request_budget.lock().unwrap();budget.useful_limit=Some(3);
+            budget.send("turn/start",||Ok(true)).unwrap();budget.send("thread/sample",||Ok(true)).unwrap();}
+        publish_finite(&worker.shared,1,"answer".into());worker.park_review().unwrap();
+        assert!(worker.shared.deadline().is_none());assert!(worker.shared.active().is_ok());
+        worker.submit_review(2,"different context","second").unwrap();
+        assert!(worker.shared.deadline().unwrap()>=first_deadline);
+        let input=wait_finite_input(&worker.shared).unwrap();drop(input);
+        {let mut budget=worker.shared.request_budget.lock().unwrap();
+            assert_eq!(budget.seed_requests,1);assert_eq!(budget.useful_requests,1);
+            assert!(budget.send("turn/start",||panic!("no second seed")).is_err());
+            budget.send("thread/sample",||Ok(true)).unwrap();budget.send("thread/sample",||Ok(true)).unwrap();
+            assert!(budget.send("thread/sample",||panic!("fourth useful send")).is_err());}
+        worker.stop();assert!(worker.shared.deadline().is_none());
+    }
+    #[test]fn parked_wait_is_stoppable_without_a_submit_or_transport(){
+        let mut worker=Worker::parked_review_fixture();
+        let shared=Arc::clone(&worker.shared);
+        let (send,receive)=std::sync::mpsc::channel();
+        let waiter=thread::spawn(move||{let _=send.send(wait_finite_input(&shared).is_err());});
+        worker.stop();
+        assert!(receive.recv_timeout(Duration::from_secs(1)).unwrap());waiter.join().unwrap();
+        assert_eq!(worker.shared.request_budget.lock().unwrap().useful_requests,0);
+    }
+    #[test]fn warm_diagnostic_accepts_only_its_two_fixed_questions_and_one_global_budget(){
+        let args=|values:&[&str]|values.iter().map(|value|std::ffi::OsString::from(*value)).collect::<Vec<_>>();
+        assert!(warm_check_requested(&args(&["--call-loop-warm-check"])).unwrap());
+        assert!(!warm_check_requested(&args(&[])).unwrap());
+        for invalid in [vec!["--call-loop-warm-check","private.txt"],vec!["--call-loop-warm-check=fast"],vec!["--call-loop-warm-check","--call-loop-check","holdout"],vec!["--background","--call-loop-warm-check"]]{
+            assert!(warm_check_requested(&args(&invalid)).is_err());
+        }
     }
 }

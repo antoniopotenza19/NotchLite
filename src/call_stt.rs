@@ -245,6 +245,12 @@ impl Shared {
 }
 pub struct SttWorker { config: Configuration, shared: Arc<Shared>, worker: Option<JoinHandle<()>> }
 impl SttWorker {
+    /// State/Stop tests only: no path access, validation, thread or runtime.
+    #[cfg(test)]
+    pub(crate) fn inert_fixture()->Self {
+        Self { config:Configuration {executable:PathBuf::new(),model:PathBuf::new(),vad_model:None,language:"en".into(),threads:1,backend:Backend::Cpu,vocabulary:String::new()},
+            shared:Arc::new(Shared {queue:Mutex::new(Queue::default()),ready:Condvar::new(),stopped:AtomicBool::new(false),epoch:AtomicU64::new(0),child:Mutex::new(None)}),worker:None }
+    }
     /// Checks configuration but starts neither a worker nor a model process.
     pub fn new(config: Configuration) -> Result<Self, String> {
         config.validate()?;

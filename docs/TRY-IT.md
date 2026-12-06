@@ -1,6 +1,6 @@
 # Provare NotchLite
 
-La preview di questo branch 0.1.31 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
+La preview di questo branch 0.1.32 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. La disposizione iniziale dei pannelli è sul secondario: dashboard in alto a sinistra e call a destra. Il pannello call può poi essere trascinato dal titolo anche sul primario, ricordando lo schermo scelto. Con più secondari usa **Assistant monitor**; la disposizione automatica non ripiega sul primario: il passaggio della call sul primario è una scelta manuale.
 
 La **0.1.30** sceglie dal catalogo dell’account **GPT-6.2 Sol, Fast e ragionamento leggero** per la call. Preferisce Fast sui modelli Sol compatibili; GPT-6.1 Sol è l’alternativa se il nuovo modello non è disponibile. Standard è richiesto esplicitamente solo se Fast non viene pubblicizzato. Modello, tier e sforzo devono essere confermati dal server prima di inviare testo della call. Nei dettagli del task sono mostrati modello e velocità. Fast consuma più quota dell’abbonamento; non modifica le impostazioni globali di Codex e non usa API key. [Prove C++ e tempi misurati](loops/fast-coding28/STATUS.md).
 
@@ -70,7 +70,7 @@ Per la call tecnica in inglese apri **Controlli**, scegli sorgente e **EN · Eng
 
 Nella 0.1.21, **Esc** durante un gesto nativo conserva la dimensione desiderata e ripristina anche la dashboard modificata dal resize. Quando selezioni testo di trascrizione o risposta per copiarlo, l’arrivo di parole nuove conserva la selezione se il prefisso resta identico; mentre selezioni non segue automaticamente la coda. Se la parte selezionata è stata sostituita o rimossa dalla cronologia limitata, la selezione viene cancellata. Queste regole hanno regressioni sul codice, non un collaudo desktop.
 
-## Pannello attuale — 0.1.31
+## Pannello attuale — 0.1.32
 
 Riapri NotchLite dalla solita icona e apri Assistente call. A riposo, **Configura ascolto** apre soltanto Controlli; anche i tre punti nella testata permettono di aprirli. Verifica **Uscita audio · dispositivo che stai usando**, lingua **Auto** per parlato misto, poi avvia **Trascrivi + AI** per abilitare le richieste manuali. Durante l’ascolto premi **Rispondi** oppure **Ctrl+Caps Lock**; **Stop** arresta. La modalità **Trascrivi** lascia l’AI spenta. Non partono risposte automaticamente.
 
@@ -82,3 +82,6 @@ La risposta usa un piano dedicato e testo più grande; la trascrizione live rima
 Nella **0.1.31**, il footer della notch espansa mostra **Call / Coding / Focus / ⋯**. Call apre soltanto Assistente call; Coding fa scegliere la prima volta una cartella locale e la apre dai clic successivi; Focus apre la pagina esistente se abilitata. «⋯» oppure **Ctrl+K**, con la notch a fuoco e fuori dagli editor, apre il menu nativo e permette di cambiare cartella Coding. La scelta non avvia codice, timer, cattura o richieste AI. Durante l’ascolto menu e Coding richiedono prima Stop per mantenere libera la coda audio; Call e Focus restano disponibili.
 
 In Controlli trovi **Termini della sessione**, facoltativo: massimo 512 byte UTF-8, per nomi o terminologia specifica. È un suggerimento sperimentale per Whisper: può cambiare anche parole corrette. Vuoto mantiene il comando precedente; con termini abilita anche un contesto limitato224, necessario al motore per usare il prompt. Non è un modello nuovo né una garanzia di precisione. È modificabile solo a riposo e si azzera con Stop, senza salvataggio. Il campo «Contesto AI» resta distinto. [Banco prova con clip fissate e limiti delle misure](../benchmarks/loop34/README.md).
+
+
+Nella **0.1.32** il pannello grafite non disegna più il contorno esterno; il contrasto elevato conserva il bordo di accessibilità. Dopo una risposta manuale, la sola preparazione tecnica AI può restare pronta per 60 secondi nella stessa chiamata e modalità. Premi ancora **Rispondi** per inviare una nuova domanda completa: il contesto è nuovo e l’ascolto continua. Nessuna domanda viene inviata durante l’attesa. **Stop**, un errore, cambio sorgente/modalità o scadenza eliminano la preparazione; la prima richiesta riparte normalmente. La ricomposizione evita alcune ripetizioni nei segmenti sovrapposti senza correggere automaticamente parole o identificatori. [Verifiche e limiti](loops/precision32/STATUS.md).

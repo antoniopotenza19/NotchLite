@@ -9,6 +9,8 @@ python tools/loop_bench.py --output C:/Temp/notch-validation
 python tools/loop_bench.py --binary C:/path/notchlite.exe --suite development --enable-stt --vocabulary "RAII, std::move, iterators, reserve" --output C:/Temp/notch-dev
 # Explicit subscription use: one fixed synthetic question batch, max 3 useful samples.
 python tools/loop_bench.py --binary C:/path/notchlite.exe --suite holdout --enable-ai --output C:/Temp/notch-ai-final
+# Explicit two-question seed-reuse probe: same total maximum3 useful samples and one static seed.
+python tools/loop_bench.py --binary C:/path/notchlite.exe --enable-ai --warm-ai --output C:/Temp/notch-ai-reuse
 ```
 
 Use a fresh output directory for each candidate and record its branch/commit with the report. Tune on `development`; use `holdout` only after freezing a candidate and review before merging. These are existing public/synthetic clips from earlier experiments: partitioning is prospective and **does not make them scientifically unseen**. Do not select or replace a fixture after seeing a candidate's output.
@@ -18,6 +20,8 @@ The default performs no service call. `--enable-stt` runs only pinned local WAV 
 Each report records binary/manifest hashes, profile/model/tier, ASR elapsed time, AI preparation/sample/first-response time when available, wall time, transcription, WER, term/negation presence, and unrelated glossary terms. C++ semantic criteria require human review; token/keyword matches do not certify correctness. Silence has an unexpected-word count instead of a misleading zero-reference WER. Zero unexpected words is the acceptance criterion for silence. Inspect per-fixture regressions and negations, not just mean WER.
 
 The JSON `passed` flag and process exit code indicate successful execution, parseable diagnostics and the AI budget check. They **do not certify transcription quality or semantic correctness**. Review the quality fields, silence criterion and C++ rubric explicitly before accepting a candidate.
+
+With `--warm-ai`, one invocation runs the fixed development question followed by the fixed holdout batch on the same protected static seed. Each question needs a fresh explicit submission, fresh context and a finite deadline. The diagnostic clears per-question buffers after each response and revokes the worker at the end. Production limits reuse to the same confirmed call and task for60 seconds after a result, and discards it on Stop, source/task changes or errors. No request or service poll runs while parked. This reduces repeated preparation; it does not guarantee faster model inference or a faster first response.
 
 Windows memory is sampled every 50 ms for the diagnostic process and descendants: Whisper is included when observed; a newly spawned Codex daemon may also be included, a pre-existing shared daemon is excluded. Working set and private commit are distinct, sampled maxima, not allocation totals or exact OS peaks. This does not measure GPU VRAM, idle NotchLite, or total subscription usage. Very short processes may have no observation and report null. Cold/warm state and loading time affect comparisons; repeat only when a specific unresolved concern justifies it.
 

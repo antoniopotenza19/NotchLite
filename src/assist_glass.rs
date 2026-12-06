@@ -45,9 +45,12 @@ pub fn apply(hwnd:HWND,dpi:u32,graphite:bool)->bool {
     let saver=unsafe{GetSystemPowerStatus(&mut power)}.ok().map(|_|power.SystemStatusFlag!=0);
     let contrast=contrast_setting();
     let enabled=graphite&&version_ok&&supported(version.dwMajorVersion,version.dwBuildNumber,composing,transparency_enabled(),contrast,saver);
+    // Opaque fallback still uses the dark custom frame. This request must not
+    // depend on transparency, battery saver, or system-backdrop availability.
+    let dark_frame=BOOL(i32::from(graphite&&contrast==Some(false)));
+    let _=attributes(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark_frame);
     let mut accepted=false;
     if enabled {
-        let _=attributes(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&BOOL(1));
         let _=attributes(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&DWMWCP_ROUND);
         // Documented DWM frame roles; text editors remain opaque in the caller.
         let _=attributes(hwnd,DWMWA_CAPTION_COLOR,&assist_style::BODY);

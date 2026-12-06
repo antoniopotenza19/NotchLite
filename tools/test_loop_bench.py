@@ -72,6 +72,19 @@ class HarnessTests(unittest.TestCase):
                     self.assertEqual(bench.main(['--output', str(Path(temporary)/'report'), '--binary', str(binary),
                                                  '--enable-ai']), 1)
 
+    def test_seed_reuse_probe_requires_explicit_ai_and_is_one_bounded_invocation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)/'no-execution'
+            with self.assertRaises(SystemExit):
+                bench.main(['--output', str(output), '--warm-ai'])
+            self.assertFalse(output.exists())
+            binary=Path(temporary)/'fake.exe';binary.write_bytes(b'not executable')
+            result={'passed': True, 'diagnostic': {'usefulRequests': 2, 'diagnosticPassed': True}}
+            with patch.object(bench,'invoke',return_value=result) as invoke:
+                self.assertEqual(bench.main(['--output',str(output),'--binary',str(binary),'--enable-ai','--warm-ai']),0)
+                self.assertEqual(invoke.call_count,1)
+                self.assertEqual(invoke.call_args.args[1],['--call-loop-warm-check'])
+
 
 if __name__ == '__main__':
     unittest.main()
