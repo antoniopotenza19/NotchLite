@@ -10,7 +10,7 @@ Titolo, stato e lingua condividono una baseline ottenuta dalle metriche dei font
 
 318 test e build release locked/offline su input congelati; 17 fixture native e tre render intermedi. Il verificatore indipendente ha scelto prima dell'implementazione un caso con origine negativa, posizione automatica, risposta C++ multilinea e selezione attiva. Le dimensioni passano da 560 × 360 a 820 × 520, 300 × 320, 680 × 440, 420 × 360 e 520 × 440; seguono annullamento, perdita cattura e commit. Si misurano regione reale, due editor nativi, testo/selezione, baseline GDI, alfa255 e affinità0x11. Le geometrie pure coprono DPI96/120/144/192; le fixture native usano96DPI.
 
-[Dati](EVIDENCE.json), [correzione riutilizzabile](MEMORY.json), [direzione e alternative](DIRECTION.md). I render non sono schermate del desktop e non provano la fluidità fisica durante un trascinamento né la resa di un client di condivisione. Nessuna call, registrazione, microfono, inferenza AI o nuova misura RAM. La copia installata0.1.37 è ancora in uso: la0.1.38 è pronta, ma non è stata sovrascritta.
+[Dati](EVIDENCE.json), [correzione riutilizzabile](MEMORY.json), [direzione e alternative](DIRECTION.md). I render non sono schermate del desktop e non provano la fluidità fisica durante un trascinamento né la resa di un client di condivisione. Nessuna call, registrazione, microfono, inferenza AI o nuova misura RAM. Copia installata aggiornata alla0.1.38 dopo la chiusura da parte dell’utente. Backup0.1.37 e impronte del profilo/manifest Whisper verificati; app non avviata. [Ricevuta sintetica](INSTALL-RECEIPT.json).
 
 ## Metodo
 

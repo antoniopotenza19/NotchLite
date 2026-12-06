@@ -1827,8 +1827,8 @@
   "normalAppStarted": false,
   "desktopUsed": false,
   "audioOrAIInvoked": false,
-  "installed": false,
-  "installationStatus": "ready; installed0.1.37 still running",
+  "installed": true,
+  "installationStatus": "installed after user closed0.1.37; backup verified, settings and Whisper manifest unchanged; app not started",
   "physicalCompositorMotionVerified": false,
   "ramMeasured": false,
   "coverage": [
