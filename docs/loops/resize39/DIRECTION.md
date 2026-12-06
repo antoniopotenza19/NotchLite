@@ -65,4 +65,3 @@ Risultati: `Animation / Reduced Motion` (High), `Animation / Excessive Motion` (
 ## Consegna
 
 Questa nota è l'unico file di mia competenza nell'iterazione39. Nessuna modifica di prodotto, build, nuova esecuzione nativa, acquisizione desktop, chiamata audio o richiesta AI effettuata. Il coordinatore sceglie l'implementazione e conduce le prove; il verificatore indipendente mantiene separata la valutazione del caso nuovo.
-
