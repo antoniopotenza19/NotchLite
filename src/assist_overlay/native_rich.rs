@@ -110,7 +110,10 @@ fn at_end(hwnd:HWND)->bool {unsafe{
     let height=((i64::from(format.Base.yHeight.max(1))*i64::from(GetDpiForWindow(hwnd).max(1))+1439)/1440).max(1);
     last.y>=rect.top-2&&i64::from(last.y)+height<=i64::from(rect.bottom)+2
 }}
-fn scroll_to_bottom(hwnd:HWND){unsafe{
+/// Keep an intentionally scrolled overflow reader at its end through a resize.
+/// Content that already fits and manually scrolled middle text retain their anchor.
+pub(super) fn follow_end_on_resize(hwnd:HWND)->bool{scroll(hwnd).y>0&&at_end(hwnd)}
+pub(super) fn scroll_to_bottom(hwnd:HWND){unsafe{
     // EM_SCROLLCARET depends on keyboard focus. A call reader often leaves
     // focus on Stop, so calculate the bottom position from native geometry.
     let lines=SendMessageW(hwnd,EM_GETLINECOUNT,WPARAM(0),LPARAM(0)).0.clamp(1,MAX_UNITS as isize+1);

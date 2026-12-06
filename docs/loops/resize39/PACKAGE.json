@@ -1,0 +1,11 @@
+{
+  "archive": "NotchLite-portatile.zip",
+  "sha256": "8ce2a035986fd58bd0cc2e4a79e2606bab4b6f6320a258b90332c1c1348d90a4",
+  "bytes": 2022368,
+  "binary": {
+    "sha256": "f82967d7ca5f71d0a1c25d6327736e2ce3c6f0c6a798d77a0382eefc451fe36a",
+    "bytes": 2850816
+  },
+  "zipCrcPassed": true,
+  "normalAppStarted": false
+}

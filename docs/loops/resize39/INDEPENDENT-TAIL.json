@@ -1,0 +1,255 @@
+{
+  "case": "near-tail-last-visible-line-and-minimum-ASCII-answer",
+  "casePassed": true,
+  "failures": [],
+  "tailFrames": [
+    {
+      "size": [
+        560,
+        440
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "viewport": [
+        0,
+        168
+      ],
+      "lastLineBox": [
+        144,
+        168
+      ],
+      "visibleNativeLineBoxes": [
+        [
+          0,
+          24
+        ],
+        [
+          24,
+          48
+        ],
+        [
+          48,
+          72
+        ],
+        [
+          72,
+          96
+        ],
+        [
+          96,
+          120
+        ],
+        [
+          120,
+          144
+        ],
+        [
+          144,
+          168
+        ]
+      ]
+    },
+    {
+      "size": [
+        300,
+        320
+      ],
+      "scrollPixels": [
+        0,
+        888
+      ],
+      "viewport": [
+        0,
+        72
+      ],
+      "lastLineBox": [
+        48,
+        72
+      ],
+      "visibleNativeLineBoxes": [
+        [
+          0,
+          24
+        ],
+        [
+          24,
+          48
+        ],
+        [
+          48,
+          72
+        ]
+      ]
+    },
+    {
+      "size": [
+        560,
+        440
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "viewport": [
+        0,
+        168
+      ],
+      "lastLineBox": [
+        144,
+        168
+      ],
+      "visibleNativeLineBoxes": [
+        [
+          0,
+          24
+        ],
+        [
+          24,
+          48
+        ],
+        [
+          48,
+          72
+        ],
+        [
+          72,
+          96
+        ],
+        [
+          96,
+          120
+        ],
+        [
+          120,
+          144
+        ],
+        [
+          144,
+          168
+        ]
+      ]
+    },
+    {
+      "size": [
+        300,
+        360
+      ],
+      "scrollPixels": [
+        0,
+        840
+      ],
+      "viewport": [
+        0,
+        120
+      ],
+      "lastLineBox": [
+        96,
+        120
+      ],
+      "visibleNativeLineBoxes": [
+        [
+          0,
+          24
+        ],
+        [
+          24,
+          48
+        ],
+        [
+          48,
+          72
+        ],
+        [
+          72,
+          96
+        ],
+        [
+          96,
+          120
+        ]
+      ]
+    },
+    {
+      "size": [
+        560,
+        440
+      ],
+      "scrollPixels": [
+        0,
+        792
+      ],
+      "viewport": [
+        0,
+        168
+      ],
+      "lastLineBox": [
+        144,
+        168
+      ],
+      "visibleNativeLineBoxes": [
+        [
+          0,
+          24
+        ],
+        [
+          24,
+          48
+        ],
+        [
+          48,
+          72
+        ],
+        [
+          72,
+          96
+        ],
+        [
+          96,
+          120
+        ],
+        [
+          120,
+          144
+        ],
+        [
+          144,
+          168
+        ]
+      ]
+    }
+  ],
+  "asciiPixelStrip": [
+    {
+      "name": "before",
+      "pngSha256": "ff0794cb7f208672941c26ad8f6fbc666c5af2a29f81dafec9e8e8eb4bbb42cf",
+      "strip": [
+        24,
+        154,
+        276,
+        166
+      ],
+      "nonBodyPixels": 289
+    },
+    {
+      "name": "after",
+      "pngSha256": "b5342150cc7bb3e8ad3a57cb14832382ca51fc03b4ac5b106faba571c62987b3",
+      "strip": [
+        24,
+        154,
+        276,
+        166
+      ],
+      "nonBodyPixels": 0
+    }
+  ],
+  "nativeRedMetadataSha256": "6b957a5fcb29baa36ac082779b1a6c8eb2d2e52a307bf74f06fa8e88e2de4e77",
+  "finalMetadataSha256": "64e91f7856780c6bdda5b1e442a8c5e328c62cbea77b738a121592ce1aac61f8",
+  "reviewerNativeExecution": false,
+  "limits": [
+    "Native line boxes, not universal Unicode fallback glyph-ink bounds",
+    "ASCII screenshot inspected separately; pixel strip proves lower partial fragment removed, not all text content",
+    "No physical compositor or real-call verification"
+  ]
+}

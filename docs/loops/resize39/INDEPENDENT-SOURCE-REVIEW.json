@@ -1,0 +1,65 @@
+{
+  "verdict": "PASS within owned hidden native UI scope",
+  "newBlockingFindings": [],
+  "reviewedSourcesMatchFinalValidation": {
+    "src/assist_overlay.rs": "49d083fa0878463d74f50ef577737c82c1c8f79897d4ee0239ad1f6b6aa9482a",
+    "src/assist_overlay/native_rich.rs": "9453cbaa13f2173ac816ee466adff8d0fa52a8145aef3abefade6d0c73359112",
+    "src/assist_overlay/render_check.rs": "9f7909af827d726eb1dbcfa65cea8c0dee151664fc7b2e65cb3cedd65924aaa6"
+  },
+  "evidence": {
+    "main": "independent-green/receipt.json",
+    "tail": "independent-green/tail.json",
+    "baselineRed": "independent-red/receipt.json",
+    "tailRed": "independent-tail-red/receipt.json"
+  },
+  "intermediatePngs": [
+    {
+      "path": "native-final/response-resize-0.png",
+      "dimensions": [
+        820,
+        520
+      ],
+      "bmpSha256": "c7fe7507fb55e62eff75bbc334f7d536d5403649f8294106e3486f215f31e567",
+      "pngSha256": "49da78c3ca995d8607e5b139667aaecaaad863d62771666a2a03db67d7477dda",
+      "losslessPng": true
+    },
+    {
+      "path": "native-final/response-resize-1.png",
+      "dimensions": [
+        300,
+        320
+      ],
+      "bmpSha256": "cb070a25c706366d7d53ca6841a9c784c48059773a2daa67cbe8261fbaeb1824",
+      "pngSha256": "b5342150cc7bb3e8ad3a57cb14832382ca51fc03b4ac5b106faba571c62987b3",
+      "losslessPng": true
+    },
+    {
+      "path": "native-final/response-resize-2.png",
+      "dimensions": [
+        680,
+        440
+      ],
+      "bmpSha256": "f4f31ca3d4b8fbce01a6271d95f31511b8edb470332cedba4667ebfc4e55cdec",
+      "pngSha256": "5ab37e198f048d05654d7c89e13e3ef09e04e84e45f79660533da9dc327fa65b",
+      "losslessPng": true
+    }
+  ],
+  "sourceReview": [
+    "Short-label comparison uses bounded stack buffer and does not cache editable content",
+    "Visibility/enabled checks retain native requested-state semantics for dashboard and call callers",
+    "Child geometry comparison is call-only; native Controls combo closed/dropdown height remains outside blanket no-work claim",
+    "Reader tail intent is sampled before child resize; existing at_end plus positive scroll gates follow; scroll_to_bottom preserves selection",
+    "Actual row-box oracle replaces both incorrect WM_GETFONT metric and possibly mixed SCF_SELECTION font; no all-Unicode ink claim"
+  ],
+  "correctionMemory": {
+    "example": "At560x440 the last native row144..168 fits viewport0..168; after shrink to300x320 its origin stayed144 while viewport ended72. After follow-end fix it becomes48..72.",
+    "scope": "Already-scrolled overflow native RichEdit at tail during layout resize; middle reading anchor is preserved separately",
+    "proof": "tail.json five native steps, source helpers and unchanged32-repeat main case. Font tmHeight25 with24leading is not an authoritative ink-clipping oracle."
+  },
+  "limitations": [
+    "Physical compositor smoothness, FPS, latency and RAM were not measured",
+    "No desktop, real pointer, native app execution, audio or AI by reviewer",
+    "Native row boxes verified; ASCII code PNGs separately inspected and lower fragment strip checked; arbitrary Unicode fallback ink is not certified",
+    "Operation counts cover the selected mutation messages and workload, not all API reads or every Controls layout"
+  ]
+}

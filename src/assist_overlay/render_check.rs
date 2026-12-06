@@ -6,10 +6,14 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Component,Path,PathBuf,Prefix};
 use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,DPI_AWARENESS_CONTEXT};
-use windows::Win32::UI::Controls::{EM_GETRECT,EM_GETLINECOUNT,EM_LINEINDEX,EM_POSFROMCHAR,RichEdit as re};
+use windows::Win32::UI::Controls::{EM_GETRECT,EM_GETLINECOUNT,EM_LINEINDEX,EM_POSFROMCHAR,EM_SETRECTNP,RichEdit as re};
+use windows::Win32::UI::Shell::{DefSubclassProc,RemoveWindowSubclass,SetWindowSubclass};
 
 thread_local!{static ACTIVE:Cell<bool>=const{Cell::new(false)};static LAYOUT_PERSISTS:Cell<u32>=const{Cell::new(0)};}
 thread_local!{static RESIZE_REDRAW:Cell<(u64,i32,i32,u32,bool)>=const{Cell::new((0,0,0,0,false))};}
+thread_local!{static REGION_REPLACES:Cell<u64>=const{Cell::new(0)};}
+/// Count the real production SetWindowRgn call, never an inferred replacement.
+pub(super) fn record_region_replace(){if active(){REGION_REPLACES.with(|count|count.set(count.get().saturating_add(1)));}}
 pub(super) fn record_resize_redraw(width:i32,height:i32,flags:u32,accepted:bool){
     if active(){RESIZE_REDRAW.with(|value|value.set((value.get().0.saturating_add(1),width,height,flags,accepted)));}
 }
@@ -23,6 +27,8 @@ impl FixtureScope{
     fn new()->Self{
         ACTIVE.with(|flag|flag.set(true));
         LAYOUT_PERSISTS.with(|count|count.set(0));
+        REGION_REPLACES.with(|count|count.set(0));
+        RESIZE_REDRAW.with(|value|value.set((0,0,0,0,false)));
         Self{dpi:unsafe{SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)}}
     }
 }
@@ -179,6 +185,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
         window.call(&view);
         let shell_regression=if request.state=="response"{Some(shell_regression(&window)?)}else{None};
         let resize_regression=if request.state=="response"{Some(resize38_regression(&window,&request.output)?)}else{None};
+        let resize39=if request.state=="response"{Some(resize39_regression(&window)?)}else{None};
+        let near_tail39=if request.state=="response"{Some(resize39_tail_regression(&window)?)}else{None};
         let answer_presentation=if matches!(request.state.as_str(),"response"|"response-expanded"|"small-busy"){
             Some(response_regression(&window,&view,request.state=="response-expanded")?)
         }else{None};
@@ -286,6 +294,8 @@ pub(super) fn run()->std::result::Result<bool,String>{
             metadata["nativeFramePolicy"]=serde_json::json!({"accepted":nc_read&&!nc_enabled.as_bool(),"productionApplyHook":true,"directPolicySetter":false,"nonClientRenderingEnabled":nc_enabled.as_bool(),"getterSucceeded":nc_read,"compositorVerified":false});
             metadata["nativeLayeredComposition"]=composition_snapshot(&window,true)?;
             metadata["resize38Regression"]=resize_regression.clone().unwrap_or(serde_json::Value::Null);
+            metadata["resize39Regression"]=resize39.clone().unwrap_or(serde_json::Value::Null);
+            metadata["nearTail39Regression"]=near_tail39.clone().unwrap_or(serde_json::Value::Null);
             metadata["headerBaselineRegression"]=header_baseline(&window)?;
             metadata["nativeWindowRegionBands"]=serde_json::json!(region_bands(region.0)?);
             metadata["exportAlpha"]=serde_json::json!({"format":"BMP V5 RGBA bitfields","insideRegion":255,"outsideRegion":[0,0,0,0],"maskSource":"GetWindowRgn / PtInRegion","focusStyle":"accent underline for normal graphite"});
@@ -369,6 +379,189 @@ fn resize38_regression(window:&OverlayWindow,output:&Path)->Result<serde_json::V
     size.restore(&original_snapshot);SetWindowPos(window.hwnd,None,original.left,original.top,original.width(),original.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;window.call(&previous_view);
     check(window.state.queue.actions.borrow().is_empty(),"Resize queued an audio or AI action")?;
     Ok(serde_json::json!({"reachableBottomRight":true,"frames":frames,"leftTopAnchorStable":true,"cancelAndCaptureLossRestore":true,"noPerMoveWrites":true,"releaseWritesOnce":true,"placementRefreshKeepsPosition":true,"intermediatePaints":3,"physicalCompositorMotionVerified":false}))
+}}
+
+// Diagnostic subclasses are attached only to this fixture's owned windows.
+// Keep their backing allocation alive until every subclass has been removed.
+const RESIZE39_SUBCLASS:usize=0x4e4c3339;
+struct Resize39Messages{parent:HWND,counts:Cell<[u64;9]>}
+struct Resize39Probe{windows:Vec<HWND>,messages:Box<Resize39Messages>}
+impl Resize39Probe{
+    fn new(window:&OverlayWindow)->Result<Self>{unsafe{
+        let mut probe=Self{windows:Vec::new(),messages:Box::new(Resize39Messages{parent:window.hwnd,counts:Cell::new([0;9])})};
+        let children:Vec<HWND>=window.state.controls.borrow().iter().map(|(_,child)|*child).collect();
+        for hwnd in std::iter::once(window.hwnd).chain(children){
+            if !SetWindowSubclass(hwnd,Some(resize39_procedure),RESIZE39_SUBCLASS,(&*probe.messages as *const Resize39Messages)as usize).as_bool(){return Err(Error::from_win32());}
+            probe.windows.push(hwnd);
+        }Ok(probe)
+    }}
+    fn snapshot(&self)->[u64;11]{
+        let native=self.messages.counts.get();let mut result=[0;11];result[..9].copy_from_slice(&native);
+        result[9]=RESIZE_REDRAW.with(|value|value.get().0);result[10]=REGION_REPLACES.with(Cell::get);result
+    }
+}
+impl Drop for Resize39Probe{fn drop(&mut self){unsafe{for hwnd in self.windows.drain(..){let _=RemoveWindowSubclass(hwnd,Some(resize39_procedure),RESIZE39_SUBCLASS);}}}}
+unsafe extern "system" fn resize39_procedure(hwnd:HWND,message:u32,wparam:WPARAM,lparam:LPARAM,_id:usize,data:usize)->LRESULT{
+    if let Some(probe)=(data as *const Resize39Messages).as_ref(){
+        let child=hwnd!=probe.parent;
+        let index=match(message,child){
+            (WM_WINDOWPOSCHANGING,false)=>Some(0),(WM_WINDOWPOSCHANGING,true)=>Some(1),
+            (WM_SETTEXT,true)=>Some(2),(EM_SETRECT,true)=>Some(3),(EM_SETRECTNP,true)=>Some(4),
+            (WM_SHOWWINDOW,true)=>Some(5),(WM_ENABLE,true)=>Some(6),(WM_PAINT,false)=>Some(7),(WM_PAINT,true)=>Some(8),_=>None,
+        };
+        if let Some(index)=index{let mut counts=probe.counts.get();counts[index]=counts[index].saturating_add(1);probe.counts.set(counts);}
+    }
+    DefSubclassProc(hwnd,message,wparam,lparam)
+}
+fn resize39_delta(after:[u64;11],before:[u64;11])->[u64;11]{std::array::from_fn(|i|after[i].saturating_sub(before[i]))}
+fn resize39_counts(value:[u64;11])->serde_json::Value{serde_json::json!({
+    "parentWindowPosChanging":value[0],"childWindowPosChanging":value[1],"childSetText":value[2],"childSetRect":value[3],"childSetRectNp":value[4],
+    "childShowWindow":value[5],"childEnable":value[6],"parentPaint":value[7],"childPaint":value[8],"resizeRedrawCalls":value[9],"regionReplaceCalls":value[10]
+})}
+fn resize39_no_work(value:[u64;11])->bool{[0,1,2,3,4,5,6,9,10].into_iter().all(|i|value[i]==0)}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct Resize39Reader{bounds:[i32;4],format:[i32;4],selection:[i32;2],scroll:[i32;2],first_line:isize,first_char:isize,lines:isize}
+impl Resize39Reader{
+    fn read(hwnd:HWND,parent:HWND)->Result<Self>{unsafe{
+        let mut bounds=RECT::default();GetWindowRect(hwnd,&mut bounds)?;
+        let mut points=[POINT{x:bounds.left,y:bounds.top},POINT{x:bounds.right,y:bounds.bottom}];MapWindowPoints(HWND::default(),parent,&mut points);
+        let mut format=RECT::default();SendMessageW(hwnd,EM_GETRECT,WPARAM(0),LPARAM((&mut format as *mut RECT)as isize));
+        let mut selection=re::CHARRANGE::default();SendMessageW(hwnd,re::EM_EXGETSEL,WPARAM(0),LPARAM((&mut selection as *mut re::CHARRANGE)as isize));
+        let mut scroll=POINT::default();SendMessageW(hwnd,re::EM_GETSCROLLPOS,WPARAM(0),LPARAM((&mut scroll as *mut POINT)as isize));
+        let first_line=SendMessageW(hwnd,EM_GETFIRSTVISIBLELINE,WPARAM(0),LPARAM(0)).0;
+        let first_char=SendMessageW(hwnd,EM_LINEINDEX,WPARAM(first_line.max(0)as usize),LPARAM(0)).0;
+        Ok(Self{bounds:[points[0].x,points[0].y,points[1].x,points[1].y],format:[format.left,format.top,format.right,format.bottom],selection:[selection.cpMin,selection.cpMax],scroll:[scroll.x,scroll.y],first_line,first_char,lines:SendMessageW(hwnd,EM_GETLINECOUNT,WPARAM(0),LPARAM(0)).0})
+    }}
+    fn json(self)->serde_json::Value{serde_json::json!({"bounds":self.bounds,"formatRect":self.format,"selectionUtf16":self.selection,"scrollPixels":self.scroll,"firstVisibleLine":self.first_line,"firstVisibleChar":self.first_char,"nativeLineCount":self.lines})}
+    fn restore_view(self,hwnd:HWND){unsafe{
+        let selection=re::CHARRANGE{cpMin:self.selection[0],cpMax:self.selection[1]};SendMessageW(hwnd,re::EM_EXSETSEL,WPARAM(0),LPARAM((&selection as *const re::CHARRANGE)as isize));
+        let scroll=POINT{x:self.scroll[0],y:self.scroll[1]};SendMessageW(hwnd,re::EM_SETSCROLLPOS,WPARAM(0),LPARAM((&scroll as *const POINT)as isize));
+    }}
+}
+fn resize39_native_rows(hwnd:HWND,reader:Resize39Reader)->Result<serde_json::Value>{unsafe{
+    let mut client=RECT::default();GetClientRect(hwnd,&mut client)?;
+    let mut paragraph=re::PARAFORMAT2{Base:re::PARAFORMAT{cbSize:std::mem::size_of::<re::PARAFORMAT2>()as u32,..Default::default()},..Default::default()};
+    SendMessageW(hwnd,re::EM_GETPARAFORMAT,WPARAM(0),LPARAM((&mut paragraph as *mut re::PARAFORMAT2)as isize));
+    let mut origins=[POINT::default();2];
+    for(line,origin)in origins.iter_mut().enumerate(){
+        let index=SendMessageW(hwnd,EM_LINEINDEX,WPARAM(line),LPARAM(0)).0;
+        if index<0{return Err(Error::new(E_FAIL,"Resize39 requires two native lines for its row oracle"));}
+        SendMessageW(hwnd,EM_POSFROMCHAR,WPARAM((origin as *mut POINT)as usize),LPARAM(index));
+    }
+    let advance=origins[1].y-origins[0].y;
+    if advance<=0{return Err(Error::new(E_FAIL,"Resize39 native line advance is invalid"));}
+    let mut positions=Vec::new();
+    for line in reader.first_line.saturating_sub(1).max(0)..(reader.first_line+16).min(reader.lines){
+        let index=SendMessageW(hwnd,EM_LINEINDEX,WPARAM(line as usize),LPARAM(0)).0;
+        let mut point=POINT{x:i32::MIN,y:i32::MIN};SendMessageW(hwnd,EM_POSFROMCHAR,WPARAM((&mut point as *mut POINT)as usize),LPARAM(index));
+        positions.push(serde_json::json!({"line":line,"utf16Index":index,"x":point.x,"y":point.y,"lineBoxBottom":point.y+advance,"lineBoxIntersectsFormattingRect":point.y<reader.format[3]&&point.y+advance>reader.format[1],"lineBoxFitsFormattingRect":point.y>=reader.format[1]&&point.y+advance<=reader.format[3]}));
+    }
+    Ok(serde_json::json!({"clientRect":[client.left,client.top,client.right,client.bottom],"formatRect":reader.format,"nativeDpi":GetDpiForWindow(hwnd),"paragraphTwips":paragraph.dyLineSpacing,"paragraphRule":paragraph.bLineSpacingRule,"lineMetricSource":"Actual adjacent EM_POSFROMCHAR native row origins","lineAdvancePixels":advance,"inkBoundsVerified":false,"note":"Native row boxes, not per-glyph Unicode fallback ink bounds. ASCII-code pixels are reviewed separately; neither WM_GETFONT nor a possibly mixed SCF_SELECTION face is an authoritative ink oracle.","visibleNeighborhood":positions,"nativeTypography":native_rich::describe(hwnd)}))
+}}
+
+fn resize39_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
+    let check=|ok:bool,message:&str|->Result<()>{if ok{Ok(())}else{Err(Error::new(E_FAIL,message.to_string()))}};
+    let bounds=||->Result<ScreenRect>{let mut r=RECT::default();GetWindowRect(window.hwnd,&mut r)?;Ok(ScreenRect{left:r.left,top:r.top,right:r.right,bottom:r.bottom})};
+    let point=|p:POINT|LPARAM((u32::from(p.x as u16)|(u32::from(p.y as u16)<<16))as isize);
+    let dpi=window.state.dpi.get();let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Resize39 state missing"))?;
+    let original=bounds()?;let original_snapshot=size.snapshot(original,None);
+    let previous_view=match &*window.state.content.borrow(){Content::Call(view)=>view.clone(),_=>return Err(Error::new(E_FAIL,"Resize39 needs a call fixture"))};
+    let original_expanded=window.state.answer_expanded.get();
+    let readers=[window.state.control(CALL_TRANSCRIPT),window.state.control(CALL_SUGGESTION)];
+    let original_readers=[Resize39Reader::read(readers[0],window.hwnd)?,Resize39Reader::read(readers[1],window.hwnd)?];
+    let result=(||->Result<serde_json::Value>{
+        let payload=(0..40).map(|i|format!("{i:02} é e\u{301} 🚀 C++")).collect::<Vec<_>>().join("\n");
+        let mut view=previous_view.clone();view.transcript=payload.clone();view.suggestion=payload;window.call(&view);
+        size.device.replace("synthetic-resize-39".into());size.position.replace(None);
+        let start=ScreenRect{left:size.work.get().left+1000,top:size.work.get().top+1000,right:size.work.get().left+1000+scale(560,dpi),bottom:size.work.get().top+1000+scale(360,dpi)};
+        SetWindowPos(window.hwnd,None,start.left,start.top,start.width(),start.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;
+        let base=size.snapshot(start,None);let raw=[text(readers[0],32768),text(readers[1],32768)];
+        for child in readers{
+            let selection=re::CHARRANGE{cpMin:3,cpMax:10};SendMessageW(child,re::EM_EXSETSEL,WPARAM(0),LPARAM((&selection as *const re::CHARRANGE)as isize));
+            let scroll=POINT{x:0,y:scale(240,dpi)};SendMessageW(child,re::EM_SETSCROLLPOS,WPARAM(0),LPARAM((&scroll as *const POINT)as isize));
+        }
+        let initial=[Resize39Reader::read(readers[0],window.hwnd)?,Resize39Reader::read(readers[1],window.hwnd)?];
+        check(initial.iter().all(|v|v.selection==[3,10]&&v.scroll[1]>0&&v.first_char>0&&v.lines==40),"Resize39 Unicode selection, middle scroll or short nonwrapping lines were not established")?;
+        let probe=Resize39Probe::new(window)?;
+        let grip=POINT{x:start.right-scale(18,dpi),y:start.bottom-scale(18,dpi)};
+        let region=Region(CreateRectRgn(0,0,0,0));GetWindowRgn(window.hwnd,region.0);
+        check(PtInRegion(region.0,grip.x-start.left,grip.y-start.top).as_bool()&&SendMessageW(window.hwnd,WM_NCHITTEST,WPARAM(0),point(grip)).0==HTBOTTOMRIGHT as isize,"Resize39 grip is unreachable")?;
+        SendMessageW(window.hwnd,WM_NCLBUTTONDOWN,WPARAM(HTBOTTOMRIGHT as usize),point(grip));
+        check(window.state.pointer.get().is_some(),"Resize39 pointer gesture did not start")?;
+        let move_size=|width:i32,height:i32|{let mut p=POINT{x:start.left+scale(width,dpi)-scale(18,dpi),y:start.top+scale(height,dpi)-scale(18,dpi)};ScreenToClient(window.hwnd,&mut p);SendMessageW(window.hwnd,WM_MOUSEMOVE,WPARAM(1),point(p));};
+        let mut steps=Vec::new();let(mut repeat_quiet,mut selection_retained,mut anchor_stable,mut no_wrap,mut repeat_view_stable)=(true,true,true,true,true);
+        for(width,height)in [(419,360),(420,440),(499,360),(500,440),(300,320),(560,360),(500,440),(560,360)]{
+            let before=probe.snapshot();move_size(width,height);let changed=resize39_delta(probe.snapshot(),before);
+            let changed_readers=[Resize39Reader::read(readers[0],window.hwnd)?,Resize39Reader::read(readers[1],window.hwnd)?];
+            let mut repeated=Vec::new();let repeat_start=probe.snapshot();let mut this_repeat_stable=true;
+            for _ in 0..4{let before=probe.snapshot();move_size(width,height);let delta=resize39_delta(probe.snapshot(),before);repeat_quiet&=resize39_no_work(delta);repeated.push(resize39_counts(delta));
+                this_repeat_stable&=Resize39Reader::read(readers[0],window.hwnd)?==changed_readers[0]&&Resize39Reader::read(readers[1],window.hwnd)?==changed_readers[1];}
+            repeat_view_stable&=this_repeat_stable;
+            let r=bounds()?;let region=Region(CreateRectRgn(0,0,0,0));GetWindowRgn(window.hwnd,region.0);let mut region_rect=RECT::default();GetRgnBox(region.0,&mut region_rect);
+            let retained=(0..2).all(|i|text(readers[i],32768)==raw[i]&&changed_readers[i].selection==initial[i].selection);selection_retained&=retained;
+            let anchored=r.left==start.left&&r.top==start.top&&r.width()==scale(width,dpi)&&r.height()==scale(height,dpi);anchor_stable&=anchored;
+            let unwrapped=changed_readers.iter().all(|v|v.lines==40);no_wrap&=unwrapped;
+            steps.push(serde_json::json!({"requestedDip":[width,height],"bounds":[r.left,r.top,r.right,r.bottom],"changedCounts":resize39_counts(changed),"repeatedCounts":repeated,"repeatedTotal":resize39_counts(resize39_delta(probe.snapshot(),repeat_start)),"repeatsPreserveNativeView":this_repeat_stable,"rawAndUtf16SelectionRetained":retained,"leftTopAnchorStable":anchored,"nonwrappingFortyLines":unwrapped,"readers":[changed_readers[0].json(),changed_readers[1].json()],"nativeReaderRows":[resize39_native_rows(readers[0],changed_readers[0])?,resize39_native_rows(readers[1],changed_readers[1])?],"nativeWindowRegionBands":region_bands(region.0)?,"regionBounds":[region_rect.left,region_rect.top,region_rect.right,region_rect.bottom],"roundedCacheMatches":window.state.rounded_size.get()==(r.width(),r.height(),dpi),"header":header_baseline(window)?,"composition":composition_snapshot(window,true)?}));
+        }
+        let saves=LAYOUT_PERSISTS.with(Cell::get);let escape=translate_message(&MSG{hwnd:readers[1],message:WM_KEYDOWN,wParam:WPARAM(0x1b),..Default::default()});
+        let metadata_restored=bounds()?==start&&size.preferred.get()==base.preferred&&*size.position.borrow()==base.position&&*size.device.borrow()==base.device&&size.work.get()==base.work&&size.changed.get()==base.changed&&size.position_changed.get()==base.position_changed&&!size.sizing.get()&&window.state.pointer.get().is_none();
+        let final_readers=[Resize39Reader::read(readers[0],window.hwnd)?,Resize39Reader::read(readers[1],window.hwnd)?];
+        let end_anchor=(0..2).all(|i|final_readers[i].first_char==initial[i].first_char&&final_readers[i].scroll==initial[i].scroll);
+        Ok(serde_json::json!({"syntheticFixtureOnly":true,"negativeOrigin":start.left<0&&start.top<0,"nativeMessagesObservedWithOwnedWindowSubclasses":true,"countsAreActualMessagesNotInferredGeometry":true,"unicodePayload":"40 short lines containing é, e + combining acute, and a surrogate-pair rocket","initialReaders":[initial[0].json(),initial[1].json()],"steps":steps,"sameSizeRepeatsNoWork":repeat_quiet,"sameSizeRepeatsPreserveNativeView":repeat_view_stable,"rawAndUtf16SelectionRetained":selection_retained,"leftTopAnchorStable":anchor_stable,"nonwrappingFortyLines":no_wrap,"escapeHandled":escape,"escapeRestoresGeometryPreferenceAndMetadata":metadata_restored,"escapeDoesNotPersist":LAYOUT_PERSISTS.with(Cell::get)==saves,"returnToOriginalSizeRestoresReadingAnchor":end_anchor,"finalReaders":[final_readers[0].json(),final_readers[1].json()],"audioAiActionsQueued":!window.state.queue.actions.borrow().is_empty(),"physicalCompositorMotionVerified":false,"paintCountsExcludeWmPrint":true}))
+    })();
+    // Restore the caller's fixture even when an instrumentation/setup API fails.
+    if window.state.pointer.get().is_some(){let _=shell::finish(window.hwnd,&window.state,false);}
+    size.restore(&original_snapshot);SetWindowPos(window.hwnd,None,original.left,original.top,original.width(),original.height(),SWP_NOZORDER|SWP_NOACTIVATE)?;
+    window.state.answer_expanded.set(original_expanded);window.call(&previous_view);
+    for(i,child)in readers.into_iter().enumerate(){original_readers[i].restore_view(child);}
+    result
+}}
+
+/// A separate tail case leaves the measured eight-size message sequence intact.
+fn resize39_tail_regression(window:&OverlayWindow)->Result<serde_json::Value>{unsafe{
+    let bounds=||->Result<ScreenRect>{let mut r=RECT::default();GetWindowRect(window.hwnd,&mut r)?;Ok(ScreenRect{left:r.left,top:r.top,right:r.right,bottom:r.bottom})};
+    let size=window.state.resize.as_ref().ok_or_else(||Error::new(E_FAIL,"Near-tail39 resize state missing"))?;
+    let original=bounds()?;let original_snapshot=size.snapshot(original,None);
+    let previous_view=match &*window.state.content.borrow(){Content::Call(view)=>view.clone(),_=>return Err(Error::new(E_FAIL,"Near-tail39 needs a call fixture"))};
+    let original_expanded=window.state.answer_expanded.get();let readers=[window.state.control(CALL_TRANSCRIPT),window.state.control(CALL_SUGGESTION)];
+    let original_readers=[Resize39Reader::read(readers[0],window.hwnd)?,Resize39Reader::read(readers[1],window.hwnd)?];
+    let result=(||->Result<serde_json::Value>{
+        let mut view=previous_view.clone();view.suggestion=(0..40).map(|i|format!("{i:02} é e\u{301} 🚀 C++")).collect::<Vec<_>>().join("\n");window.call(&view);
+        size.device.replace("synthetic-near-tail-39".into());size.position.replace(None);
+        let(left,top)=(size.work.get().left+1000,size.work.get().top+1000);let dpi=window.state.dpi.get();let answer=readers[1];
+        let place=|width,height|SetWindowPos(window.hwnd,None,left,top,scale(width,dpi),scale(height,dpi),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS);
+        place(560,440)?;
+        let selection=re::CHARRANGE{cpMin:3,cpMax:10};SendMessageW(answer,re::EM_EXSETSEL,WPARAM(0),LPARAM((&selection as *const re::CHARRANGE)as isize));
+        let before_scroll=Resize39Reader::read(answer,window.hwnd)?;let native_dpi=GetDpiForWindow(answer).max(1);
+        let requested_scroll=POINT{x:0,y:(40*scale(24,native_dpi)-(before_scroll.format[3]-before_scroll.format[1])).max(0)};
+        SendMessageW(answer,re::EM_SETSCROLLPOS,WPARAM(0),LPARAM((&requested_scroll as *const POINT)as isize));
+        let raw=text(answer,32768);let initial=Resize39Reader::read(answer,window.hwnd)?;
+        if raw.is_none()||initial.lines!=40||initial.selection!=[3,10]||initial.scroll[1]<=0{return Err(Error::new(E_FAIL,"Near-tail39 Unicode, selection or initial native scroll setup failed"));}
+        let snapshot=|requested:[i32;2]|->Result<serde_json::Value>{
+            let reader=Resize39Reader::read(answer,window.hwnd)?;let native=resize39_native_rows(answer,reader)?;
+            let last_line=reader.lines.saturating_sub(1).max(0);let last_index=SendMessageW(answer,EM_LINEINDEX,WPARAM(last_line as usize),LPARAM(0)).0;
+            let length_options=re::GETTEXTLENGTHEX{flags:re::GTL_PRECISE|re::GTL_NUMCHARS,codepage:1200};
+            let end_index=SendMessageW(answer,re::EM_GETTEXTLENGTHEX,WPARAM((&length_options as *const re::GETTEXTLENGTHEX)as usize),LPARAM(0)).0;
+            let mut last=POINT{x:i32::MIN,y:i32::MIN};let mut end=last;
+            SendMessageW(answer,EM_POSFROMCHAR,WPARAM((&mut last as *mut POINT)as usize),LPARAM(last_index));
+            SendMessageW(answer,EM_POSFROMCHAR,WPARAM((&mut end as *mut POINT)as usize),LPARAM(end_index));
+            let line_advance=native["lineAdvancePixels"].as_i64().unwrap_or(0)as i32;
+            let last_visible=last.y>=reader.format[1]&&last.y+line_advance<=reader.format[3];
+            let no_partial=native["visibleNeighborhood"].as_array().is_some_and(|rows|rows.iter().all(|row|row["lineBoxIntersectsFormattingRect"]!=true||row["lineBoxFitsFormattingRect"]==true));
+            let r=bounds()?;
+            Ok(serde_json::json!({"requestedDip":requested,"bounds":[r.left,r.top,r.right,r.bottom],"reader":reader.json(),"nativeReaderRows":native,"rawText":text(answer,32768),"rawAndUtf16SelectionRetained":text(answer,32768)==raw&&reader.selection==initial.selection,"nativeLineCountRetained":reader.lines==40,"lastLine":{"line":last_line,"utf16Index":last_index,"origin":[last.x,last.y],"lineBoxBottom":last.y+line_advance},"end":{"utf16Index":end_index,"position":[end.x,end.y]},"lastLineVisible":last_visible,"intersectingNativeRowsFullyVisible":no_partial,"scrollChangedFromInitial":reader.scroll!=initial.scroll,"scrollDecreasedFromInitial":reader.scroll[1]<initial.scroll[1]}))
+        };
+        let mut frames=vec![snapshot([560,440])?];
+        for(width,height)in [(300,320),(560,440),(300,360),(560,440)]{place(width,height)?;frames.push(snapshot([width,height])?);}
+        let raw_retained=frames.iter().all(|frame|frame["rawAndUtf16SelectionRetained"]==true);
+        let tail_visible=frames.iter().all(|frame|frame["lastLineVisible"]==true);
+        let no_partial=frames.iter().all(|frame|frame["intersectingNativeRowsFullyVisible"]==true);
+        Ok(serde_json::json!({"syntheticFixtureOnly":true,"separateFromMeasuredResize39Workload":true,"selectionUtf16":[3,10],"initialRequestedScrollPixels":[requested_scroll.x,requested_scroll.y],"initialActualScrollPixels":initial.scroll,"onlyInitialScrollExplicitlySet":true,"frames":frames,"rawAndUtf16SelectionRetained":raw_retained,"lastLineVisibleAtEverySize":tail_visible,"intersectingNativeRowsFullyVisibleAtEverySize":no_partial,"naturalScrollClampAllowed":true,"audioAiActionsQueued":!window.state.queue.actions.borrow().is_empty(),"physicalCompositorMotionVerified":false}))
+    })();
+    size.restore(&original_snapshot);SetWindowPos(window.hwnd,None,original.left,original.top,original.width(),original.height(),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS)?;
+    window.call(&previous_view);window.state.answer_expanded.set(original_expanded);update_answer_reader(&window.state,&previous_view);
+    for(i,child)in readers.into_iter().enumerate(){original_readers[i].restore_view(child);}
+    result
 }}
 
 fn paint_intermediate(window:&OverlayWindow,output:&Path)->Result<()>{unsafe{
