@@ -1,34 +1,11 @@
-# Monitor della notch e pannelli call
+# Monitors for the notch and the call panels
 
-In **Settings > Notch monitor** scegli lo schermo della notch principale.
-Ogni clic passa al monitor successivo, incluso quello primario. Il valore
-DISPLAY1, DISPLAY2 ecc. identifica il dispositivo Windows; la scelta viene
-salvata e applicata subito, senza usare un launcher con spostamenti fissi.
-Un profilo senza preferenza usa il primario. Se lo schermo scelto viene
-scollegato, la notch torna temporaneamente al primario conservando la scelta
-per il successivo ricollegamento.
+**Settings > Notch monitor** chooses the screen for the main notch. Each click moves to the next monitor, including the primary one. The value DISPLAY1, DISPLAY2 and so on identifies the Windows device. The choice is saved and applied at once, without a launcher that moves windows by fixed amounts. A profile with no preference uses the primary monitor. If the chosen screen is disconnected, the notch goes back to the primary for the time being and keeps the preference for when the screen returns.
 
-La notch si allinea in alto al centro dell'area utilizzabile dello schermo,
-rispettando anche una barra delle applicazioni superiore. Il pannello mantiene
-la propria scala grafica corrente: questo incremento non certifica la gestione
-completa di cambi DPI diversi fra monitor. Se l'area scelta non contiene la
-finestra, la notch usa temporaneamente il primario, conservando la preferenza;
-non si avvia in una posizione tagliata.
+The notch aligns to the top centre of the usable screen area, and also respects a taskbar placed at the top. The panel keeps its current graphics scale: this increment does not certify full handling of different DPI values across monitors. If the chosen area cannot contain the window, the notch temporarily uses the primary monitor and keeps the preference; it does not start in a clipped position.
 
-**Assistant monitor** sceglie separatamente il monitor secondario dei pannelli
-chat e call. Quando la notch si trova sullo stesso monitor, i pannelli lasciano
-libera la fascia superiore che contiene l'intera notch aperta, più un margine.
-In questo modo il testo non finisce dietro la notch e il pannello non salta
-quando la capsula si apre o si chiude. Su schermi piccoli possono restare
-indisponibili, invece di sovrapporre i controlli o spostarsi sul primario.
+**Assistant monitor** separately chooses the secondary monitor for the chat and call panels. When the notch is on the same monitor, the panels leave free the top strip that holds the whole open notch, plus a margin. Text therefore does not end up behind the notch, and the panel does not jump when the capsule opens or closes. On small screens the panels may stay unavailable rather than overlap the controls or move to the primary monitor.
 
-Dalla 0.1.20 puoi trascinare il titolo Assistente call anche sul primario:
-la scelta manuale viene ricordata e conserva la trascrizione. La dashboard
-resta sul secondario. Il doppio clic sul titolo ripristina l’ancoraggio.
-Il monitor ricordato deve esistere e contenere il pannello; nessun ripiego
-automatico sostituisce la tua scelta. Ricaricare le impostazioni o cambiare
-realmente la configurazione degli schermi interrompe l’ascolto; per riprenderlo
-serve una nuova conferma. Le impostazioni tray e
-cattura sono descritte in [SCREEN-PRIVACY.md](SCREEN-PRIVACY.md).
+Since 0.1.20 you can drag the Call assistant title onto the primary monitor too: the manual choice is remembered and keeps the transcription going. The dashboard stays on the secondary. A double-click on the title restores the anchoring. The remembered monitor must exist and contain the panel; no automatic fallback replaces your choice. Reloading the settings or really changing the screen configuration stops listening; resuming it needs a new confirmation. The tray and capture settings are described in [SCREEN-PRIVACY.md](SCREEN-PRIVACY.md).
 
-La 0.1.21 conserva uno snapshot del gesto: **Esc** ripristina dimensioni desiderate e rettangolo della dashboard collegata, oltre alla posizione call. Una revoca di topologia elimina lo snapshot: un evento tardivo di fine gesto non riapplica la disposizione precedente. Eventi/DPI nativi restano da collaudare: [registro corrente](loops/polish22/STATUS.md).
+0.1.21 keeps a snapshot of the gesture: **Esc** restores the desired sizes and the rectangle of the linked dashboard, as well as the call position. A topology revocation discards the snapshot: a late end-of-gesture event does not reapply the previous layout. Native events and DPI are still to be tested: [current record](loops/polish22/STATUS.md).

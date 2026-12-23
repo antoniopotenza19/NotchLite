@@ -1,137 +1,79 @@
-# Audio di Teams o dell'uscita scelta — preview 0.1.18
+# Audio from Teams or from the chosen output — preview 0.1.18
 
-Se senti la voce ma NotchLite riceve silenzio, il punto da verificare è
-la cattura prima del riconoscimento ASR. La 0.1.18 aggiunge una scelta diretta
-per l'uscita Windows, come richiesto dall'utente il 1 dicembre 2026:
-**Uscita audio · nome dispositivo**. Non occorre una sessione Teams attiva.
-Questa modalità si affianca alle sorgenti per processo e non ne diventa
-un ripiego automatico.
+If you hear the voice but NotchLite receives silence, the point to check is the capture before ASR recognition. 0.1.18 adds a direct choice for the Windows output, as the user requested on 1 December 2026: **Audio output · device name**. No active Teams session is needed. This mode sits alongside the per-process sources and does not become an automatic fallback for them.
 
-## Usare l'audio delle cuffie
+## Using the headphones' audio
 
-1. Abilita **Settings > Call assistant** e apri manualmente il pannello,
-   poi **Controlli**. Se sta ascoltando, premi prima **Stop**.
-2. Nello stesso menu delle app scegli **Uscita audio · nome dispositivo**.
-   I marcatori **predefinita/comunicazioni** sono informazioni sui ruoli
-   Windows: scegli l'uscita su cui senti davvero la call.
-3. Verifica l'ambito indicato: **tutte le app su questa uscita**, microfono
-   escluso. Possono rientrare notifiche, altre schede, un tuo audio riprodotto
-   e un'eco remota; non vengono separati i parlanti.
-4. Conferma **Trascrivi** e verifica il testo mentre viene riprodotta voce.
-   NotchLite non sposta l'audio di Teams né cambia l'uscita di altre app:
-   una call riprodotta su un dispositivo diverso non entra nella scelta.
-5. Dopo Stop, puoi confermare **Trascrivi + AI**. Alla fine della domanda,
-   **Rispondi** o **Ctrl+Caps Lock** richiede la rilettura e la risposta;
-   la trascrizione continua per la domanda seguente.
+1. Turn on **Settings > Call assistant** and open the panel by hand, then **Controls**. If it is listening, press **Stop** first.
+2. In the same menu as the apps choose **Audio output · device name**. The **default/communications** markers are information about the Windows roles: choose the output on which you actually hear the call.
+3. Check the scope shown: **all apps on this output**, microphone excluded. Notifications, other tabs, your own audio played back and a remote echo can come in; speakers are not separated.
+4. Confirm **Transcribe** and check the text while a voice is being played. NotchLite does not move Teams audio and does not change the output of other apps: a call played on a different device does not enter the choice.
+5. After Stop, you can confirm **Transcribe + AI**. At the end of the question, **Answer** or **Ctrl+Caps Lock** asks for the review and the answer; transcription continues for the following question.
 
-La sorgente resta legata all'ID esatto del dispositivo scelto. Il nome non
-è una regola per cercarne un altro: una rinomina non seleziona un dispositivo
-diverso e un cambio del predefinito non fa seguire un'altra uscita. Stop,
-disconnessione, invalidazione o errore interrompono il lavoro. Per ripartire
-occorre un nuovo consenso, sulla stessa uscita se disponibile oppure su
-un'altra scelta esplicitamente. Non si apre il microfono, non si
-cambiano le impostazioni audio di Windows e non si passa automaticamente
-da una sorgente per app a una sorgente di uscita.
+The source stays tied to the exact ID of the chosen device. The name is not a rule for finding another one: a rename does not select a different device, and a change of default does not make it follow another output. Stop, disconnection, invalidation or an error interrupt the work. Restarting needs a new consent, on the same output if available or on another choice made explicitly. The microphone is not opened, the Windows audio settings are not changed and there is no automatic switch from a per-app source to an output source.
 
-## Sorgenti per processo, ancora disponibili
+## Per-process sources, still available
 
-La proposta iniziale di una possibile call resta il processo esatto della
-sessione render. Se vuoi mantenere questo ambito, verifica app, PID e
-contatori. Dopo Stop puoi scegliere **Microsoft Teams · intera app**, quando
-è disponibile, e confermare nuovamente **Trascrivi**. Questa variante usa
-un antenato Teams verificato e i suoi figli; non è il mix dell'uscita.
+The initial proposal for a possible call remains the exact process of the render session. If you want to keep this scope, check app, PID and counters. After Stop you can choose **Microsoft Teams · whole app**, when available, and confirm **Transcribe** again. This variant uses a verified Teams ancestor and its children; it is not the mix of the output.
 
-Due voci con lo stesso PID e lo stesso ambito applicano lo stesso filtro
-processo+figli, anche se rappresentano sessioni native diverse. Passare
-soltanto dall'una all'altra non cambia ciò che il loopback acquisisce.
+Two entries with the same PID and the same scope apply the same process+children filter, even if they represent different native sessions. Moving only from one to the other does not change what the loopback captures.
 
-## Ambito della scelta intera app
+## Scope of the whole app choice
 
-La variante usa un antenato Teams distinto dal proprietario esatto e il
-suo sottoalbero. La catena Teams/WebView2 è limitata e verificata tramite
-tempi di creazione; i processi Teams attraversati devono avere lo stesso
-percorso completo dell'eseguibile. Gli handle dei processi del prefisso
-verificato restano aperti per controllarne la vita. Un launcher fuori dal
-prefisso non entra nella cattura: non si promette di trovare il processo
-più alto di Windows o ogni istanza Teams separata.
+The variant uses a Teams ancestor distinct from the exact owner, and its subtree. The Teams/WebView2 chain is limited and verified through creation times; the Teams processes crossed must have the same full executable path. The handles of the processes in the verified prefix stay open to check that they are alive. A launcher outside the prefix does not enter the capture: there is no promise of finding the topmost Windows process or every separate Teams instance.
 
-L'opzione non compare se non si verifica un antenato distinto. Un cambio
-proprietario o identità, o la fine di un processo necessario, interrompe il
-vecchio ascolto e richiede nuova conferma. Non si passa implicitamente a
-un fratello, a un'altra istanza Teams o al mix di tutto il PC.
+The option does not appear if no distinct ancestor is verified. A change of owner or identity, or the end of a required process, stops the old listening and needs a new confirmation. There is no implicit switch to a sibling, to another Teams instance or to the whole PC mix.
 
-L'ambito include i contenuti riprodotti dai processi figli, che possono
-comprendere altri suoni Teams. Il microfono resta escluso; un tuo audio
-riprodotto dall'app o un'eco remota possono rientrare. Non c'è separazione
-automatica dei parlanti.
+The scope includes content played by the child processes, which can comprise other Teams sounds. The microphone stays excluded; your own audio played by the app or a remote echo can come in. There is no automatic separation of speakers.
 
-## Leggere i contatori
+## Reading the counters
 
-In **Controlli** trovi processo della sessione e processo catturato,
-massimi dal consenso, pacchetti e campioni. I massimi sono su scala 0–32768:
+In **Controls** you find the session's process and the captured process, maxima since consent, packets and samples. Maxima are on a 0–32768 scale:
 
-| Dato | Interpretazione e limite |
+| Value | Interpretation and limit |
 | --- | --- |
-| Massimo sorgente | Meter della sessione o dell'uscita letto nel refresh, circa ogni due secondi; può perdere una voce breve e può non essere disponibile |
-| Massimo PCM | Picco dei campioni ricevuti dal filtro confermato dall'inizio della sessione |
-| Ultimo picco PCM | Ultimo pacchetto, che può essere silenzioso durante una pausa |
-| Segnalati silenziosi da Windows | Numero di pacchetti con flag SILENT restituito da Windows; distinto dal semplice picco basso |
-| Pacchetti/campioni | Attività della cattura, non una prova che contenga la voce desiderata |
+| Source maximum | Meter of the session or output read at refresh, about every two seconds; it can miss a short voice and may not be available |
+| PCM maximum | Peak of the samples received from the confirmed filter since the start of the session |
+| Last PCM peak | Last packet, which can be silent during a pause |
+| Reported silent by Windows | Number of packets with the SILENT flag returned by Windows; distinct from a merely low peak |
+| Packets/samples | Capture activity, not proof that it contains the wanted voice |
 
-Un livello non identifica la voce e non dimostra accuratezza ASR. Meter e
-PCM possono riferirsi a istanti o fasi di volume differenti: il loro rapporto
-non è una misura calibrata della perdita di segnale. Una lettura quasi zero
-successiva non smentisce che la voce fosse udibile durante il problema.
+A level does not identify the voice and does not demonstrate ASR accuracy. Meter and PCM can refer to different instants or volume stages: their ratio is not a calibrated measure of signal loss. A later reading close to zero does not disprove that the voice was audible during the problem.
 
-Un massimo della sorgente positivo con PCM fermo a zero orienta il controllo
-verso filtro, ambito o conversione, senza dimostrare da solo una causa.
-PCM presente senza parole orienta invece ai passi successivi: lingua,
-soglia vocale, segmenti ed esiti STT. Il massimo dall'inizio non prova che
-stia arrivando voce proprio in quell'istante.
+A positive source maximum with PCM stuck at zero points the check towards filter, scope or conversion, without proving a cause by itself. PCM present without words points instead to the following steps: language, voice threshold, segments and STT results. The maximum since the start does not prove that a voice is arriving at that very instant.
 
-Dopo **Stop**, l'ultima diagnosi numerica rimane in memoria in Controlli
-fino al successivo consenso. Questa memoria diagnostica contiene soltanto
-numeri; i temporanei del trascrittore seguono le regole descritte in
-[CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md). Chiudere il processo termina
-anche la memoria diagnostica.
+After **Stop**, the last numeric diagnosis stays in memory in Controls until the next consent. This diagnostic memory contains only numbers; the transcriber's temporary files follow the rules described in [CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md). Closing the process also ends the diagnostic memory.
 
-| Messaggio o dato | Significato |
+| Message or value | Meaning |
 | --- | --- |
-| Ascolto spento | La rilevazione non ha avviato una cattura |
-| Nessun audio ricevuto dopo 12 s | Non arrivano pacchetti dalla sorgente confermata |
-| Campioni silenziosi da almeno 12 s | Nessun picco PCM sopra il piccolo limite di segnale nella finestra; può essere una pausa o un problema di cattura |
-| Audio ricevuto, ma sotto soglia | Il gate vocale non ha ancora rilevato campioni sufficienti per un segmento parlato |
-| Segmenti > 0, esiti ancora assenti | Il motore locale sta elaborando; errori e timeout sono riportati |
-| Esiti vuoti | Il motore restituisce testo vuoto; controlla sorgente, lingua e profilo |
-| Sessione non disponibile | Proprietario o identità cambiati: scegli nuovamente e conferma |
+| Listening off | Detection has not started a capture |
+| No audio received after 12 s | No packets arrive from the confirmed source |
+| Silent samples for at least 12 s | No PCM peak above the small signal limit in the window; it can be a pause or a capture problem |
+| Audio received, but below threshold | The voice gate has not yet detected enough samples for a spoken segment |
+| Segments > 0, results still missing | The local engine is processing; errors and timeouts are reported |
+| Empty results | The engine returns empty text; check source, language and profile |
+| Session not available | Owner or identity changed: choose again and confirm |
 
-## Diagnostica da riga di comando
+## Command-line diagnostics
 
-Le tre diagnostiche hanno scopi diversi:
+The three diagnostics have different purposes:
 
-| Comando | Cosa apre e restituisce |
+| Command | What it opens and returns |
 | --- | --- |
-| `--call-audio-check` | Solo metadati e conteggi del catalogo, senza cattura o identificatori stampati |
-| `--call-output-list` | Solo elenco delle uscite render attive, con ID esatto e nome locale; nessun client di cattura |
-| `--call-output-check --output-id ID [--seconds 2..30]` | Apre deliberatamente il loopback dell'uscita indicata per un controllo dei livelli; scarta i campioni senza salvarli o trascriverli |
+| `--call-audio-check` | Only metadata and catalogue counts, without capture or printed identifiers |
+| `--call-output-list` | Only the list of active render outputs, with exact ID and local name; no capture client |
+| `--call-output-check --output-id ID [--seconds 2..30]` | Deliberately opens the loopback of the indicated output for a level check; discards the samples without saving or transcribing them |
 
-Il controllo dei livelli imposta il limite richiesto (predefinito:10s),
-poi richiede Stop. Non apre finestre o microfono e non invoca Whisper o AI.
-Deve ricevere un ID della lista: non sceglie da solo la prima uscita, non
-segue il predefinito e non passa a un'altra uscita se l'ID non è disponibile.
-L'elenco contiene nomi e identificatori locali del PC: tienili fuori da
-Git e rimuovili dai rapporti pubblici.
+The level check sets the requested limit (default: 10 s), then requests Stop. It opens no windows or microphone and does not invoke Whisper or AI. It must receive an ID from the list: it does not choose the first output by itself, does not follow the default and does not move to another output if the ID is not available. The list contains names and local identifiers of the PC: keep them out of Git and remove them from public reports.
 
-Usa argomenti separati, senza interpolare l'ID in una stringa di shell.
-Questo esempio Python elenca le uscite e richiede una selezione esplicita;
-il secondo comando apre la cattura solo dopo quella scelta:
+Use separate arguments, without interpolating the ID into a shell string. This Python example lists the outputs and asks for an explicit selection; the second command opens the capture only after that choice:
 
 ```python
 import json
 import subprocess
 from pathlib import Path
 
-exe = Path(r"C:\percorso\NotchLite\notchlite.exe")
+exe = Path(r"C:\path\to\NotchLite\notchlite.exe")
 
 def run_json(args):
     result = subprocess.run(
@@ -143,12 +85,12 @@ def run_json(args):
 
 outputs = run_json(["--call-output-list"])["outputs"]
 if not outputs:
-    raise RuntimeError("Nessuna uscita attiva disponibile")
+    raise RuntimeError("No active output available")
 for index, output in enumerate(outputs):
     print(index, output["label"])
-index = int(input("Indice dell'uscita da verificare: "))
+index = int(input("Index of the output to check: "))
 if not 0 <= index < len(outputs):
-    raise ValueError("Nessuna uscita valida selezionata")
+    raise ValueError("No valid output selected")
 selected = outputs[index]
 report = run_json([
     "--call-output-check", "--output-id", selected["id"],
@@ -157,69 +99,38 @@ report = run_json([
 print(report)
 ```
 
-Leggi `completed`, `error`, `listeningObserved`, `packets`, `samples`,
-`peakPcm` e `silentPackets`. Un `aboveDigitalSilence` positivo indica solo
-un picco PCM sopra il piccolo limite digitale, non una parola riconosciuta
-né una trascrizione corretta. Un esito tecnico completato non certifica
-che la voce desiderata fosse presente. Il JSON del controllo contiene
-soltanto dati e contatori, non campioni PCM; anche il nome locale dell'uscita
-va tolto prima di pubblicare il report.
+Read `completed`, `error`, `listeningObserved`, `packets`, `samples`, `peakPcm` and `silentPackets`. A positive `aboveDigitalSilence` only indicates a PCM peak above the small digital limit, not a recognised word or a correct transcript. A completed technical outcome does not certify that the wanted voice was present. The check's JSON contains only data and counters, not PCM samples; the local name of the output should also be removed before publishing the report.
 
-I conteggi delle sorgenti sono distinti dalle sessioni. Per il catalogo
-pubblicato, `selectableSources` è la somma di `activeRenderSessions`,
-`teamsTreeOptions` e `outputDevices`. Due sessioni native, due varianti Teams
-e tre uscite costituiscono sette scelte, non sette sessioni native.
+Source counts are distinct from sessions. For the published catalogue, `selectableSources` is the sum of `activeRenderSessions`, `teamsTreeOptions` and `outputDevices`. Two native sessions, two Teams variants and three outputs make seven choices, not seven native sessions.
 
-Le sessioni render e gli eventi communications/ducking restano indizi di
-possibile call, non consenso all'ascolto. La presenza di una cuffia o di
-un altoparlante non propone da sola una chiamata e non avvia la cattura.
+Render sessions and communications/ducking events remain clues of a possible call, not consent to listen. The presence of a headset or a speaker does not by itself propose a call and does not start capture.
 
-## Stato delle prove
+## Status of the checks
 
-La 0.1.18 prepara una cattura diretta dell'uscita scelta, ma una nuova voce
-nel menu non dimostra che la call Teams segnalata sia risolta. Build, prove
-e limiti effettivi sono registrati dal coordinatore in
-[output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato
-**226 test locali e build release GNU** su sorgenti fermi, più un controllo
-solo metadati con sette uscite e una sessione nativa, senza sessioni Teams.
-Quel controllo ha verificato l'elenco, senza aprire una cattura. Il rifiuto di un ID inesistente è stato verificato prima della conferma, senza aprire audio.
+0.1.18 prepares direct capture of the chosen output, but a new menu entry does not demonstrate that the reported Teams call is solved. Build, checks and actual limits are recorded by the coordinator in [output19/STATUS.md](loops/output19/STATUS.md). The coordinator reported **226 local tests and a GNU release build** on still sources, plus a metadata-only check with seven outputs and one native session, without Teams sessions. That check verified the list, without opening a capture. The rejection of a non-existent ID was verified before confirmation, without opening audio.
 
-Successivamente, dopo la scelta esplicita dell'utente, il coordinatore ha
-eseguito `--call-output-check` sull'ID esatto dell'uscita selezionata per
-12 secondi. Il [report sanitizzato](loops/output19/OUTPUT-LEVEL.json) registra:
+Later, after the user's explicit choice, the coordinator ran `--call-output-check` on the exact ID of the selected output for 12 seconds. The [sanitised report](loops/output19/OUTPUT-LEVEL.json) records:
 
-| Risultato | Valore osservato |
+| Result | Observed value |
 | --- | --- |
-| Completato / errore | true / nessuno |
-| Ascolto osservato | true |
-| Durata trascorsa | 12016 ms |
-| Pacchetti / campioni | 1198 / 191649 |
-| Picco PCM | 3977 / 32768 |
-| Pacchetti segnalati silenziosi | 0 |
-| Sopra il silenzio digitale | true |
+| Completed / error | true / none |
+| Listening observed | true |
+| Elapsed time | 12016 ms |
+| Packets / samples | 1198 / 191649 |
+| PCM peak | 3977 / 32768 |
+| Packets reported silent | 0 |
+| Above digital silence | true |
 
-È una prova reale dell'arrivo di PCM dall'uscita scelta dall'utente. I
-campioni sono stati scartati senza salvarli; non sono stati aperti microfono,
-Whisper, AI o GUI. Non è una prova di cuffie, di conversazione Teams o di
-accuratezza ASR. Il nome e l'ID del dispositivo non sono inclusi nei rapporti
-pubblici. La causa della precedente cattura Teams silenziosa resta distinta
-da questa verifica riuscita del percorso di uscita.
+It is real evidence that PCM arrives from the output chosen by the user. The samples were discarded without saving them; microphone, Whisper, AI and GUI were not opened. It is not a test of headphones, of a Teams conversation or of ASR accuracy. The device's name and ID are not included in the public reports. The cause of the earlier silent Teams capture remains distinct from this successful check of the output path.
 
-Su questo PC la copia chiusa è stata aggiornata dalla 0.1.17 alla 0.1.18 con backup e hash verificati; profilo Whisper e impostazioni sono rimasti invariati, senza avvio della GUI. Questo aggiornamento locale non vale automaticamente per altri PC.
+On this PC the closed copy was updated from 0.1.17 to 0.1.18 with verified backup and hashes; Whisper profile and settings stayed unchanged, without starting the GUI. This local update does not automatically apply to other PCs.
 
-La call originaria è terminata prima della diagnosi coordinata: sentire la
-voce mentre appariva l'avviso resta un dato dell'utente, non smentito dai
-successivi picchi quasi nulli fuori da quell'intervallo. Il record della
-0.1.17, con 220 test e nuova sorgente Teams, è
-[teams18/STATUS.md](loops/teams18/STATUS.md); non è una prova della modalità
-uscita della 0.1.18. I replay ASR e AI precedenti restano storici.
+The original call ended before the coordinated diagnosis: hearing the voice while the notice was showing remains the user's report, not disproved by the later almost-zero peaks outside that interval. The record of 0.1.17, with 220 tests and the new Teams source, is [teams18/STATUS.md](loops/teams18/STATUS.md); it is not a test of the output mode of 0.1.18. The earlier ASR and AI replays remain historical.
 
-Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording),
-[sample Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
-[GetProcessId e stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).
+Sources: [Microsoft render device loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording), [Microsoft process loopback sample](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/), [GetProcessId and stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).
 
-## Discontinuità e livelli — 0.1.24
+## Discontinuities and levels — 0.1.24
 
-La lettura audio precede il catalogo dei dispositivi; durante avvio/ascolto/arresto il catalogo è rinviato e il suo meter non è campionato. I contatori e i livelli PCM restano aggiornati. Si richiede un buffer render di 200 ms senza attesa aggiunta; una reale perdita successiva al primo pacchetto arresta ancora la sessione e richiede conferma, senza sorgente alternativa.
+Audio reading comes before the device catalogue; while starting, listening or stopping, the catalogue is postponed and its meter is not sampled. PCM counters and levels stay up to date. A 200 ms render buffer is requested without added waiting; a real loss after the first packet still stops the session and needs confirmation, without an alternative source.
 
-La 0.1.21 si è fermata con lo stesso errore su Realtek dopo 5079 ms; i probe 0.1.22/0.1.23 hanno completato 12 s. Un controllo simultaneo ha letto lo stesso picco 39 dal meter Windows e dai PCM. Non sono prove di accuratezza della voce. Il PCM debole è preparato per la trascrizione con gain≤32, senza alterare questi livelli grezzi o il volume Windows. [Record corrente e limiti](loops/capsule23/STATUS.md).
+0.1.21 stopped with the same error on Realtek after 5079 ms; the 0.1.22/0.1.23 probes completed 12 s. A simultaneous check read the same peak of 39 from the Windows meter and from the PCM. These are not evidence of voice accuracy. Weak PCM is prepared for transcription with gain≤32, without altering these raw levels or the Windows volume. [Current record and limits](loops/capsule23/STATUS.md).

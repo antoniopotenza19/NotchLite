@@ -358,7 +358,7 @@ mod tests {
                 assert!(body.information[5].bottom<body.details.top);
                 assert!(body.information[2].right<body.details.left);
                 assert!(body.details.bottom<body.buttons[0].top);
-                assert_eq!(body.buttons[3],body.buttons[2],"Stop and Ignora occupy the same state-dependent slot");
+                assert_eq!(body.buttons[3],body.buttons[2],"Stop and Ignore occupy the same state-dependent slot");
                 assert!(body.buttons[2].right<body.buttons[0].left);
                 assert!(body.buttons[0].right < body.buttons[1].left);
                 assert!(body.buttons.iter().all(|r|r.top==body.buttons[0].top&&r.height()==px(40)));

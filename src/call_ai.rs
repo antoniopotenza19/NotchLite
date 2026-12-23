@@ -713,7 +713,7 @@ fn run_text_diagnostic(task:TextTask)->Result<bool,String>{
         TextTask::Summarize=>("summary","La riunione sarà martedì alle dieci. Prepariamo una bozza entro lunedì. Il budget non è stato deciso.\n".repeat(48)),
         TextTask::TranslateItalian=>("italian","The meeting is on Tuesday at ten. We will send the draft on Monday.".into()),
         TextTask::TranslateEnglish=>("english","La riunione è martedì alle dieci. Invieremo la bozza lunedì.".into()),
-        TextTask::Reply|TextTask::ReplyEnglish|TextTask::ReplyAuto|TextTask::ReviewReply|TextTask::ReviewReplyEnglish|TextTask::ReviewReplyAuto=>return Err("La verifica testuale richiede summary, italian oppure english".into()),
+        TextTask::Reply|TextTask::ReplyEnglish|TextTask::ReplyAuto|TextTask::ReviewReply|TextTask::ReviewReplyEnglish|TextTask::ReviewReplyAuto=>return Err("The text check requires summary, italian or english".into()),
     };
     run_fixed_text_diagnostic(task,name,text)
 }

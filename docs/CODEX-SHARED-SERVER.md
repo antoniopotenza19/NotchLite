@@ -1,53 +1,53 @@
-# Server Codex locale condiviso
+# Shared local Codex server
 
-Verifica: 26 novembre 2026, Windows x64, CLI ufficiale `0.171.0-alpha.13.2`.
+Checked: 26 November 2026, Windows x64, official CLI `0.171.0-alpha.13.2`.
 
-La soluzione scelta è il **daemon ufficiale Codex**, avviato esplicitamente. NotchLite e il CLI possono usare lo stesso server locale; chiudere il pannello non deve terminare le sue chat. Questo non migra le chat già attive nel server incorporato di Codex Desktop. La presenza delle stesse conversazioni salvate non dimostra che gli eventi della GUI siano condivisi.
+The chosen solution is the **official Codex daemon**, started explicitly. NotchLite and the CLI can use the same local server; closing the panel must not end its chats. This does not migrate chats already active in the server embedded in Codex Desktop. Seeing the same saved conversations does not show that the GUI's events are shared.
 
-## Pacchetto verificato
+## Verified package
 
-Il `codex.exe` incluso nel pacchetto Desktop riconosce i comandi ma, in questa installazione, `daemon start` ha rifiutato l'avvio perché mancava un pacchetto locale completo riconosciuto. Non è stato aggirato il controllo costruendo manifest o copiando helper a mano.
+The `codex.exe` included in the Desktop package recognises the commands but, in this installation, `daemon start` refused to start because a complete recognised local package was missing. The check was not bypassed by building manifests or copying helpers by hand.
 
-È stato scaricato ed estratto soltanto nella cartella di lavoro il [pacchetto completo della stessa versione](https://github.com/openai/codex/releases/tag/rust-v0.171.0-alpha.13.2):
+The [complete package of the same version](https://github.com/openai/codex/releases/tag/rust-v0.171.0-alpha.13.2) was downloaded and extracted only in the work folder:
 
-- Asset: `codex-package-x86_64-pc-windows-msvc.tar.gz`, 215.183.225 byte.
-- [Download ufficiale](https://github.com/openai/codex/releases/download/rust-v0.171.0-alpha.13.2/codex-package-x86_64-pc-windows-msvc.tar.gz).
-- SHA-256 verificato prima dell'estrazione: `6d3be3ea2e3f759f77f23b543ee882aae6433dc6a6cd260788c2e8793d616eac`.
-- CLI estratto: `codex-cli 0.171.0-alpha.13.2`; SHA-256 dell'eseguibile: `3b0b6d91b32a43b6e708a200445a7dff190b0116009ca29c3bca3623a1bbb69e`.
-- Sorgente del tag: commit `ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69`.
+- Asset: `codex-package-x86_64-pc-windows-msvc.tar.gz`, 215,183,225 bytes.
+- [Official download](https://github.com/openai/codex/releases/download/rust-v0.171.0-alpha.13.2/codex-package-x86_64-pc-windows-msvc.tar.gz).
+- SHA-256 verified before extraction: `6d3be3ea2e3f759f77f23b543ee882aae6433dc6a6cd260788c2e8793d616eac`.
+- Extracted CLI: `codex-cli 0.171.0-alpha.13.2`; SHA-256 of the executable: `3b0b6d91b32a43b6e708a200445a7dff190b0116009ca29c3bca3623a1bbb69e`.
+- Source of the tag: commit `ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69`.
 
-Il layout include `codex-package.json`, `bin/codex.exe`, `bin/codex-code-mode-host.exe`, `codex-path/rg.exe` e gli helper Windows sotto `codex-resources/`. È il layout richiesto dal [validatore upstream](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server-daemon/src/prepare_install.rs), non il solo binario CLI.
+The layout includes `codex-package.json`, `bin/codex.exe`, `bin/codex-code-mode-host.exe`, `codex-path/rg.exe` and the Windows helpers under `codex-resources/`. It is the layout required by the [upstream validator](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server-daemon/src/prepare_install.rs), not just the CLI binary.
 
-Lo script locale riproducibile è `work/iteration-8/setup-cli-package.ps1`, relativo alla radice della chat di sviluppo. Verifica digest, nomi/tipi delle voci dell'archivio, manifest, helper e `--version`; non avvia server, login o installer. I metadati sono in `work/iteration-8/setup-cli-metadata.json`. Non è stato modificato il PATH globale.
+The reproducible local script is `work/iteration-8/setup-cli-package.ps1`, relative to the root of the development chat. It checks the digest, names and types of the archive entries, manifest, helpers and `--version`; it does not start servers, login or installers. The metadata is in `work/iteration-8/setup-cli-metadata.json`. The global PATH was not changed.
 
-## Avvio esplicito
+## Explicit start
 
-Dalla radice del repository, l'helper pubblico scarica il pacchetto fissato, controlla SHA-256, archivio, manifest, helper e versione. L'avvio richiede l'opzione esplicita:
+From the root of the repository, the public helper downloads the pinned package and checks SHA-256, archive, manifest, helpers and version. Starting requires the explicit option:
 
 ```powershell
 .\tools\Setup-CodexSharedServer.ps1 -Start
 ```
 
-Senza `-Start` prepara e verifica soltanto il pacchetto, stampando il percorso del CLI. La destinazione predefinita è `%LOCALAPPDATA%\NotchLite\codex-setup`; `-DestinationRoot` può scegliere un'altra cartella locale assoluta. Questo helper viene lanciato manualmente: l'avvio normale di NotchLite non scarica dipendenze.
+Without `-Start` it only prepares and verifies the package, and prints the CLI's path. The default destination is `%LOCALAPPDATA%\NotchLite\codex-setup`; `-DestinationRoot` can choose another absolute local folder. This helper is launched by hand: NotchLite's normal startup downloads no dependencies.
 
-Dalla cartella portatile che contiene `notchlite.exe`, i controlli headless sono:
+From the portable folder that contains `notchlite.exe`, the headless checks are:
 
 ```powershell
 .\notchlite.exe --codex-server-start | Out-Host
 .\notchlite.exe --codex-connect-check | Out-Host
 ```
 
-Il primo avvia il daemon ufficiale o rileva quello già in esecuzione. Il secondo collega davvero il Bridge e verifica account ChatGPT e disponibilità dei limiti, senza avviare un turno o inviare messaggi. Entrambi terminano prima di inizializzare la GUI, il profilo o COM. Un risultato di sola presenza del socket (`--codex-check`) rimane distinto da questa connessione reale.
+The first starts the official daemon or detects one already running. The second really connects the Bridge and checks the ChatGPT account and the availability of the limits, without starting a turn or sending messages. Both end before the GUI, the profile or COM is initialised. A result showing only that the socket is present (`--codex-check`) remains separate from this real connection.
 
-La risoluzione del CLI preferisce il pacchetto gestito sotto `CODEX_HOME/packages/app-server-daemon/current/bin/codex.exe`, poi l'eventuale standalone, prima dell'alias Desktop. Per una diagnosi con un eseguibile scelto esplicitamente è disponibile `--codex-cli <percorso-assoluto>`.
+CLI resolution prefers the package managed under `CODEX_HOME/packages/app-server-daemon/current/bin/codex.exe`, then the standalone one if any, before the Desktop alias. For a diagnosis with an explicitly chosen executable, `--codex-cli <absolute-path>` is available.
 
-Il controllo del metodo di autenticazione deve indicare ChatGPT per rispettare la scelta dell'abbonamento. Non servono lettura/copia di token o chiavi API. L'autenticazione del CLI è gestita dal client ufficiale; non viene cambiato `CODEX_HOME` per creare una seconda identità. Non vengono eseguiti login, logout o migrazioni automatiche. Le [modalità ufficiali di autenticazione](https://learn.chatgpt.com/docs/auth#openai-authentication) distinguono l'accesso tramite abbonamento dall'uso a consumo con API key.
+The authentication method check must indicate ChatGPT, to respect the choice of the subscription. Reading or copying tokens or API keys is not needed. CLI authentication is handled by the official client; `CODEX_HOME` is not changed to create a second identity. No automatic login, logout or migration is run. The [official authentication modes](https://learn.chatgpt.com/docs/auth#openai-authentication) distinguish access through a subscription from pay-as-you-go use with an API key.
 
-Il primo avvio riuscito può copiare il pacchetto nella directory utente `CODEX_HOME/packages/app-server-daemon/` e creare lo stato del daemon. È una modifica locale esplicita del gestore ufficiale, distinta dalla semplice estrazione sotto `work/`. Non è un servizio Windows o un avvio automatico al login configurato da NotchLite.
+The first successful start may copy the package to the user directory `CODEX_HOME/packages/app-server-daemon/` and create the daemon's state. This is an explicit local change by the official manager, separate from simply extracting under `work/`. It is not a Windows service or an automatic start at login configured by NotchLite.
 
-Nella prova reale del coordinatore, `start` ha restituito stato `started`; versioni CLI, pacchetto gestito e server coincidevano con `0.171.0-alpha.13.2`. Il gestore ha selezionato `packages/app-server-daemon/current/bin/codex.exe` e il socket canonico `app-server-control/app-server-control.sock` nella normale home Codex. Nessun PID, dato di chat o credenziale viene pubblicato qui.
+In the coordinator's real test, `start` returned state `started`; the versions of CLI, managed package and server matched `0.171.0-alpha.13.2`. The manager selected `packages/app-server-daemon/current/bin/codex.exe` and the canonical socket `app-server-control/app-server-control.sock` in the normal Codex home. No PID, chat data or credential is published here.
 
-Per verificare manualmente il metodo di autenticazione con quel CLI, senza aprire file di credenziali:
+To check the authentication method with that CLI by hand, without opening credential files:
 
 ```powershell
 $codexStateRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
@@ -55,51 +55,51 @@ $codexCli = Join-Path $codexStateRoot 'packages/app-server-daemon/current/bin/co
 & $codexCli login status
 ```
 
-## Collegamento dei client
+## Connecting the clients
 
-Il [trasporto Unix ufficiale](https://learn.chatgpt.com/docs/app-server#protocol) usa WebSocket su socket locale. Il Bridge di NotchLite impiega il proxy ufficiale:
+The [official Unix transport](https://learn.chatgpt.com/docs/app-server#protocol) uses WebSocket over a local socket. NotchLite's Bridge uses the official proxy:
 
 ```text
-codex.exe app-server proxy --sock <socket-canonico>
+codex.exe app-server proxy --sock <canonical-socket>
 ```
 
-Il CLI può essere indirizzato esplicitamente allo stesso server:
+The CLI can be pointed explicitly at the same server:
 
 ```powershell
 $projectDir = (Get-Location).Path
 & $codexCli --remote unix:// -C $projectDir
-# In alternativa, il centro sessioni terminale:
+# Alternatively, the terminal session centre:
 & $codexCli agents --remote unix://
 ```
 
-Questi ultimi comandi aprono client terminali: non sono stati eseguiti durante la preparazione del pacchetto. Gli [argomenti ufficiali del CLI](https://learn.chatgpt.com/docs/developer-commands) distinguono il collegamento `--remote` dal server incorporato. Le chat devono risiedere sul server condiviso per riceverne eventi e domande; nessun riavvio di Desktop o accesso ai suoi database viene usato per simularlo.
+These last commands open terminal clients: they were not run while preparing the package. The [official CLI arguments](https://learn.chatgpt.com/docs/developer-commands) distinguish the `--remote` connection from the embedded server. Chats must live on the shared server to receive its events and questions; no restart of Desktop or access to its databases is used to simulate it.
 
-Su Windows il percorso canonico del socket deve stare nel limite AF_UNIX di 107 byte utili. Non usare una junction corta per mascherare un percorso risolto troppo lungo. In questa prova il percorso canonico normale era utilizzabile, quindi non è stato introdotto un socket alternativo o un listener TCP/LAN.
+On Windows the socket's canonical path must fit the AF_UNIX limit of 107 usable bytes. Do not use a short junction to hide a resolved path that is too long. In this test the normal canonical path was usable, so no alternative socket or TCP/LAN listener was introduced.
 
-## Proprietà e arresto
+## Ownership and stopping
 
-Il daemon gestisce il proprio stato e la propria identità di processo. NotchLite possiede soltanto il suo client/proxy: alla chiusura del pannello deve rilasciare quelli, lasciando il server e gli altri client attivi. `start` è idempotente; un server trovato già avviato non diventa un processo da terminare perché si chiude la dashboard.
+The daemon manages its own state and process identity. NotchLite owns only its client/proxy: when the panel closes it must release those and leave the server and the other clients active. `start` is idempotent; a server found already running does not become a process to end because the dashboard is closed.
 
-Per fermare intenzionalmente il server condiviso:
+To stop the shared server on purpose:
 
 ```powershell
 & $codexCli app-server daemon stop
 ```
 
-L'arresto riguarda tutti i client e può interrompere lavoro attivo: non è parte della normale chiusura del pannello. Non sono previsti `restart`, `update`, `bootstrap` o abilitazione del controllo remoto automatici. La versione alpha non è un canale stable/latest secondo la logica upstream; ciò non è una promessa di assenza di rete o aggiornamenti per ogni futura configurazione. Vedere il [lifecycle ufficiale del daemon](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server-daemon/README.md).
+Stopping affects all clients and may interrupt active work: it is not part of closing the panel normally. No automatic `restart`, `update`, `bootstrap` or enabling of remote control is planned. The alpha version is not a stable/latest channel according to upstream logic; that is not a promise of no network access or updates for every future configuration. See the [official daemon lifecycle](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server-daemon/README.md).
 
-## Prove reali eseguite
+## Real tests run
 
-Il coordinatore ha verificato, senza GUI o audio:
+The coordinator checked, without GUI or audio:
 
-- Avvio ufficiale `started`, poi rilevamento idempotente `alreadyRunning`.
-- `notchlite.exe --codex-server-start`: server condiviso disponibile.
-- `notchlite.exe --codex-connect-check`: connessione reale, account ChatGPT e limiti disponibili.
-- Il test end-to-end finale è riuscito con una chat di prova e due prompt: un primo turno prepara la chat, quindi un secondo turno verifica la condivisione con entrambi i client già sottoscritti. Entrambi hanno osservato la stessa chat, risposta, completamento e metadati di utilizzo token; è riuscito anche il recupero dalla cronologia del completamento del primo turno. La verifica non ha aperto una GUI.
+- Official start `started`, then idempotent detection `alreadyRunning`.
+- `notchlite.exe --codex-server-start`: shared server available.
+- `notchlite.exe --codex-connect-check`: real connection, ChatGPT account and limits available.
+- The final end-to-end test succeeded with one test chat and two prompts: a first turn prepares the chat, then a second turn checks sharing with both clients already subscribed. Both saw the same chat, reply, completion and token usage metadata; recovering the first turn's completion from the history also succeeded. The check did not open a GUI.
 
-Non vengono pubblicati ID, contenuto del prompt, risposta, valori dei token o credenziali. La prova riguarda una chat del nuovo server condiviso; le chat già attive nella GUI Desktop non sono state collegate o migrate.
+IDs, prompt content, reply, token values and credentials are not published. The test concerns a chat on the new shared server; chats already active in the Desktop GUI were not connected or migrated.
 
-La verifica end-to-end è ripetibile solo mediante opzione esplicita e **crea una chat/invia due prompt usando i limiti dell'abbonamento**. Da una cartella portatile:
+The end-to-end check can be repeated only through an explicit option and **creates a chat and sends two prompts, using the subscription's limits**. From a portable folder:
 
 ```powershell
 $testWorkspace = Join-Path $env:TEMP ('NotchLite-codex-check-' + [Guid]::NewGuid().ToString('N'))
@@ -107,4 +107,4 @@ New-Item -ItemType Directory -Path $testWorkspace | Out-Null
 .\notchlite.exe --codex-self-test --workspace $testWorkspace | Out-Host
 ```
 
-La directory esplicita è dedicata alla prova. Il normale avvio e il controllo di connessione non creano chat o messaggi. Questo esito non verifica resa dei pannelli, input nativi, comportamento su due monitor o acquisizione audio; tali prove restano separate.
+The explicit directory is dedicated to the test. Normal startup and the connection check do not create chats or messages. This result does not verify panel rendering, native input, behaviour on two monitors or audio capture; those tests remain separate.

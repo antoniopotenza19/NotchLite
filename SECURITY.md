@@ -1,11 +1,11 @@
-# Sicurezza
+# Security
 
-NotchLite è una preview sperimentale. La revisione documentata riguarda i sorgenti e casi di regressione sintetici; non equivale a una certificazione del prodotto.
+NotchLite is an experimental preview. The documented review covers the sources and synthetic regression cases; it does not certify the product.
 
-Se trovi un problema di sicurezza, usa la segnalazione privata di GitHub se disponibile per il repository. Non pubblicare credenziali, dati personali o dettagli operativi sensibili nelle issue. I report già presenti non dimostrano esecuzione remota di codice.
+If you find a security problem, use GitHub's private reporting if it is available for the repository. Do not publish credentials, personal data or sensitive operational details in issues. The existing reports do not demonstrate remote code execution.
 
-## Confini attuali
+## Current boundaries
 
-I link creati tramite trascinamento accettano solo HTTP/HTTPS. L'apertura di file scelti dall'utente usa le associazioni di Windows. Disattivare il meteo interrompe l'attesa del worker e impedisce ulteriori refresh; una richiesta già avviata può completarsi.
+Links created by dragging accept only HTTP/HTTPS. Opening files chosen by the user goes through Windows file associations. Turning off weather stops the worker's wait and prevents further refreshes; a request already started may still complete.
 
-Restano da approfondire limiti di risposta HTTP e immagini, timeout, codec nativi e uso prolungato. Non sono state eseguite prove di exploit o contro endpoint live. Le superfici coperte e quelle parziali sono nel ledger docs/review/security/coverage.json.
+Limits on HTTP responses and images, timeouts, native codecs and long-term use still need work. No exploit tests, or tests against live endpoints, have been run. The surfaces covered fully or in part are in the ledger docs/review/security/coverage.json.

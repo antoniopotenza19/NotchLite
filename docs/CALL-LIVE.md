@@ -1,68 +1,68 @@
-# Risposte AI su comando — preview 0.1.18
+# AI answers on command — preview 0.1.18
 
-La trascrizione locale funziona anche senza AI. Il flusso corrente è **Trascrivi + AI**, poi **Rispondi** o **Ctrl+Caps Lock** quando vuoi elaborare la domanda. La prima scelta conferma l'acquisizione e abilita il permesso AI; non avvia Coach, worker AI, server o invii di trascrizione. La chat desktop non deve restare in esecuzione attiva. NotchLite non legge credenziali e non usa un'API key come ripiego.
+Local transcription also works without AI. The current flow is **Transcribe + AI**, then **Answer** or **Ctrl+Caps Lock** when you want the question processed. The first choice confirms capture and grants the AI permission; it does not start the Coach, an AI worker, a server or any sending of the transcript. The desktop chat does not have to stay actively running. NotchLite does not read credentials and does not use an API key as a fallback.
 
-## Confine della domanda e ascolto continuo
+## The question boundary and continuous listening
 
-Il comando raccoglie i campioni già consegnati ad `AudioMonitor` e sigilla la porzione corrente. È un confine del controller, non una misura dell'istante hardware esatto della pressione. Il segmento finale viene chiuso e il controller attende che tutti gli esiti ASR fino a quel confine siano arrivati prima di creare il lavoro AI. Non invia soltanto il testo che era già comparso sullo schermo.
+The command collects the samples already delivered to `AudioMonitor` and seals the current portion. It is a boundary of the controller, not a measure of the exact hardware instant of the press. The final segment is closed and the controller waits for all ASR results up to that boundary before creating the AI job. It does not send only the text that had already appeared on screen.
 
-Durante questa attesa e la generazione, l'acquisizione e la trascrizione proseguono: le nuove frasi restano per il prossimo invio. Una sola domanda può essere in attesa o elaborazione; doppi clic e tasti ripetuti non creano altre richieste. Dopo un errore, **Rispondi** riprova esplicitamente la stessa domanda sigillata, con contesto e lingua fissati a quel confine. Nessun nuovo tentativo viene avviato dal semplice arrivo di testo.
+During this wait and the generation, capture and transcription continue: new sentences stay for the next send. Only one question can be waiting or in progress; double clicks and repeated keys do not create other requests. After an error, **Answer** explicitly retries the same sealed question, with context and language fixed at that boundary. No new attempt starts merely because text arrives.
 
-La risposta richiede due sezioni: **Domanda riletta:** e **Risposta suggerita:**; in EN sono **Question reviewed:** e **Suggested answer:**. La revisione deve conservare negazioni, numeri, identificatori e incertezze, correggendo soltanto errori ASR evidenti. L'originale rimane nella trascrizione. Una domanda ambigua può produrre una richiesta di chiarimento; la revisione AI può comunque sbagliare.
+The answer requires two sections: **Domanda riletta:** and **Risposta suggerita:** in Italian; in EN they are **Question reviewed:** and **Suggested answer:**. The review must preserve negations, numbers, identifiers and uncertainties, correcting only evident ASR errors. The original stays in the transcript. An ambiguous question can produce a request for clarification; the AI review can still be wrong.
 
-La scorciatoia è registrata con pannello visibile e sessione **Trascrivi + AI** confermata; non sposta il focus. Durante un lavoro resta riservata ma non invia duplicati. Se la registrazione fallisce, un avviso indica il pulsante **Rispondi**, che rimane disponibile. Nascondere o minimizzare il pannello, Stop o chiuderlo ritira la scorciatoia. Cambi monitor/DPI o impostazioni interrompono il lavoro e richiedono una nuova conferma.
+The shortcut is registered with a visible panel and a confirmed **Transcribe + AI** session; it does not move the focus. During a job it stays reserved but does not send duplicates. If registration fails, a notice points to the **Answer** button, which remains available. Hiding or minimising the panel, Stop or closing it withdraws the shortcut. Monitor/DPI or settings changes stop the work and need a new confirmation.
 
-Il percorso audio rispetta la sorgente confermata: processo e figli oppure **Uscita audio · nome dispositivo**. La modalità di uscita, richiesta esplicitamente dall'utente il 1 dicembre 2026, acquisisce il mix di tutte le app riprodotte su quel dispositivo. Il microfono resta escluso. Non è un ripiego automatico da una sorgente per app: richiede scelta e nuovo consenso. Notifiche, altre schede, un tuo audio riprodotto o un'eco remota possono comparire; non c'è separazione dei parlanti. L'uscita è legata all'ID esatto, non segue un altro predefinito e si ferma se viene rimossa o invalidata. NotchLite non cambia il routing audio o le impostazioni di Windows. [Uso e sorgente](CALL-ASSISTANT.md), [call C++ in inglese](CPP-CALL.md).
+The audio path respects the confirmed source: process and children, or **Audio output · device name**. The output mode, explicitly requested by the user on 1 December 2026, captures the mix of all apps played on that device. The microphone stays excluded. It is not an automatic fallback from a per-app source: it needs a choice and a new consent. Notifications, other tabs, your own audio played back or a remote echo can appear; speakers are not separated. The output is tied to the exact ID, does not follow another default and stops if it is removed or invalidated. NotchLite does not change Windows' audio routing or settings. [Use and source](CALL-ASSISTANT.md), [C++ call in English](CPP-CALL.md).
 
-## Connessione e limiti
+## Connection and limits
 
-Solo dopo il comando, completata la barriera ASR, il lavoro AI controlla o avvia il daemon canonico tramite il gestore ufficiale già usato dalla dashboard. Il daemon può essere già in esecuzione per altri client; il percorso call non lo avvia alla sola conferma. Usa un proprio proxy e non modifica le chat esistenti. Provider e protocollo restano invariati: il server verificato è `0.171.0-alpha.13.2`; versioni/metodi incompatibili producono un errore visibile. Il modello effettivo segue la configurazione del server ed è mostrato quando restituito: la scelta della sorgente audio nella 0.1.18 non cambia il modello.
+Only after the command, once the ASR barrier is complete, does the AI job check or start the canonical daemon through the official manager already used by the dashboard. The daemon may already be running for other clients; the call path does not start it on confirmation alone. It uses its own proxy and does not modify existing chats. Provider and protocol stay unchanged: the verified server is `0.171.0-alpha.13.2`; incompatible versions/methods produce a visible error. The actual model follows the server's configuration and is shown when returned: the audio source choice in 0.1.18 does not change the model.
 
-Ogni lavoro crea una chat tecnica persistente con sole istruzioni statiche e un turno di preparazione `PRONTO`. Domanda e contesto vengono inviati a `thread/sample`: un fork temporaneo intercetta una risposta prima dell'esecuzione degli strumenti e viene rimosso. Risposte non testuali vengono scartate; `disableMcp`, ambiente, hook e ricerca web disabilitati restano parte della policy. I dati della call non vengono inoltrati a `turn/start`.
+Each job creates a persistent technical chat with static instructions only and a `PRONTO` preparation turn. Question and context are sent to `thread/sample`: a temporary fork intercepts an answer before tools are executed and is removed. Non-text answers are discarded; `disableMcp`, disabled environment, hooks and web search remain part of the policy. Call data are not forwarded to `turn/start`.
 
-Il buffer domanda contiene al massimo **16 KiB UTF-8 o 256 unità ASR**. Se supera il limite, nessuna domanda incompleta viene inviata: premi **Stop** e conferma una nuova sessione. Il testo visibile è una finestra recente, non l'intera registrazione. L'attesa del completamento ASR scade dopo **45 secondi**; il lavoro AI finito ha limite **85 secondi**, compresa la preparazione. Non sono tempi di risposta garantiti e non viene promessa una risposta entro due secondi.
+The question buffer holds at most **16 KiB UTF-8 or 256 ASR units**. If it exceeds the limit, no incomplete question is sent: press **Stop** and confirm a new session. The visible text is a recent window, not the whole recording. The wait for ASR completion expires after **45 seconds**; the finite AI job has a limit of **85 seconds**, including preparation. These are not guaranteed response times and no answer within two seconds is promised.
 
-Il contesto accettato resta limitato a 2048 byte. Ogni prompt rispetta 4000 byte UTF-8 dopo codifica JSON e istruzioni; un contesto troppo espanso viene rifiutato prima dell'avvio. Una domanda lunga viene suddivisa in appunti e ridotta prima della revisione finale, entro i limiti del lavoro; può consumare più richieste. Le risposte hanno al massimo 4096 byte. Il percorso corrente non usa la vecchia finestra automatica degli ultimi 2500 byte come intera domanda.
+The accepted context stays limited to 2048 bytes. Each prompt respects 4000 UTF-8 bytes after JSON encoding and instructions; a context that expands too much is rejected before the start. A long question is split into notes and reduced before the final review, within the job's limits; it can consume several requests. Answers have at most 4096 bytes. The current path does not use the old automatic window of the last 2500 bytes as the whole question.
 
-In Controlli compaiono preparazione, modello restituito, richieste (incluso il turno iniziale), token noti e quota quando disponibili. I token possono essere parziali e la percentuale riguarda l'account; non è una misura esclusiva della call. Le richieste consumano i limiti dell'abbonamento. L'audio resta locale; il servizio online riceve il testo inviato ai campioni secondo le condizioni dell'account.
+Controls shows preparation, returned model, requests (including the initial turn), known tokens and quota when available. Tokens can be partial and the percentage concerns the account; it is not a measure exclusive to the call. Requests consume the subscription's limits. Audio stays local; the online service receives the text sent to the samples under the account's terms.
 
-**Stop** cancella acquisizione, porzione sigillata, coda nuova e lavoro AI, lasciando il testo già visibile. Risultati tardivi non vengono pubblicati. Il worker richiede cancellazione del proprio campione, interruzione dell'eventuale turno tecnico e archiviazione della propria chat; non arresta il daemon condiviso. La UI attende al massimo circa 900 ms il worker AI; la pulizia remota può proseguire con timeout. Una conferma del server non prova l'interruzione immediata di ogni elaborazione e l'archiviazione non è cancellazione permanente.
+**Stop** cancels capture, sealed portion, new queue and AI job, leaving the text already visible. Late results are not published. The worker requests cancellation of its own sample, interruption of any technical turn and archiving of its own chat; it does not stop the shared daemon. The UI waits at most about 900 ms for the AI worker; remote cleanup can continue with a timeout. A confirmation from the server does not prove that all processing stopped immediately, and archiving is not permanent deletion.
 
-Stato della build e verifiche correnti: [output19/STATUS.md](loops/output19/STATUS.md). Il flusso di invio manuale e il replay C++ della 0.1.16 restano nel [record storico](loops/manual17/STATUS.md). I record precedenti rimangono storici. Test e replay sintetici non provano accuratezza, latenza o resa del pannello durante una call reale Teams/Discord. Nel controllo reale di 12 secondi sull'uscita scelta dall'utente, il coordinatore ha osservato PCM con segnale e completamento senza errore; i campioni sono stati scartati, senza aprire microfono, ASR, AI o GUI. È una verifica del percorso audio, non della risposta AI, di cuffie o di una call Teams. [Report dei livelli](loops/output19/OUTPUT-LEVEL.json).
+Build status and current checks: [output19/STATUS.md](loops/output19/STATUS.md). The manual send flow and the C++ replay of 0.1.16 remain in the [historical record](loops/manual17/STATUS.md). Earlier records remain historical. Synthetic tests and replays do not prove accuracy, latency or the panel's rendering during a real Teams/Discord call. In the real 12-second check on the output chosen by the user, the coordinator observed PCM with signal and completion without errors; the samples were discarded, without opening microphone, ASR, AI or GUI. It is a check of the audio path, not of the AI answer, of headphones or of a Teams call. [Level report](loops/output19/OUTPUT-LEVEL.json).
 
-## Diagnostiche legacy: worker continuo e fixture IPC
+## Legacy diagnostics: continuous worker and IPC fixture
 
-I comandi seguenti sono mantenuti per verificare i componenti storici. L'attuale `CallSession` **non avvia `Coach::start` né il listener IPC manuale**: `--call-await` e `--call-suggest` non leggono o aggiornano la sessione di produzione 0.1.18. Non usarli per collegare una chat desktop alla call corrente.
+The following commands are kept to verify the historical components. The current `CallSession` **starts neither `Coach::start` nor the manual IPC listener**: `--call-await` and `--call-suggest` do not read or update the production session of 0.1.18. Do not use them to connect a desktop chat to the current call.
 
 ```powershell
 .\notchlite.exe --call-ai-check
 .\notchlite.exe --call-cpp-check
 ```
 
-`--call-ai-check` usa frasi sintetiche fisse e il vecchio worker: chiede una risposta, poi un secondo campione da cancellare dopo l'invio. Riporta risposta, metriche disponibili e durata di Stop. `--call-cpp-check` invia tre domande C++ sintetiche nel percorso continuo English. Entrambi usano il servizio configurato e consumano quota; non acquisiscono audio né aprono GUI. Non esercitano l'intero flusso corrente tasto → barriera ASR → revisione e non certificano correttezza C++ o mancata esecuzione dinamica di strumenti. La cadenza storica del worker (2/4 secondi) non è una latenza promessa né uno scheduler attivo nella call corrente.
+`--call-ai-check` uses fixed synthetic sentences and the old worker: it asks for an answer, then for a second sample to be cancelled after sending. It reports the answer, the available metrics and the duration of Stop. `--call-cpp-check` sends three synthetic C++ questions through the continuous English path. Both use the configured service and consume quota; they do not capture audio or open a GUI. They do not exercise the whole current flow key → ASR barrier → review and do not certify C++ correctness or that no tool is dynamically executed. The worker's historical cadence (2/4 seconds) is neither a promised latency nor a scheduler active in the current call.
 
-La fixture IPC usa `127.0.0.1`, una porta temporanea e un token casuale di 256 bit. Il protocollo binario `NLC1` non è HTTP. `%LOCALAPPDATA%/NotchLite/call-coach.json` contiene indirizzo, token, identità e generazione con ACL proprietario/SYSTEM. Testo e suggerimenti restano in memoria; la chiusura della fixture rimuove il proprio file.
+The IPC fixture uses `127.0.0.1`, a temporary port and a random 256-bit token. The binary protocol `NLC1` is not HTTP. `%LOCALAPPDATA%/NotchLite/call-coach.json` contains address, token, identity and generation with owner/SYSTEM ACLs. Text and suggestions stay in memory; closing the fixture removes its own file.
 
-Per una prova deliberata della fixture, un primo client può avviare:
+For a deliberate trial of the fixture, a first client can start:
 
 ```powershell
 .\notchlite.exe --call-coach-check
-# Variante: percorso assoluto locale di un TXT di prova già preparato.
-$testFile = (Resolve-Path -LiteralPath '.\trascrizione-di-prova.txt').Path
+# Variant: absolute local path of a test TXT already prepared.
+$testFile = (Resolve-Path -LiteralPath '.\test-transcript.txt').Path
 .\notchlite.exe --call-coach-check --text-file $testFile
 ```
 
-Sono alternative: la fixture resta aperta fino a 60 secondi con frase sintetica o file scelto; non invoca modelli né audio. Un secondo client diagnostico può usare:
+They are alternatives: the fixture stays open for up to 60 seconds with a synthetic sentence or the chosen file; it invokes neither models nor audio. A second diagnostic client can use:
 
 ```powershell
 .\notchlite.exe --call-await --cursor 0 --timeout-seconds 20
-# JSON già preparato in UTF-8 senza BOM, con percorso assoluto locale.
-$replyFile = (Resolve-Path -LiteralPath '.\risposta.json').Path
+# JSON already prepared in UTF-8 without BOM, with an absolute local path.
+$replyFile = (Resolve-Path -LiteralPath '.\reply.json').Path
 .\notchlite.exe --call-suggest --input-file $replyFile
 ```
 
-`--call-await` attende al massimo 25 secondi e restituisce `session_id`, `generation`, `sequence`, `context` e `transcript` marcati non fidati. La risposta contiene `session_id`, `generation`, `sequence` e `text`, anche via standard input. Non interpolare testo in shell. Il cursore deve appartenere alla fixture corrente, avere meno di 60 secondi e non essere già stato risposto. La finestra manuale è 5000 byte, il contesto 2048 e la risposta 4096. Questi limiti IPC sono distinti dal buffer domanda di produzione.
+`--call-await` waits at most 25 seconds and returns `session_id`, `generation`, `sequence`, `context` and `transcript` marked as untrusted. The reply contains `session_id`, `generation`, `sequence` and `text`, also through standard input. Do not interpolate text into a shell. The cursor must belong to the current fixture, be less than 60 seconds old and not have been answered already. The manual window is 5000 bytes, the context 2048 and the reply 4096. These IPC limits are distinct from the production question buffer.
 
-## Contratto verificato alla fonte
+## Contract verified at the source
 
-Il percorso dipende dall'API sperimentale del CLI verificato, non da un'API stabile per applicazioni terze. Il comportamento di intercettazione e pulizia è stato letto nella [fonte ufficiale `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs). Una modifica del contratto richiede nuova verifica prima di ampliare la compatibilità.
+The path depends on the experimental API of the verified CLI, not on a stable API for third-party applications. The interception and cleanup behaviour was read in the [official source `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs). A change of the contract needs a new check before widening compatibility.

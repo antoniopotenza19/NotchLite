@@ -160,7 +160,7 @@ impl Read for ProxyIo {
         let mut available=0u32;
         // Peek avoids blocking the worker while it must service commands and stop deadlines.
         unsafe{PeekNamedPipe(HANDLE(self.stdout.as_raw_handle()),None,0,None,Some(&mut available),None)}
-            .map_err(|_|io::Error::new(io::ErrorKind::UnexpectedEof,"Proxy Codex chiuso"))?;
+            .map_err(|_|io::Error::new(io::ErrorKind::UnexpectedEof,"Codex proxy closed"))?;
         if available==0{return Err(io::ErrorKind::WouldBlock.into());}
         let size=output.len().min(available as usize);self.stdout.read(&mut output[..size])
     }
@@ -211,7 +211,7 @@ impl RpcTransport {
         let config=WebSocketConfig::default().read_buffer_size(4096).write_buffer_size(0).max_write_buffer_size(MAX_WRITE_BUFFER).max_message_size(Some(MAX_WIRE)).max_frame_size(Some(MAX_WIRE));
         let mut handshake=client_with_config("ws://localhost/",io,Some(config));let began=Instant::now();
         let websocket=loop{
-            if cancel.load(Ordering::Acquire){return Err("Collegamento Codex interrotto".into());}
+            if cancel.load(Ordering::Acquire){return Err("Codex connection interrupted".into());}
             if began.elapsed()>Duration::from_secs(5){return Err("The Codex server does not answer the local connection".into());}
             match handshake{
                 Ok((socket,_))=>break socket,
@@ -234,19 +234,19 @@ impl RpcTransport {
     fn send_bounded(&mut self,value:&serde_json::Value,text_sample:bool)->Result<bool,String>{
         self.check_write()?;
         let encoded=encode_outgoing(value,text_sample)?;
-        match self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.write(Message::Text(encoded.into())){
+        match self.websocket.as_mut().ok_or("Codex proxy closed")?.write(Message::Text(encoded.into())){
             Ok(())=>Ok(true),Err(Error::WriteBufferFull(_))=>Ok(false),Err(e)if would_block(&e)=>Ok(true),
             Err(_)=>Err("Codex connection lost while sending".into()),
         }
     }
     pub(crate) fn flush(&mut self)->Result<(),String>{
-        self.check_write()?;if let Err(e)=self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.flush(){if !would_block(&e){return Err("Collegamento Codex chiuso".into());}}Ok(())
+        self.check_write()?;if let Err(e)=self.websocket.as_mut().ok_or("Codex proxy closed")?.flush(){if !would_block(&e){return Err("Codex connection closed".into());}}Ok(())
     }
     pub(crate) fn read(&mut self)->Result<Option<serde_json::Value>,String>{
         self.check_write()?;
-        for _ in 0..8{match self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.read(){
+        for _ in 0..8{match self.websocket.as_mut().ok_or("Codex proxy closed")?.read(){
             Ok(Message::Text(text))=>{self.received=Instant::now();return serde_json::from_str(text.as_ref()).map(Some).map_err(|_|"Invalid Codex response".into());}
-            Ok(Message::Close(_))=>return Err("Server Codex disconnesso".into()),
+            Ok(Message::Close(_))=>return Err("Codex server disconnected".into()),
             Ok(Message::Ping(_))|Ok(Message::Pong(_))=>self.received=Instant::now(),
             Ok(_)=>{},Err(e)if would_block(&e)=>return Ok(None),
             Err(Error::Capacity(_))=>return Err("Codex event over the panel limit (512 KiB)".into()),

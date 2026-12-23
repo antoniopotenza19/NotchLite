@@ -9,7 +9,7 @@ data class PairQr(val host: String, val port: Int, val pin: String, val secret: 
             require(raw.length <= 2048 && raw.none { it.isWhitespace() }) { "Invalid QR" }
             val uri = URI(raw)
             require(uri.scheme == "notchlite" && uri.rawAuthority == "pair" && uri.rawPath.isNullOrEmpty() && uri.rawFragment == null)
-            val parts = (uri.rawQuery ?: error("QR incompleto")).split('&')
+            val parts = (uri.rawQuery ?: error("Incomplete QR code")).split('&')
             val map = linkedMapOf<String, String>()
             for (part in parts) {
                 val kv = part.split('=')

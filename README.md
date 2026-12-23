@@ -1,87 +1,99 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="NotchLite: a notch for Windows, front view of the monitor and detail of the open panel" width="100%">
+</p>
+
 # NotchLite
 
-**Preview 0.1.36:** Controlli e lettore condividono la superficie grafite: valori a 16 DIP, campi morbidi senza cornici annidate e una sola conferma primaria. Conservati shell senza cornice, consenso, Stop e testo completo. [Confronto e verifiche](docs/loops/premium36/STATUS.md).
+A simple, light notch for Windows: a file shelf, a task list and a focus timer at the top of the screen, with optional modules you switch on only if you need them.
 
-**Preview 0.1.35:** guscio call ricostruito senza lo stile di cornice ridimensionabile nel grafite normale. Trascinamento e resize sono gestiti dal pannello; Esc e annullamento ripristinano posizione e preferenze. Corretto anche il passaggio a Controlli durante un gesto. [Prove native e limiti del compositore](docs/loops/shell35/STATUS.md).
+NotchLite is an experimental fork of [Ada Notch](https://github.com/Yemresalcan/ada-notch), with a minimal default profile and fixes to reliability and validation. Most of the code is still the original: this is not a full rewrite. The name and visual identity are provisional. The features publicly described by NotchPixel are the reference for where it is heading.
 
-**Preview 0.1.34:** cornice DWM disabilitata nel grafite normale, focus sottolineato e angoli realmente trasparenti nelle anteprime. Il controllo precedente ignorava i pixel esterni alla regione arrotondata: ora BMP e PNG sono verificati anche lì. [Risultato e limiti](docs/loops/border34/STATUS.md).
+[Download the portable preview](https://github.com/antoniopotenza19/NotchLite/releases) · [How to try it](docs/TRY-IT.md) · [Roadmap](docs/ROADMAP.md)
 
-**Preview 0.1.33:** lettore call ridisegnato su riferimenti Mobbin: risposta sulla superficie grafite, metadati senza badge pieno e footer compatto. Corretti titolo della domanda espansa e righe della trascrizione alla misura minima. [Render, riferimenti e verifiche](docs/loops/reader33/STATUS.md).
+<p align="center">
+  <img src="docs/assets/navigation-geometry.svg" alt="Geometry of the navigation bar with four pages, dimensions in DIP" width="100%">
+</p>
 
-**Preview 0.1.32:** eliminato il contorno esterno grafite; ricomposizione più conservativa dei segmenti; preparazione AI riutilizzata per le richieste successive nella stessa chiamata, su azione esplicita e per massimo 60 secondi. [Prove, tempi e limiti](docs/loops/precision32/STATUS.md).
+## What it does
 
-**Preview 0.1.31:** risposta in primo piano e domanda riletta espandibile nel pannello grafite; azioni native **Call / Coding / Focus**; glossario Whisper facoltativo e temporaneo. Aggiunto un [banco prova finito](benchmarks/loop34/README.md) con fixture fissate, confronto baseline/glossario e AI solo su richiesta esplicita, massimo 3 invii utili. [Uso corrente](docs/TRY-IT.md).
+| Module | At first start | Guide |
+| --- | --- | --- |
+| File shelf, task list, focus timer | on | [Try it](docs/TRY-IT.md) |
+| Four colour presets and an icon bar | on | [Appearance](docs/APPEARANCE.md), [navigation](docs/MODERN-NAVIGATION.md) |
+| Choice of monitor for the notch and the panels | on | [Monitors](docs/MONITORS.md) |
+| Tray only, exclusion from screen capture | on | [Screen privacy](docs/SCREEN-PRIVACY.md) |
+| Codex chat dashboard | off | [Dashboard](docs/CODEX-DASHBOARD.md), [shared server](docs/CODEX-SHARED-SERVER.md) |
+| Local call transcription, with optional AI answers on command | off | [Call assistant](docs/CALL-ASSISTANT.md), [local engine](docs/CALL-TRANSCRIPTION.md), [AI on command](docs/CALL-LIVE.md), [C++ call in English](docs/CPP-CALL.md) |
+| File exchange with Android and iPhone over the LAN | off | [Phone link](docs/PHONE-SHARE.md), [companion apps](docs/COMPANION.md) |
+| Desktop clock | off | [Desktop clock](docs/DESKTOP-CLOCK.md) |
+| Music, weather, football and the other modules inherited from Ada | off | [Original README](docs/UPSTREAM-README.md) |
 
-**Preview 0.1.24:** pannello call riprogettato nella forma approvata 560×360DIP, con sagoma arrotondata reale, superficie grafite unica e soli **Rispondi/Stop** nella lettura. Rimossi Riassumi, Esporta e traduzioni. Priorità alla cattura prima del catalogo, buffer render richiesto 200 ms e normalizzazione limitata per ingressi deboli. **256 test e release passati**; copia installata aggiornata con backup, senza aprire il desktop. [Uso corrente](docs/TRY-IT.md), [prove e limiti](docs/loops/capsule23/STATUS.md), [concept approvato](docs/design/call-capsule23/approved-concept.png).
+The chat and call panels open on a secondary monitor, at the top left and top right; the call panel can be dragged to any screen. Options for full external chat clients are compared in a [research note](docs/research/EXTERNAL-CHAT-OPTIONS.md).
 
-I blocchi seguenti conservano i precedenti cicli di sviluppo.
+Modules that are off are not built at startup. Turning on music, weather or football also turns on the network requests of the inherited code: song lyrics, forecasts and geolocation, and match results.
 
-**Preview 0.1.21:** corretti eventi obsoleti del timer di riduzione e annullamento dei gesti del pannello call, compresa la dashboard collegata. La selezione del testo live resta quando il prefisso non cambia; nuovi segmenti non forzano lo scorrimento mentre selezioni. Layout nativo aggiornato solo quando serve alla geometria. **246 test e build release passati**, revisione indipendente; copia installata aggiornata con backup, senza avviare GUI. [Registro e limiti](docs/loops/polish22/STATUS.md).
+The whole interface is in English, including the call and chat panels and the phone companion apps. The AI answers in the language of the call: Italian stays available as a session language.
 
-**Preview 0.1.20:** la notch torna compatta quando esce il mouse e si espande al passaggio o al clic; editor e trascinamento restano protetti. Il pannello call si trascina dal titolo anche fra primo e secondo monitor, ricordando la scelta. Caratteri e colori Graphite condivisi, titolo più discreto, corpo16DIP. **237 test e release passati**; movimento, tempi Windows e resa visiva restano da verificare senza usare il desktop. [Uso e aspetto](docs/APPEARANCE.md), [verifiche](docs/loops/float21/STATUS.md).
+## Using it
 
-NotchLite è una versione derivata di [Ada Notch](https://github.com/Yemresalcan/ada-notch), con un profilo essenziale e correzioni di affidabilità e validazione. Gran parte del codice resta quello originale: non è una riscrittura integrale. Nome e identità grafica sono provvisori.
+- **Double-click** `notchlite.exe` to open the panel and keep it open. Running it again reopens the existing instance.
+- **Escape** goes back to the capsule. While you are editing, the first Escape closes the editor.
+- **Hover** over the capsule to open it, and move away to close it.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** change page when no editor is active. Settings is the last page.
+- **Right-click** the notch or the tray icon for the menu with Exit.
 
-Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prendendo le funzioni pubblicamente descritte da NotchPixel come riferimento. [Build portatili](https://github.com/antoniopotenza19/NotchLite/actions) oppure leggi [le istruzioni](docs/TRY-IT.md).
+**Tray only** and **Exclude from capture** are on by default. The first removes the button from the taskbar and Alt+Tab. The second asks Windows to leave NotchLite's own windows out of compatible captures. Hiding the button does not hide the content: check the preview in your call app before you share. [How it works and its limits](docs/SCREEN-PRIVACY.md).
 
-## Stato reale
+## Status
 
-La preview di questo branch è **0.1.19**: la trascrizione prosegue mentre scegli quando chiedere una risposta. **Trascrivi + AI** abilita il permesso; **Rispondi** o **Ctrl+Caps Lock** invia la domanda accumulata dopo averne completato la trascrizione. Nessun worker AI, server o invio viene avviato dal percorso call prima di quel comando. Le nuove frasi restano per la richiesta successiva, anche durante la generazione. [Uso](docs/CALL-ASSISTANT.md), [call C++ in inglese](docs/CPP-CALL.md), [stato della 0.1.19](docs/loops/glass20/STATUS.md), [verifiche storiche 0.1.16](docs/loops/manual17/STATUS.md). La scelta EN e il modello Turbo configurato restano invariati; il [confronto ASR precedente](docs/loops/cpp16/STATUS.md) è un record distinto.
+This page describes version 0.1.39 with the English interface. The newest download, the [0.1.36 preview](https://github.com/antoniopotenza19/NotchLite/releases/tag/v0.1.36-preview.1), was built before the translation: its call and chat panels still have Italian labels.
 
-**Pannello grafite mobile 0.1.19:** font di sistema **Segoe UI Variable Text**, corpo di lettura 16 DIP e ruoli distinti per titolo, controlli ed etichette; cornice vetro DWM nativa, editor opachi e fallback rispettoso di contrasto elevato, trasparenza e risparmio energetico. Trascina il titolo **Assistente call** per muoverlo entro l’Assistant monitor assegnato sotto la notch, mantenendo trascrizione e AI attive; la posizione è salvata a fine gesto in un file separato. Doppio clic sul titolo ripristina l’ancoraggio quando lo spazio lo consente. La finestra separata mantiene la richiesta di esclusione dalle catture; una condivisione reale resta da verificare nel client usato. Nessun nuovo timer, font scaricato o benchmark RAM. [Aspetto e uso](docs/APPEARANCE.md), [protezione della finestra](docs/SCREEN-PRIVACY.md), [233 test locali e limiti](docs/loops/glass20/STATUS.md).
+Version 0.1.39 is an experimental portable build for Windows x64 GNU, compiled in release mode with Rust 1.100.0. The suite has 318 passing tests.
 
-**Uscita audio 0.1.18:** nel pannello Call assistant apri **Controlli**, scegli **Uscita audio · nome dispositivo** e conferma **Trascrivi** oppure **Trascrivi + AI**. Puoi scegliere cuffie o altoparlanti anche senza una sessione Teams attiva. Questa modalità acquisisce il mix di **tutte le app riprodotte su quell'uscita**, escludendo il microfono; può comprendere notifiche, altre schede, un tuo audio riprodotto o un'eco remota. I marcatori **predefinita/comunicazioni** sono informazioni, non una scelta automatica. Il dispositivo resta quello identificato al consenso: un cambio dell'uscita predefinita non lo sostituisce e la rimozione interrompe l'ascolto. Nessun ripiego automatico da un processo all'uscita, nessuna modifica al routing audio di Windows. [Uso e prova dei livelli](docs/TEAMS-DIAGNOSTICS.md), [verifiche della 0.1.18](docs/loops/output19/STATUS.md). Il coordinatore ha completato una prova reale di 12 secondi sull'uscita scelta dall'utente: sono arrivati pacchetti PCM con segnale sopra il silenzio digitale, senza salvare audio, aprire il microfono o invocare ASR/AI. Questa prova non collauda cuffie, call Teams o accuratezza della trascrizione. [Contatori della prova](docs/loops/output19/OUTPUT-LEVEL.json).
+What has been checked, and what has not:
 
-**Teams 0.1.17:** se senti l'altra persona ma la sorgente esatta rimane silenziosa, premi Stop e scegli esplicitamente **Microsoft Teams · intera app**, quando disponibile, poi conferma **Trascrivi** per verificare prima l'arrivo del testo. La nuova sorgente include un antenato Teams verificato e i suoi figli; può comprendere altri contenuti riprodotti dai figli. La scelta esatta resta predefinita e non viene allargata automaticamente. Controlli distingue picchi della sessione e PCM, conteggio pacchetti e flag di silenzio Windows, conservando la diagnosi numerica in memoria dopo Stop. La causa della call segnalata resta da dimostrare; nessuna nuova cattura reale o prova desktop è implicata. [Procedura e limiti](docs/TEAMS-DIAGNOSTICS.md).
+- **Interface.** Opening and navigation were observed in 0.1.2. The GUI, focus, real DPI and actual screen sharing of later versions still need hands-on testing.
+- **Chats.** On a shared local Codex server with ChatGPT access, two clients saw the same chat, reply, completion and tokens. Chats already open in the server embedded in Codex Desktop stay separate: this link neither migrates nor controls them.
+- **Transcription.** On a public Italian sample, the Turbo model cut word edits from 39/159 to 6/159 compared with Base. That is not a test on a Discord call. [Comparison and resources](docs/review/iteration-13/TRANSCRIPTION.md).
+- **Teams.** A reported call without transcription has not been reproduced. The panel shows monitor errors and missing or silent audio, and offers the whole Teams app or an audio output as explicit sources. [Diagnostics](docs/TEAMS-DIAGNOSTICS.md).
+- **Phone.** The protocol has tests; the GUI and real phones are still to be tried. An iPhone needs a signed build. Bluetooth is not implemented.
+- **Memory.** The [0.1.13 sample](docs/PERFORMANCE-0.1.13.md) covers the idle UI only, not an active transcription or AI call. [All measurements](docs/PERFORMANCE.md).
+- **Desktop.** The clock is a first experimental module. Bar or dock, coordinated wallpaper, glass and other widgets are not implemented. [The full desktop goal](docs/DESKTOP-EXPERIENCE.md).
 
-Il precedente ciclo di integrazione **0.1.14** per Windows x64 Rust ha aggiunto un ciclo di sviluppo su branch separati per trascrizione, rapidità AI e strumenti testuali. [Registro e verifiche](docs/loops/STATUS.md), [organizzazione dei loop](docs/loops/README.md). Il precedente aggiornamento locale alla 0.1.17 è registrato nel [ciclo Teams](docs/loops/teams18/STATUS.md). L’aggiornamento locale alla 0.1.18 resta nel [registro precedente](docs/loops/output19/STATUS.md). La copia chiusa su questo PC è stata successivamente aggiornata alla **0.1.19** con backup e hash verificati, conservando impostazioni, profilo Whisper e file di layout già presenti, senza avviare la GUI. Questa operazione locale non aggiorna gli altri PC; [verifiche correnti](docs/loops/glass20/STATUS.md). Le companion telefono della 0.1.6 restano distinte: [build precedenti](docs/review/iteration-6/CI.json).
+Inherited features are code present in the base, not features certified on your PC. Logo and artwork still come from Ada and from the components listed in NOTICE.
 
-**Collegamento alle chat:** verificato su un server Codex locale condiviso con accesso ChatGPT: due client hanno osservato la stessa chat, risposta, completamento e token. Nel pannello, **Nuova chat** crea una sessione in sola lettura nella cartella scelta; **Send** invia esplicitamente il messaggio. **Avvia server locale** richiama il gestore ufficiale, senza fermarlo quando il pannello si chiude. [Preparazione del server](docs/CODEX-SHARED-SERVER.md). Le chat già aperte nel server incorporato di Codex Desktop **restano separate**: non sono migrate o controllate da questo collegamento.
+## Preview history
 
-**Monitor:** **Settings > Notch monitor** sceglie lo schermo della notch; **Assistant monitor** sceglie il secondario dei pannelli. I pannelli riservano la fascia della notch aperta, evitando la sovrapposizione sul monitor verticale. [Comportamento](docs/MONITORS.md).
+The loop records linked here are kept as written, in Italian, and quote the labels those previews had.
 
-**Pannello call 0.1.13:** Lettura mostra trascrizione e risposta AI; **Controlli** apre sorgente, contesto e consenso. Cornice glass DWM opzionale, testo su grafite opaca e Stop visibile. Errori del monitor e audio assente/silenzioso sono leggibili; cambio proprietario Teams richiede nuova conferma. La call segnalata non è stata riprodotta. [Uso e diagnosi Teams](docs/TEAMS-DIAGNOSTICS.md), [ricerca chat esterne Claude/Codex](docs/research/EXTERNAL-CHAT-OPTIONS.md).
+- **0.1.39**: the reading view stays steady while you resize it, and a reader scrolled to the end keeps the end visible. 318 tests and a release build passed. [Checks and limits](docs/loops/resize39/STATUS.md).
+- **0.1.36**: Controls and reader share the graphite surface: values at 16 DIP, soft fields without nested frames and a single primary confirmation. Frameless shell, consent, Stop and complete text are kept. [Comparison and checks](docs/loops/premium36/STATUS.md).
+- **0.1.35**: call shell rebuilt without the resizable frame style in normal graphite. Dragging and resizing are handled by the panel; Esc and cancellation restore position and preferences. Switching to Controls during a gesture was also fixed. [Native checks and compositor limits](docs/loops/shell35/STATUS.md).
+- **0.1.34**: DWM frame disabled in normal graphite, underlined focus and truly transparent corners in the previews. The earlier check ignored the pixels outside the rounded region: BMP and PNG are now verified there too. [Result and limits](docs/loops/border34/STATUS.md).
+- **0.1.33**: call reader redesigned on Mobbin references: answer on the graphite surface, metadata without a filled badge and compact footer. Fixed the title of the expanded question and the transcript lines at the minimum size. [Renders, references and checks](docs/loops/reader33/STATUS.md).
+- **0.1.32**: outer graphite outline removed; more conservative recomposition of the segments; AI preparation reused for later requests in the same call, on explicit action and for at most 60 seconds. [Checks, times and limits](docs/loops/precision32/STATUS.md).
+- **0.1.31**: answer in the foreground and expandable reviewed question in the graphite panel; native **Call / Coding / Focus** actions; optional, temporary Whisper glossary. Added a [finite test bench](benchmarks/loop34/README.md) with fixed fixtures, baseline/glossary comparison and AI only on explicit request, at most 3 useful sends.
+- **0.1.24**: call panel redesigned in the approved 560×360 DIP shape, with a real rounded outline, a single graphite surface and only **Answer/Stop** in the reading view. Summarise, Export and translations removed. Capture takes priority over the catalogue, 200 ms render buffer requested and limited normalisation for weak inputs. 256 tests and a release build passed. [Checks and limits](docs/loops/capsule23/STATUS.md), [approved concept](docs/design/call-capsule23/approved-concept.png).
+- **0.1.21**: fixed stale events of the shrink timer and cancellation of the call panel's gestures, including the linked dashboard. The live text selection stays when the prefix does not change; new segments do not force scrolling while you select. 246 tests and a release build passed, with an independent review. [Record and limits](docs/loops/polish22/STATUS.md).
+- **0.1.20**: the notch goes back to compact when the mouse leaves and expands on hover or click; editors and dragging stay protected. The call panel is dragged by its title, also between the primary and secondary monitor, and remembers the choice. 237 tests and a release build passed. [Checks](docs/loops/float21/STATUS.md).
+- **0.1.19**: movable graphite panel with the system font **Segoe UI Variable Text**, a 16 DIP reading body, opaque editors and a fallback that respects high contrast, transparency and energy saver. The position is saved at the end of the gesture in a separate file. [233 local tests and limits](docs/loops/glass20/STATUS.md).
+- **0.1.18**: **Audio output · device name** as a source, for headphones or speakers, even without an active Teams session. A real 12-second check on the output chosen by the user received PCM above digital silence, without saving audio, opening the microphone or invoking ASR/AI. It does not test headphones, Teams calls or transcription accuracy. [Checks](docs/loops/output19/STATUS.md), [counters](docs/loops/output19/OUTPUT-LEVEL.json).
+- **0.1.17**: **Microsoft Teams · whole app** as an explicit source when the exact one stays silent. The cause of the reported call remains to be demonstrated. [Procedure and limits](docs/TEAMS-DIAGNOSTICS.md), [record](docs/loops/teams18/STATUS.md).
+- **0.1.16**: answers only on command, in place of the automatic suggestions of 0.1.10. [Checks](docs/loops/manual17/STATUS.md), [ASR comparison](docs/loops/cpp16/STATUS.md).
+- **0.1.14**: development cycle on separate branches for transcription, AI speed and text tools. [Record](docs/loops/STATUS.md), [how the loops are organised](docs/loops/README.md).
 
-**Trascrizione 0.1.12:** Small CPU o Turbo Vulkan opzionali, italiano e VAD. Sul campione pubblico italiano Turbo ha ridotto le modifiche di parola da 39/159 a 6/159 rispetto a Base; non è un collaudo Discord. Il profilo ASR e il modello AI effettivo sono visibili nel pannello. Runtime separati con hash fissati, GPU esplicita e senza ripiego CPU nascosto. [Confronto e risorse](docs/review/iteration-13/TRANSCRIPTION.md).
+## What changed from Ada
 
-**Call, storico 0.1.10:** dopo il rilevamento si sceglieva **Trascrivi** oppure **Trascrivi + AI**. La 0.1.10 corregge il segmento di sola sovrapposizione/silenzio, usa il profilo locale Base con contesto completo e rilevamento voce, e aggiunge suggerimenti automatici sul server Codex condiviso con l'accesso ChatGPT. Lo stato mostra preparazione, richieste ed errori; Stop interrompe audio e richieste AI. I campionamenti del testo non eseguono strumenti. Sono stati verificati file sintetici, non l'accuratezza della tua call Discord. [Uso e limiti](docs/CALL-ASSISTANT.md), [motore locale](docs/CALL-TRANSCRIPTION.md), [AI su comando e diagnostiche legacy](docs/CALL-LIVE.md). Il vecchio invio automatico è stato sostituito dal flusso esplicito della 0.1.16.
+- Its own executable, `notchlite.exe`, with window identity, mutex, startup entry and data folders separate from Ada.
+- First start with a minimal notch, the Graphite preset and no mascot. The initial profile is written only if the settings file is missing; existing configurations are kept.
+- The mascot's 500 ms timer runs only when the mascot is on.
+- The requested transition interval went from 1 to 16 ms. This is not a measure of the actual frame rate.
+- Since 0.1.2, the initial profile is written without partial files or overwrites, rendering is suspended while fullscreen hides the capsule, and text pasting is limited in the fields.
+- The general check every second remains and, with music on, so do the inherited media workers and animations. The program does not promise zero CPU.
 
-Il doppio clic apre il pannello; rilanciare l'app riapre l'istanza esistente. **Tray only**, attivo di default, lo mantiene senza pulsante in taskbar/Alt+Tab: puoi riaprirlo dall'icona della tray. **Exclude from capture**, anch'esso attivo di default, richiede a Windows di escludere le finestre proprie dalle catture compatibili. Le opzioni sono in Settings e nel menu tray. Non basta nascondere il pulsante per escludere il contenuto da una condivisione; controlla l'anteprima della tua app di call. [Funzionamento, recupero in caso di errore e limiti](docs/SCREEN-PRIVACY.md). Escape torna alla capsula. Apertura e navigazione furono osservate nella 0.1.2; la dashboard condivisa conserva la verifica con due client della 0.1.7 e il ponte call quella della 0.1.8. La 0.1.10 ha test di codice e diagnostiche su audio sintetico e server AI: GUI, focus e condivisione reale restano da collaudare. Nessuna automazione del desktop.
+## Building
 
-**Grafite e pannello call (0.1.11):** palette opaca, accento azzurro tenue, selezione più chiara e pulsanti call nativi coordinati. **Ingrandisci/Compatto** e i bordi sinistro/inferiore ridimensionano il pannello entro lo schermo; la misura viene salvata in DIP separatamente dai moduli, senza ricaricarli durante il resize. [Aspetto e uso](docs/APPEARANCE.md).
-
-**Aspetto della notch:** quattro preset in Settings > Appearance: Original, Graphite, Midnight e Rose. La nuova barra a icone rende direttamente selezionabili le pagine abilitate; nome della sezione leggibile sotto il contenuto e Ctrl+Tab/Ctrl+Shift+Tab fuori dagli editor. Il riferimento visivo è Noci Share, con implementazione e risorse del nostro fork. [Navigazione e schema offline](docs/MODERN-NAVIGATION.md), [palette](docs/APPEARANCE.md), [revisione](docs/review/iteration-5/REVIEW.md).
-
-**Telefono (preview 0.1.6):** [QR e scambio file sulla LAN](docs/PHONE-SHARE.md) con [companion Android e iPhone](docs/COMPANION.md), certificato verificato dal QR e consenso sul PC. Settings > Phone link (LAN) è spento anche nei profili esistenti; il server parte soltanto con Start QR pairing. Sessioni temporanee, un file per direzione, massimo 256 MiB. Nessun tunnel o cloud. Bluetooth è un incremento successivo, non ancora attivabile. Restano da provare GUI e telefoni reali; su iPhone serve una build firmata.
-
-**Orologio indipendente:** la 0.1.4 aggiunge Settings > Desktop clock, disattivato di default. Usa una finestra GDI, il timer già presente e i colori del preset. Ora 24 ore e data locale, posizione fissa sul monitor principale; si mostra solo quando il desktop è attivo e lascia passare i clic. Non è ancora un widget ancorato dietro le icone. [Comportamento e limiti](docs/DESKTOP-CLOCK.md), [revisione del modulo](docs/review/iteration-4/REVIEW.md).
-
-La [misura RAM della 0.1.2](docs/PERFORMANCE-0.1.2.md) resta storica. La misura della 0.1.11 riguarda soltanto il profilo UI inattivo descritto in PERFORMANCE.md; non una trascrizione o una call AI attiva. I contatori della nuova dashboard campionano i processi quando viene abilitata: non rappresentano un benchmark già eseguito o un'attribuzione RAM a ciascuna chat.
-
-**Obiettivo visivo:** personalizzare anche il desktop nel suo insieme. Il primo orologio è un modulo sperimentale da collaudare; barra/dock, sfondo coordinato, vetro e altri widget sono ancora da implementare. Vedi [esperienza desktop completa](docs/DESKTOP-EXPERIENCE.md).
-
-Le funzioni ereditate sono codice presente nella base, non funzionalità certificate sul tuo PC. Vedi [ROADMAP.md](docs/ROADMAP.md) per le parti mancanti.
-
-## Modifiche iniziali
-
-- Eseguibile previsto: `notchlite.exe`; identità della finestra, mutex, voce di avvio e cartelle dati separati da Ada.
-- Primo avvio: notch minimale, preset Graphite, senza mascotte; attivi soltanto deposito file, lista attività e timer focus. Le configurazioni esistenti sono conservate.
-- Gli altri moduli già presenti restano attivabili in Settings. I moduli disattivati non vengono costruiti all'avvio.
-- Il profilo iniziale viene scritto solo se manca il file delle impostazioni. Le scelte successive vengono conservate.
-- Il timer da 500 ms della mascotte viene attivato solo quando la mascotte è abilitata.
-- Intervallo richiesto delle transizioni portato da 1 a 16 ms; non è una misura della frequenza effettiva.
-- Restano il controllo generale ogni secondo e, quando si abilita la musica, i worker e le animazioni media ereditati. Il programma non promette CPU zero.
-- Logo e risorse grafiche provengono ancora da Ada e dai componenti indicati in NOTICE; la nuova identità grafica è da realizzare.
-
-Nella 0.1.2: scrittura iniziale del profilo senza file finali parziali o sovrascritture, sospensione del rendering quando la capsula è nascosta dal fullscreen, apertura esplicita e incolla testuale limitato nei campi.
-
-## Team di sviluppo
-
-[AGENTS.md](AGENTS.md) collega il [team](team/DEVELOPMENT.md), le skill locali Ponytail e lo script [Update-CodeGraph.ps1](tools/Update-CodeGraph.ps1). Graphify genera una mappa AST locale dei sorgenti; Ponytail guida implementazione e review. Sono strumenti di sviluppo, senza nuove dipendenze nel processo dell'app.
-
-## Compilazione
-
-Per usare il pacchetto portatile non serve installare Rust. Per ricompilare: Windows x64, Rust e compilatore C per ring; toolchain MSVC con Windows SDK oppure GNU con MinGW completo. Le toolchain della sessione restano nella cartella di lavoro. Non è richiesto un browser incorporato per la UI. Le licenze delle dipendenze Rust sono in [licenses/rust](licenses/rust/README.md).
+The portable package does not need Rust. To rebuild you need Windows x64, Rust and a C compiler for ring: either the MSVC toolchain with the Windows SDK, or GNU with a complete MinGW. The UI does not need an embedded browser.
 
 ```powershell
 cargo test --locked
@@ -89,33 +101,35 @@ cargo build --release --locked
 .\target\release\notchlite.exe
 ```
 
-Il comando finale avvia manualmente l'app. Nessun avvio automatico è stato impostato durante la preparazione.
+The last command starts the app by hand. Starting with Windows remains a manual choice.
 
-Dati del fork:
-- `%APPDATA%\NotchLite\settings.txt`: impostazioni.
-- `%APPDATA%\NotchLite`: liste e calendario.
-- `%LOCALAPPDATA%\NotchLite`: cache e deposito file.
+NotchLite keeps its data here:
 
-Il doppio clic apre il pannello e lo mantiene visibile; Escape torna alla capsula (durante una modifica, prima chiude l'editor). In modalità capsula, passare il mouse per aprirla e allontanarlo per richiuderla. Settings è l'ultima pagina. Clic destro sulla notch o sull'icona nell'area di notifica per aprire il menu con Exit.
+- `%APPDATA%\NotchLite\settings.txt`: settings.
+- `%APPDATA%\NotchLite`: lists and calendar.
+- `%LOCALAPPDATA%\NotchLite`: cache and file shelf.
 
-Abilitando musica, meteo o calcio si abilitano anche le richieste di rete del codice ereditato: rispettivamente testi delle canzoni, previsioni/geolocalizzazione e risultati sportivi. Il profilo iniziale li lascia spenti. L'opzione avvio con Windows resta una scelta manuale.
+## Measuring
 
-## Misurazione
-
-Aprire l'app compilata, lasciarla stabilizzare e trovare l'ID del processo:
+Open the built app, let it settle and find its process ID:
 
 ```powershell
 Get-Process notchlite | Select-Object Id
 .\tools\Measure-Notch.ps1 -TargetProcessId 1234 -Label idle -OutputDirectory .\measurements
 ```
 
-Sostituire 1234 con l'ID effettivo. Lo script osserva soltanto il processo indicato; non lo avvia e non lo chiude. Genera CSV e JSON con memoria privata, working set, CPU normalizzata, thread e handle. Non misura direttamente memoria GPU né latenza visiva.
+Replace 1234 with the actual ID. The script only watches that process: it neither starts nor closes it. It writes CSV and JSON with private memory, working set, normalised CPU, threads and handles. It does not directly measure GPU memory or visual latency. Targets and scenarios are in [PERFORMANCE.md](docs/PERFORMANCE.md).
 
-Vedi [PERFORMANCE.md](docs/PERFORMANCE.md) per obiettivi e scenari.
+## Development
 
-## Provenienza e licenza
+[AGENTS.md](AGENTS.md) links the [team](team/DEVELOPMENT.md), the local Ponytail skills and the [Update-CodeGraph.ps1](tools/Update-CodeGraph.ps1) script. Graphify builds a local AST map of the sources; Ponytail guides implementation and review. They are development tools and add no dependencies to the app process. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-Base: Ada, revisione `5a1e17f040672a71685872b1b234e01d02a47bb5`.
-Licenza mantenuta: Apache-2.0. Sono conservati LICENSE, NOTICE e README originale in docs/UPSTREAM-README.md. I file modificati riportano un avviso; il diff iniziale è in docs/initial-changes.patch.
+The records under `docs/review/`, `docs/loops/` and `docs/design/` and the team notes are kept as written, in Italian.
 
-Il progetto conserva la provenienza e la storia Git di Ada. Non include codice o asset di NotchPixel.
+The two figures are diagrams, not screenshots. [build_figures.py](tools/figures/build_figures.py) reads the navigation dimensions from `src/navigation.rs`. The embedded typeface is a subset of [Archivo](https://github.com/Omnibus-Type/Archivo) ([SIL Open Font License](tools/figures/archivo-OFL.txt)).
+
+## Provenance and license
+
+Base: Ada, revision `5a1e17f040672a71685872b1b234e01d02a47bb5`. The Apache-2.0 license is kept, along with LICENSE, NOTICE and the original README in [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md). Modified files carry a notice; the initial diff is in `docs/initial-changes.patch`. The licenses of the Rust dependencies are in [licenses/rust](licenses/rust/README.md).
+
+The project preserves Ada's provenance and Git history. It contains no NotchPixel code or assets.

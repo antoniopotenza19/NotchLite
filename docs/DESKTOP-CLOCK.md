@@ -1,33 +1,33 @@
-# Orologio indipendente — preview 0.1.4
+# Independent clock — preview 0.1.4
 
-Questo modulo è il primo elemento separato dalla notch verso il desktop coordinato. È disattivato per impostazione predefinita: la sola presenza del codice o l'aggiornamento della preview non lo attiva.
+This module is the first element separate from the notch, on the way to a coordinated desktop. It is off by default: neither having the code nor updating the preview turns it on.
 
-## Comportamento previsto
+## Intended behaviour
 
-Settings > **Desktop clock** salva l'attivazione. Il widget mostra ora in formato 24 ore e data locale, con il preset della notch, incluso Rose dalla 0.1.5. Il cambio preset riutilizza la finestra esistente. Per disattivarlo si usa lo stesso interruttore.
+Settings > **Desktop clock** saves the activation. The widget shows the time in 24-hour format and the local date, with the notch's preset, including Rose since 0.1.5. Changing preset reuses the existing window. The same switch turns it off.
 
-La prima versione usa una posizione fissa nell'area di lavoro del monitor principale, in alto al centro sotto la notch. Non introduce ancora trascinamento o posizioni personalizzate.
+The first version uses a fixed position in the primary monitor's work area, at the top centre below the notch. Dragging and custom positions are not there yet.
 
-La visibilità è limitata al desktop attivo: la finestra viene mostrata quando la finestra in primo piano ha classe Progman o WorkerW, e nascosta quando un'altra applicazione è attiva. È una politica intenzionalmente limitata: non equivale a un widget ancorato dietro le icone del desktop e non garantisce visibilità nelle parti scoperte del desktop mentre un'app è attiva. Riconoscimento della shell, Win+D, Peek, desktop virtuali, focus e cambi monitor richiedono ancora prove reali.
+It is visible only while the desktop is active: the window is shown when the foreground window has class Progman or WorkerW, and hidden when another application is active. This policy is deliberately limited: it is not the same as a widget anchored behind the desktop icons, and it does not guarantee visibility in uncovered parts of the desktop while an app is active. Shell recognition, Win+D, Peek, virtual desktops, focus and monitor changes still need real tests.
 
-La finestra non è topmost, non richiede attivazione e lascia passare i clic. Non modifica wallpaper, taskbar o finestre di Explorer e non installa hook. La [documentazione Microsoft sulle finestre layered](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) descrive il passaggio dei clic con WS_EX_TRANSPARENT; il comportamento effettivo di questo modulo resta da collaudare.
+The window is not topmost, does not ask for activation and lets clicks through. It does not change the wallpaper, taskbar or Explorer windows, and installs no hooks. The [Microsoft documentation on layered windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) describes click-through with WS_EX_TRANSPARENT; this module's actual behaviour remains to be tested.
 
-Il controllo della visibilità usa il tick già presente, quindi può seguire un cambio di primo piano con circa un secondo di ritardo. Se l'avvio o l'aggiornamento del modulo falliscono, la notch segnala l'indisponibilità; per ritentare si può disattivare e riattivare Desktop clock in Settings.
+The visibility check uses the existing tick, so it may follow a foreground change about one second late. If the module fails to start or update, the notch reports that it is unavailable; to retry, turn Desktop clock off and on again in Settings.
 
-## Costo e ciclo di vita
+## Cost and lifecycle
 
-Il modulo usa GDI sul thread UI esistente. Non crea un secondo dispositivo Direct3D, motore web, thread o timer. Usa il tick già presente e aggiorna il contenuto quando cambiano minuto, data, visibilità, scala o preset. Con il modulo spento non viene creata la finestra né i suoi font.
+The module uses GDI on the existing UI thread. It does not create a second Direct3D device, web engine, thread or timer. It uses the existing tick and updates its content when minute, date, visibility, scale or preset change. With the module off, neither the window nor its fonts are created.
 
-La procedura messaggi è separata da quella della notch; la chiusura del solo widget non deve terminare l'app. L'uscita generale chiude anche la finestra e rilascia le sue risorse. Un errore del widget viene segnalato nella notch senza impedirne l'uso.
+Its message procedure is separate from the notch's; closing only the widget must not end the app. A general exit also closes the window and releases its resources. A widget error is reported in the notch without blocking its use.
 
-Queste sono caratteristiche del codice, non una misura di RAM o GPU. Il costo aggiuntivo dell'orologio acceso deve essere misurato in una successiva sessione autorizzata alla GUI.
+These are properties of the code, not a measurement of RAM or GPU. The extra cost of the clock when on must be measured in a later session where the GUI is allowed.
 
-## Verifica e limiti
+## Checks and limits
 
-Per richiesta dell'utente questa iterazione usa soltanto codice, test sintetici e compilazione da riga di comando. L'app e il widget non vengono avviati; nessun desktop viene usato o modificato.
+At the user's request, this iteration uses only code, synthetic tests and command-line compilation. The app and the widget are not started; no desktop is used or changed.
 
-Le prove CLI coprono flag disattivato/attivazione esplicita, conservazione delle altre preferenze, formattazione dell'ora, cambio del giorno e calcolo dei limiti della finestra. Resa grafica, risorse effettive dopo aperture ripetute, DPI, fullscreen e comportamento sopra le icone restano da verificare.
+The CLI tests cover the off flag and explicit activation, preservation of the other preferences, time formatting, change of day and calculation of the window bounds. Rendering, actual resources after repeated openings, DPI, fullscreen and behaviour above the icons remain to be checked.
 
-Sfondo coordinato, dock, vetro e altri widget restano nella [roadmap del desktop](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/DESKTOP-EXPERIENCE.md).
+Coordinated wallpaper, dock, glass and other widgets stay in the [desktop roadmap](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/DESKTOP-EXPERIENCE.md).
 
-Risultati di questa iterazione: [34 test e build](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/review/iteration-4/VALIDATION.json), [revisione indipendente](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/review/iteration-4/REVIEW.md). Il test di chiusura differita usa un manager vuoto senza creare finestre o font.
+Results of this iteration: [34 tests and build](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/review/iteration-4/VALIDATION.json), [independent review](https://github.com/antoniopotenza19/NotchLite/blob/main/docs/review/iteration-4/REVIEW.md). The deferred-close test uses an empty manager and creates no windows or fonts.

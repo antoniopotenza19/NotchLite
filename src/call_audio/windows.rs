@@ -299,7 +299,7 @@ impl Session {
         let mut target=self.target(id)?;
         let root=self.lineage.as_ref()?.live_root()?;
         target.teams_root=Some(root);target.broad_capture=true;
-        target.label=format!("Microsoft Teams · intera app (PID {})",root.0);
+        target.label=format!("Microsoft Teams · whole app (PID {})",root.0);
         Some(target)
     }
 }
@@ -724,9 +724,9 @@ mod tests {
     }
     #[test]
     fn whole_teams_tree_is_a_separate_manual_choice_even_after_exact_is_ignored(){
-        let exact=AudioTarget{key:0,label:"Teams processo".into(),pid:40,process_started:400,
+        let exact=AudioTarget{key:0,label:"Teams process".into(),pid:40,process_started:400,
             session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:Some(100),output:None};
-        let tree=AudioTarget{label:"Teams intera app".into(),teams_root:Some((20,200)),broad_capture:true,..exact.clone()};
+        let tree=AudioTarget{label:"Teams whole app".into(),teams_root:Some((20,200)),broad_capture:true,..exact.clone()};
         let mut targets=vec![tree.clone(),exact.clone()];
         let ids=proposal_ids(&mut targets,&HashMap::new(),&HashSet::from(["teams".into()]));
         assert!(targets[0].teams_root.is_none());
