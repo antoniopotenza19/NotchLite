@@ -34,14 +34,14 @@ impl ResourceSnapshot {
     pub fn display(&self) -> String {
         fn row(name: &str, usage: &Option<Usage>) -> String {
             match usage {
-                Some(u) => format!("{name}: WS {:.0} MiB / privati {:.0} MiB · CPU {}{}",
+                Some(u) => format!("{name}: WS {:.0} MiB / private {:.0} MiB · CPU {}{}",
                     u.working_set as f64 / 1_048_576.0, u.private_bytes as f64 / 1_048_576.0,
                     u.cpu_percent.map(|p| format!("{p:.1}%")).unwrap_or_else(|| "…".into()),
-                    if u.unavailable > 0 { " (parziale)" } else { "" }),
-                None => format!("{name}: non disponibile"),
+                    if u.unavailable > 0 { " (partial)" } else { "" }),
+                None => format!("{name}: not available"),
             }
         }
-        let name = self.codex.as_ref().map(|u| format!("Codex, {} processi", u.processes)).unwrap_or_else(|| "Codex".into());
+        let name = self.codex.as_ref().map(|u| format!("Codex, {} processes", u.processes)).unwrap_or_else(|| "Codex".into());
         format!("{}\r\n{}", row("NotchLite", &self.notch), row(&name, &self.codex))
     }
 }
@@ -67,7 +67,7 @@ impl MetricsWorker {
                     _ => break,
                 }
             }
-        }).map_err(|_| "Impossibile avviare il campionamento risorse".to_string())?;
+        }).map_err(|_| "Cannot start resource sampling".to_string())?;
         Ok(Self { stop, results, worker: Some(worker) })
     }
 
@@ -127,7 +127,7 @@ impl Sampler {
         let mut result = ResourceSnapshot { notch, ..Default::default() };
         let snapshot = match unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) } {
             Ok(handle) => Handle(handle),
-            Err(_) => { result.error = Some("Elenco processi non disponibile".into()); return result; }
+            Err(_) => { result.error = Some("Process list not available".into()); return result; }
         };
         let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut next = unsafe { Process32FirstW(snapshot.0, &mut entry) }.is_ok();
@@ -182,10 +182,10 @@ mod tests {
     #[test]
     fn resource_labels_are_process_totals_and_keep_unknowns_visible() {
         let snapshot = ResourceSnapshot::default();
-        assert!(snapshot.display().contains("non disponibile"));
+        assert!(snapshot.display().contains("not available"));
         let snapshot = ResourceSnapshot { codex: Some(Usage { processes: 2, private_bytes: 1048576, working_set: 2097152, ..Default::default() }), ..Default::default() };
-        assert!(snapshot.display().contains("Codex, 2 processi"));
-        assert!(snapshot.display().contains("privati 1 MiB"));
+        assert!(snapshot.display().contains("Codex, 2 processes"));
+        assert!(snapshot.display().contains("private 1 MiB"));
         assert!(snapshot.display().contains("CPU …"));
     }
 }

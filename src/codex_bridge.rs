@@ -112,7 +112,7 @@ impl Bridge {
     fn start_inner(socket: Option<PathBuf>, executable: Option<PathBuf>) -> Result<Self, String> {
         let socket = transport::discover_socket(socket)?;
         let executable = if let Some(path) = executable {
-            if !path.is_absolute() || !path.is_file() { return Err("Percorso Codex CLI non valido".into()); }
+            if !path.is_absolute() || !path.is_file() { return Err("Invalid Codex CLI path".into()); }
             path
         } else { transport::discover_cli()? };
         let snapshot = Arc::new(Mutex::new(Snapshot { epoch: next_epoch(), connection: Connection::Connecting,
@@ -124,7 +124,7 @@ impl Bridge {
             let snapshot = Arc::clone(&snapshot); let stop = Arc::clone(&stop); let child = Arc::clone(&child);
             thread::Builder::new().name("codex-dashboard".into()).spawn(move || {
                 transport::run(executable, socket, receiver, snapshot, stop, child);
-            }).map_err(|_| "Impossibile avviare il bridge Codex".to_string())?
+            }).map_err(|_| "Cannot start the Codex bridge".to_string())?
         };
         Ok(Self { snapshot, commands, stop, child, worker: Some(worker) })
     }
@@ -134,40 +134,40 @@ impl Bridge {
     pub fn refresh(&self) -> Result<(), String> { self.send(Command::Refresh) }
     pub fn create_thread(&self, cwd: &str) -> Result<(), String> {
         let snapshot=self.snapshot();
-        if snapshot.connection!=Connection::Connected || !snapshot.account.is_ready(){return Err("Collega Codex con l'account ChatGPT prima di creare una chat".into());}
-        if snapshot.creating_thread{return Err("Creazione chat già in corso".into());}
-        if snapshot.threads.len()>=protocol::MAX_THREADS{return Err("Limite di 32 chat caricate nel pannello".into());}
+        if snapshot.connection!=Connection::Connected || !snapshot.account.is_ready(){return Err("Connect Codex with the ChatGPT account before creating a chat".into());}
+        if snapshot.creating_thread{return Err("Chat creation already in progress".into());}
+        if snapshot.threads.len()>=protocol::MAX_THREADS{return Err("Limit of 32 chats loaded in the panel".into());}
         let cwd=validate_workspace(cwd)?;
         self.send(Command::CreateThread(cwd))
     }
     pub fn answer(&self, key: AnswerKey, answers: BTreeMap<String, Vec<String>>) -> Result<(), String> {
         if answers.len() > 3 || answers.values().flatten().map(String::len).sum::<usize>() > 4096
             || answers.values().any(|a| a.len() > 32) {
-            return Err("Risposta troppo grande".into());
+            return Err("Answer too large".into());
         }
         let snapshot=self.snapshot();
         if !snapshot.account.is_ready() || !snapshot.threads.iter().filter(|t|t.subscription_eligible).flat_map(|t| &t.questions).any(|q| q.key == key) {
-            return Err("Domanda scaduta o appartenente a una connessione precedente".into());
+            return Err("Question expired or from an earlier connection".into());
         }
         self.send(Command::Answer(key, answers))
     }
     pub fn follow_up(&self, thread_id: &str, text: &str) -> Result<(), String> {
-        if text.trim().is_empty() || text.len() > 4096 { return Err("Inserisci un messaggio entro 4096 byte".into()); }
+        if text.trim().is_empty() || text.len() > 4096 { return Err("Enter a message of at most 4096 bytes".into()); }
         let snapshot=self.snapshot();
         if !snapshot.account.is_ready() || !snapshot.threads.iter().any(|t| t.id == thread_id && t.status == Status::Idle && t.subscription_eligible && t.subscription_ready) {
-            return Err("La chat deve essere inattiva prima di inviare".into());
+            return Err("The chat must be inactive before sending".into());
         }
         self.send(Command::FollowUp(thread_id.into(), text.into()))
     }
     pub fn deny_approval(&self, key: AnswerKey) -> Result<(), String> {
         let snapshot=self.snapshot();
         if !snapshot.account.is_ready() || !snapshot.threads.iter().filter(|t|t.subscription_eligible).flat_map(|t| &t.approvals).any(|a| a.key == key && a.can_deny) {
-            return Err("Richiesta scaduta o non gestibile dal pannello".into());
+            return Err("Request expired or not manageable from the panel".into());
         }
         self.send(Command::Deny(key))
     }
     fn send(&self, command: Command) -> Result<(), String> {
-        self.commands.try_send(command).map_err(|_| "Bridge Codex occupato o disconnesso".into())
+        self.commands.try_send(command).map_err(|_| "Codex bridge busy or disconnected".into())
     }
 }
 
@@ -176,28 +176,28 @@ pub fn shared_socket_path() -> Result<PathBuf, String> { transport::discover_soc
 
 fn local_drive_root(path: &std::path::Path) -> Result<[u16;4], String> {
     use std::path::{Component, Prefix};
-    if !path.is_absolute(){return Err("Scegli una cartella workspace assoluta locale".into());}
+    if !path.is_absolute(){return Err("Choose an absolute local workspace folder".into());}
     match path.components().next() {
         Some(Component::Prefix(prefix))=>match prefix.kind() {
             Prefix::Disk(drive)|Prefix::VerbatimDisk(drive)=>Ok([drive as u16,b':' as u16,b'\\' as u16,0]),
-            _=>Err("Il workspace deve essere su un'unità locale, senza percorsi UNC o dispositivi".into()),
+            _=>Err("The workspace must be on a local drive, without UNC or device paths".into()),
         },
-        _=>Err("Workspace locale non valido".into()),
+        _=>Err("Invalid local workspace".into()),
     }
 }
 fn validate_workspace(cwd: &str) -> Result<String, String> {
     use windows::{core::PCWSTR, Win32::Storage::FileSystem::GetDriveTypeW};
-    if cwd.is_empty()||cwd.len()>4096||cwd.contains('\0'){return Err("Percorso workspace non valido".into());}
+    if cwd.is_empty()||cwd.len()>4096||cwd.contains('\0'){return Err("Invalid workspace path".into());}
     let path=std::path::Path::new(cwd);
     let root=local_drive_root(path)?;
     // Win32 drive types: removable, fixed, CD-ROM, RAM disk. Remote/unknown are excluded.
-    if !matches!(unsafe{GetDriveTypeW(PCWSTR(root.as_ptr()))},2|3|5|6){return Err("Il workspace deve risiedere su un'unità locale".into());}
-    let canonical=std::fs::canonicalize(path).map_err(|_|"Cartella workspace non accessibile".to_string())?;
+    if !matches!(unsafe{GetDriveTypeW(PCWSTR(root.as_ptr()))},2|3|5|6){return Err("The workspace must be on a local drive".into());}
+    let canonical=std::fs::canonicalize(path).map_err(|_|"Workspace folder not accessible".to_string())?;
     let root=local_drive_root(&canonical)?;
-    if !matches!(unsafe{GetDriveTypeW(PCWSTR(root.as_ptr()))},2|3|5|6)||!canonical.is_dir(){return Err("Scegli una cartella workspace locale esistente".into());}
-    let value=canonical.to_str().ok_or("Il percorso workspace non è rappresentabile")?;
+    if !matches!(unsafe{GetDriveTypeW(PCWSTR(root.as_ptr()))},2|3|5|6)||!canonical.is_dir(){return Err("Choose an existing local workspace folder".into());}
+    let value=canonical.to_str().ok_or("The workspace path cannot be represented")?;
     let value=value.strip_prefix(r"\\?\").unwrap_or(value);
-    if value.len()>4096{return Err("Percorso workspace risolto troppo lungo".into());}
+    if value.len()>4096{return Err("Resolved workspace path too long".into());}
     Ok(value.to_owned())
 }
 

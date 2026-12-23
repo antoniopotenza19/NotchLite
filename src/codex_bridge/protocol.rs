@@ -54,7 +54,7 @@ impl State {
         self.request("initialize", json!({"clientInfo":{"name":"notchlite_dashboard","title":"NotchLite Dashboard","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true,"requiredHumanApproval":true}}), Pending::Initialize);
     }
     fn request(&mut self, method: &str, params: Value, pending: Pending) -> bool {
-        if self.pending.len() >= 128 || self.outbox.len() >= 128 { self.error("Troppe richieste Codex: aggiorna il pannello"); return false; }
+        if self.pending.len() >= 128 || self.outbox.len() >= 128 { self.error("Too many Codex requests: refresh the panel"); return false; }
         self.next = self.next.saturating_add(1);
         let id = format!("notchlite-{}-{}", self.snapshot.epoch, self.next);
         self.pending.insert(id.clone(), pending);
@@ -96,18 +96,18 @@ impl State {
             }
             let note = match pending {
                 Pending::Account => {
-                    self.snapshot.account=AccountState::Unavailable("Accesso ChatGPT non verificabile".into());
-                    "Impossibile verificare l'abbonamento ChatGPT in Codex."
+                    self.snapshot.account=AccountState::Unavailable("ChatGPT access cannot be verified".into());
+                    "Cannot verify the ChatGPT subscription in Codex."
                 }
-                Pending::CreateThread => "Chat non creata: verifica il workspace e le impostazioni in Codex.",
-                Pending::Enqueue(_) => "Invio non disponibile su questa versione Codex. Apri Codex per continuare.",
-                Pending::StartQueued(_) => "Messaggio in coda sul PC; non viene reinviato automaticamente.",
+                Pending::CreateThread => "Chat not created: check the workspace and the settings in Codex.",
+                Pending::Enqueue(_) => "Sending is not available on this Codex version. Open Codex to continue.",
+                Pending::StartQueued(_) => "Message queued on the PC; it is not sent again automatically.",
                 Pending::Resume(ref id) => {
                     self.attached.remove(id);
-                    "Una chat non è collegabile dal pannello: aprila in Codex."
+                    "A chat cannot be connected from the panel: open it in Codex."
                 }
-                Pending::Quota => "Quota non disponibile dal provider Codex.",
-                _ => "Richiesta Codex non completata. Aggiorna il pannello o apri Codex.",
+                Pending::Quota => "Quota not available from the Codex provider.",
+                _ => "Codex request not completed. Refresh the panel or open Codex.",
             };
             self.error(note); return;
         }
@@ -124,7 +124,7 @@ impl State {
                     self.snapshot.last_error=None;
                     self.refresh(true);
                 } else {
-                    let reason="È richiesto l'accesso ChatGPT in Codex: le API key e altri provider non sono usati dal pannello.";
+                    let reason="ChatGPT access is required in Codex: the panel does not use API keys or other providers.";
                     self.snapshot.account=AccountState::Unavailable(reason.into());
                     self.snapshot.threads.clear();self.loaded.clear();self.attached.clear();self.prompts.clear();
                     self.error(reason);
@@ -132,7 +132,7 @@ impl State {
             }
             Pending::CreateThread => {
                 let Some(id)=result["thread"]["id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128).map(str::to_owned) else {
-                    self.error("Codex non ha restituito un ID valido per la nuova chat.");return;
+                    self.error("Codex did not return a valid ID for the new chat.");return;
                 };
                 let policies_ok=result["sandbox"]["type"]=="readOnly" && result["approvalPolicy"]=="untrusted" && result["approvalsReviewer"]=="user" && result["modelProvider"]=="openai";
                 if !policies_ok{self.restricted.insert(id.clone());}
@@ -143,15 +143,15 @@ impl State {
                 // Creating a thread subscribes this connection, without starting a user turn.
                 if let Some(thread)=self.thread(&id) {
                     thread.subscription_eligible&=policies_ok;
-                    if thread.title=="Chat Codex" {thread.title=if policies_ok{"Nuova chat · sola lettura"}else{"Nuova chat · verifica policy"}.into();}
+                    if thread.title=="Codex chat" {thread.title=if policies_ok{"New chat · read-only"}else{"New chat · check policy"}.into();}
                 }
-                if policies_ok{self.snapshot.last_error=Some("Chat creata in sola lettura. Nessun messaggio inviato.".into());}
-                else{self.error("Chat creata con impostazioni diverse da quelle richieste: continua nell'app Codex.");}
+                if policies_ok{self.snapshot.last_error=Some("Chat created read-only. No message sent.".into());}
+                else{self.error("Chat created with settings different from those requested: continue in the Codex app.");}
             }
             Pending::Loaded(revision) => {
                 // The response predates a create/close ACK and is not an authoritative replacement.
                 if revision!=self.topology_revision{return;}
-                let Some(data) = result["data"].as_array() else { self.error("Risposta Codex non valida"); return; };
+                let Some(data) = result["data"].as_array() else { self.error("Invalid Codex response"); return; };
                 let ids: BTreeSet<String> = data.iter().filter_map(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 128).take(MAX_THREADS).map(str::to_owned).collect();
                 self.loaded = ids.clone();
                 self.cancel_unloaded_followups();
@@ -160,7 +160,7 @@ impl State {
                 self.event_versions.retain(|id,_|ids.contains(id));
                 self.prompts.retain(|_, p| ids.contains(&prompt_key(p).thread_id));
                 for id in ids { self.request("thread/read", json!({"threadId":id,"includeTurns":false}), Pending::Read(id)); }
-                if result["nextCursor"].is_string() { self.error("Mostrate al massimo 32 chat caricate sul server collegato."); }
+                if result["nextCursor"].is_string() { self.error("Showing at most 32 chats loaded on the connected server."); }
             }
             Pending::Read(id) => {
                 if !self.loaded.contains(&id) { return; }
@@ -179,7 +179,7 @@ impl State {
                     if !self.snapshot.threads.iter().any(|t|t.subscription_error.is_some())
                         && self.snapshot.last_rpc_error.as_ref().is_some_and(|e|e.method=="thread/resume") {
                         self.snapshot.last_rpc_error=None;
-                        if self.snapshot.last_error.as_deref()==Some("Una chat non è collegabile dal pannello: aprila in Codex.") {self.snapshot.last_error=None;}
+                        if self.snapshot.last_error.as_deref()==Some("A chat cannot be connected from the panel: open it in Codex.") {self.snapshot.last_error=None;}
                     }
                     self.request_history(id,0);
                 }
@@ -211,9 +211,9 @@ impl State {
             Pending::Quota => { self.snapshot.quota = Some(parse_quota(result)); }
             Pending::Enqueue(thread) => {
                 let id = text(&result["queuedSubmission"], "id", 128);
-                if id.is_empty() { self.error("Il PC non ha confermato il messaggio in coda."); }
+                if id.is_empty() { self.error("The PC did not confirm the queued message."); }
                 else {
-                    self.snapshot.last_error = Some("Messaggio in coda sul PC".into());
+                    self.snapshot.last_error = Some("Message queued on the PC".into());
                     self.request("thread/queue/start", json!({"threadId":thread,"queuedSubmissionId":id}), Pending::StartQueued(thread));
                 }
             }
@@ -235,7 +235,7 @@ impl State {
         let restricted=self.restricted.contains(id);
         let attached=self.attached.contains(id);
         if let Some(thread) = self.thread(id) {
-            thread.title = raw["name"].as_str().filter(|s| !s.is_empty()).map(|s| short(s,120)).unwrap_or_else(|| "Chat Codex".into());
+            thread.title = raw["name"].as_str().filter(|s| !s.is_empty()).map(|s| short(s,120)).unwrap_or_else(|| "Codex chat".into());
             thread.status = status(&raw["status"]);
             thread.subscription_eligible=raw["modelProvider"]=="openai"&&!restricted;
             thread.subscription_ready=attached;
@@ -294,20 +294,20 @@ impl State {
         if !self.loaded.contains(&key.thread_id) || self.prompts.len()>=32 {return;}
         let prompt=match method {
             "item/tool/requestUserInput" => {
-                let Some(raw)=p["questions"].as_array().filter(|a|!a.is_empty()&&a.len()<=3) else {self.error("Domanda non visualizzabile: apri Codex.");return;};
+                let Some(raw)=p["questions"].as_array().filter(|a|!a.is_empty()&&a.len()<=3) else {self.error("This question cannot be shown: open Codex.");return;};
                 let mut questions=Vec::new();let mut seen=BTreeSet::new();
                 for q in raw {
                     let Some(qid)=q["id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128) else{return;};
                     if !seen.insert(qid){return;}
                     let options=q["options"].as_array(); if options.is_some_and(|a|a.len()>32){return;}
-                    if options.is_some_and(|a|a.iter().any(|o|!o["label"].as_str().is_some_and(|s|s.len()<=256))){self.error("Opzioni troppo lunghe: rispondi in Codex.");return;}
+                    if options.is_some_and(|a|a.iter().any(|o|!o["label"].as_str().is_some_and(|s|s.len()<=256))){self.error("Options too long: answer in Codex.");return;}
                     let options=options.into_iter().flatten().map(|o|QuestionOption{label:text(o,"label",256),description:text(o,"description",512)}).collect();
                     questions.push(Question{id:qid.into(),header:text(q,"header",80),text:text(q,"question",2048),options,is_secret:q["isSecret"].as_bool().unwrap_or(false),allows_other:q["isOther"].as_bool().unwrap_or(false)});
                 }
                 Prompt::Question(QuestionRequest{key,item_id:text(p,"itemId",128),questions,is_blocking:p["isBlocking"].as_bool().unwrap_or(true)})
             }
             "item/commandExecution/requestApproval"|"item/fileChange/requestApproval"|"item/permissions/requestApproval" => {
-                let label=p["reason"].as_str().or(p["command"].as_str()).unwrap_or("Richiesta di permesso: apri Codex per approvare");
+                let label=p["reason"].as_str().or(p["command"].as_str()).unwrap_or("Permission request: open Codex to approve");
                 Prompt::Approval(Approval{key,kind:method.into(),label:short(label,1024),can_deny:method!="item/permissions/requestApproval"})
             }
             _=>return, // Never execute tools or reply automatically to another client's RPCs.
@@ -332,39 +332,39 @@ impl State {
     }
     pub fn command(&mut self, command: Command) {
         if !matches!(&command,Command::Refresh) && (self.snapshot.connection!=Connection::Connected||!self.snapshot.account.is_ready()) {
-            self.error("Collega un account ChatGPT in Codex prima di inviare azioni.");return;
+            self.error("Connect a ChatGPT account in Codex before sending actions.");return;
         }
         let target=match &command{Command::Answer(key,_)|Command::Deny(key)=>Some(&key.thread_id),Command::FollowUp(id,_)=>Some(id),_=>None};
         if target.is_some_and(|id|!self.snapshot.threads.iter().any(|t|&t.id==id&&t.subscription_eligible)) {
-            self.error("Questa chat non usa il provider OpenAI con l'accesso ChatGPT del pannello.");return;
+            self.error("This chat does not use the OpenAI provider with the panel's ChatGPT access.");return;
         }
         match command {
             Command::Refresh=>{if self.snapshot.account.is_ready(){self.refresh(true);}else if self.snapshot.connection==Connection::Connected{self.read_account();}},
             Command::CreateThread(cwd)=>{
-                if self.snapshot.creating_thread||self.pending.values().any(|p|matches!(p,Pending::CreateThread)){self.error("Creazione chat già in corso");return;}
-                if self.snapshot.threads.len()>=MAX_THREADS{self.error("Limite di 32 chat caricate nel pannello");return;}
-                if self.restricted.len()>=MAX_THREADS{self.error("Verifica le policy delle chat in Codex prima di crearne altre.");return;}
+                if self.snapshot.creating_thread||self.pending.values().any(|p|matches!(p,Pending::CreateThread)){self.error("Chat creation already in progress");return;}
+                if self.snapshot.threads.len()>=MAX_THREADS{self.error("Limit of 32 chats loaded in the panel");return;}
+                if self.restricted.len()>=MAX_THREADS{self.error("Check the chat policies in Codex before creating more.");return;}
                 self.snapshot.created_thread_id=None;
                 if self.request("thread/start",json!({"cwd":cwd,"sandbox":"read-only","approvalPolicy":"untrusted","approvalsReviewer":"user","modelProvider":"openai"}),Pending::CreateThread){self.snapshot.creating_thread=true;self.snapshot.last_error=None;}
             }
             Command::Answer(key,answers)=>{
-                let Some(Prompt::Question(q))=self.prompts.get(&key.request_id) else{self.error("Domanda già risolta o scaduta");return;};
-                if q.key!=key || key.epoch!=self.snapshot.epoch || answers.len()!=q.questions.len() || q.questions.iter().any(|q|!answers.contains_key(&q.id)) {self.error("Risposta non associata alla domanda attuale");return;}
+                let Some(Prompt::Question(q))=self.prompts.get(&key.request_id) else{self.error("Question already resolved or expired");return;};
+                if q.key!=key || key.epoch!=self.snapshot.epoch || answers.len()!=q.questions.len() || q.questions.iter().any(|q|!answers.contains_key(&q.id)) {self.error("The answer does not match the current question");return;}
                 let map:serde_json::Map<String,Value>=answers.into_iter().map(|(id,answers)|(id,json!({"answers":answers}))).collect();
                 self.outbox.push_back(json!({"id":wire_id(&key.request_id),"result":{"answers":map}}));
                 self.prompts.remove(&key.request_id);self.sync_prompts();
             }
             Command::Deny(key)=>{
-                let Some(Prompt::Approval(a))=self.prompts.get(&key.request_id) else{self.error("Richiesta già risolta o scaduta");return;};
-                if a.key!=key || !a.can_deny {self.error("Richiesta da gestire in Codex");return;}
+                let Some(Prompt::Approval(a))=self.prompts.get(&key.request_id) else{self.error("Request already resolved or expired");return;};
+                if a.key!=key || !a.can_deny {self.error("Handle this request in Codex");return;}
                 self.outbox.push_back(json!({"id":wire_id(&key.request_id),"result":{"decision":"decline"}}));
                 self.prompts.remove(&key.request_id);self.sync_prompts();
             }
             Command::FollowUp(id,input)=>{
                 if self.pending.values().any(|pending| matches!(pending, Pending::Enqueue(thread) | Pending::StartQueued(thread) if thread == &id)) {
-                    self.error("Invio già in corso"); return;
+                    self.error("Already sending"); return;
                 }
-                if !self.snapshot.threads.iter().any(|t|t.id==id&&t.status==Status::Idle&&t.subscription_ready) || !self.attached.contains(&id) {self.error("La chat non è ancora collegata e inattiva: invio annullato");return;}
+                if !self.snapshot.threads.iter().any(|t|t.id==id&&t.status==Status::Idle&&t.subscription_ready) || !self.attached.contains(&id) {self.error("The chat is not connected and inactive yet: send cancelled");return;}
                 self.next=self.next.saturating_add(1);let nonce=format!("notchlite-{}-{}",self.snapshot.epoch,self.next);
                 self.request("thread/queue/add",json!({"threadId":id,"clientUserMessageId":nonce,"input":[{"type":"text","text":input}]}),Pending::Enqueue(id));
             }
@@ -429,7 +429,7 @@ mod tests {
         let mut s=state();
         s.command(Command::FollowUp("t".into(),"Same message".into()));
         s.command(Command::FollowUp("t".into(),"Same message".into()));
-        assert_eq!(s.snapshot.last_error.as_deref(),Some("Invio già in corso"));
+        assert_eq!(s.snapshot.last_error.as_deref(),Some("Already sending"));
         assert_eq!(s.outbox.len(),1);
         let add=s.outbox.pop_front().unwrap();
         s.message(json!({"id":add["id"],"result":{"queuedSubmission":{"id":"queued"}}}));

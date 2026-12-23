@@ -235,7 +235,7 @@ impl Capture {
             if frames == 0 { break; }
             if frames as usize > MAX_PACKET_FRAMES { return Err("Audio packet exceeded the bounded capture format".into()); }
             if flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 && !stream.first_packet {
-                return Err("Interruzione del flusso audio: l'ascolto è stato fermato per non usare una domanda incompleta. Premi Trascrivi (o Trascrivi + AI) per riprendere.".into());
+                return Err("Audio stream interrupted: listening was stopped so that an incomplete question is not used. Press Transcribe (or Transcribe + AI) to resume.".into());
             }
             stream.first_packet = false;
             let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0;

@@ -11,33 +11,33 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("NotchLite Companion").font(.largeTitle.bold())
-                Text("Graphite · rete locale").foregroundStyle(.cyan)
-                Text("Apri Telefono sul PC, scansiona il QR e confronta il codice. Limite file: 256 MiB.")
+                Text("Graphite · local network").foregroundStyle(.cyan)
+                Text("Open the Phone page on the PC, scan the QR and compare the code. File limit: 256 MiB.")
                 if !model.paired {
-                    TextField("Incolla notchlite://pair?...", text: $model.qrText, axis: .vertical)
+                    TextField("Paste notchlite://pair?...", text: $model.qrText, axis: .vertical)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                    Button("Scansiona QR", systemImage: "qrcode.viewfinder") { scanner = true }.disabled(model.busy)
-                    Button("Associa al PC") { model.pair() }.disabled(model.busy)
+                    Button("Scan QR", systemImage: "qrcode.viewfinder") { scanner = true }.disabled(model.busy)
+                    Button("Pair with the PC") { model.pair() }.disabled(model.busy)
                 }
                 Text(model.message).textSelection(.enabled).accessibilityAddTraits(.updatesFrequently)
                 if model.busy { ProgressView() }
                 if model.paired {
-                    Button("Invia un file al PC", systemImage: "square.and.arrow.up") { importer = true }.disabled(model.busy)
+                    Button("Send a file to the PC", systemImage: "square.and.arrow.up") { importer = true }.disabled(model.busy)
                     if let offer = model.outgoing {
-                        Text("Dal PC: \(offer.name)\n\(offer.size) byte")
-                        Button("Ricevi e salva", systemImage: "square.and.arrow.down") { model.receive() }.disabled(model.busy || model.acknowledgementPending)
+                        Text("From the PC: \(offer.name)\n\(offer.size) bytes")
+                        Button("Receive and save", systemImage: "square.and.arrow.down") { model.receive() }.disabled(model.busy || model.acknowledgementPending)
                     }
-                    if model.acknowledgementPending { Button("Conferma file già salvato") { model.acknowledge() }.disabled(model.busy) }
-                    Button("Annulla trasferimento", role: .destructive) { model.cancelTransfer() }
+                    if model.acknowledgementPending { Button("Confirm file already saved") { model.acknowledge() }.disabled(model.busy) }
+                    Button("Cancel transfer", role: .destructive) { model.cancelTransfer() }
                 }
-                Button("Disconnetti") { model.disconnect() }
-                Text("Nessun cloud o account. La sessione rimane solo in memoria. Scanner AVFoundation e interfaccia SwiftUI native.").font(.footnote).foregroundStyle(.secondary)
+                Button("Disconnect") { model.disconnect() }
+                Text("No cloud or account. The session stays in memory only. Native AVFoundation scanner and SwiftUI interface.").font(.footnote).foregroundStyle(.secondary)
             }.padding(24).frame(maxWidth: 600, alignment: .leading)
         }.background(Color(red: 24/255, green: 29/255, blue: 38/255)).tint(.cyan)
             .onChange(of: phase) { _, value in model.scene(active: value == .active) }
             .sheet(isPresented: $scanner) { CameraScanner { value in scanner = false; if let value { model.qrText = value } } }
             .fileImporter(isPresented: $importer, allowedContentTypes: [.item]) { result in
-                switch result { case .success(let url): model.send(url); case .failure(let error): model.message = "File non selezionato: \(error.localizedDescription)" }
+                switch result { case .success(let url): model.send(url); case .failure(let error): model.message = "File not selected: \(error.localizedDescription)" }
             }
             .sheet(isPresented: Binding(get: { model.exportFile != nil }, set: { if !$0 { model.exported(saved: false) } })) {
                 if let url = model.exportFile { ExportPicker(file: url) { model.exported(saved: $0) } }

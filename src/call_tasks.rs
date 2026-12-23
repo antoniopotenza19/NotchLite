@@ -18,24 +18,24 @@ pub fn current_result(active: u64, job: u64, result: u64) -> bool { active==job 
 
 
 pub fn context(bytes: &[u8]) -> Result<String, String> {
-    if bytes.len() > CONTEXT_LIMIT { return Err("Il file supera 2048 byte: scegli un estratto più breve.".into()); }
+    if bytes.len() > CONTEXT_LIMIT { return Err("The file exceeds 2048 bytes: choose a shorter excerpt.".into()); }
     let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-    let text = std::str::from_utf8(bytes).map_err(|_| "Serve un file UTF-8 TXT o Markdown.")?;
-    if text.chars().any(|c| c.is_control() && !matches!(c, '\r'|'\n'|'\t')) { return Err("Il file contiene caratteri di controllo non supportati.".into()); }
-    if text.trim().is_empty() { return Err("Il file è vuoto.".into()); }
+    let text = std::str::from_utf8(bytes).map_err(|_| "A UTF-8 TXT or Markdown file is needed.")?;
+    if text.chars().any(|c| c.is_control() && !matches!(c, '\r'|'\n'|'\t')) { return Err("The file contains unsupported control characters.".into()); }
+    if text.trim().is_empty() { return Err("The file is empty.".into()); }
     Ok(text.into())
 }
 
 /// Accept a complete retained buffer; never claim coverage of discarded history.
 pub fn summary(text: &str) -> Result<String, String> {
-    if text.trim().is_empty() { return Err("Non ci sono frasi da riepilogare.".into()); }
-    if text.len() > SUMMARY_LIMIT { return Err("Il testo conservato supera 16 KiB: riepilogo non avviato.".into()); }
+    if text.trim().is_empty() { return Err("There are no sentences to summarize.".into()); }
+    if text.len() > SUMMARY_LIMIT { return Err("The kept text exceeds 16 KiB: summary not started.".into()); }
     Ok(text.into())
 }
 
 pub fn last_phrase(text: &str) -> Result<String, String> {
-    let phrase = text.lines().rev().find(|line| !line.trim().is_empty()).ok_or("Nessuna frase completata da tradurre.")?;
-    if phrase.len() > PHRASE_LIMIT { return Err("L'ultima frase supera 2500 byte: traduzione non avviata.".into()); }
+    let phrase = text.lines().rev().find(|line| !line.trim().is_empty()).ok_or("No completed sentence to translate.")?;
+    if phrase.len() > PHRASE_LIMIT { return Err("The last sentence exceeds 2500 bytes: translation not started.".into()); }
     Ok(phrase.into())
 }
 
@@ -47,11 +47,11 @@ fn local_shape(path: &Path) -> bool {
 }
 
 fn local_path(path: &Path, existing: bool) -> Result<(), String> {
-    if !local_shape(path) { return Err("Scegli un percorso locale assoluto, senza collegamenti di rete.".into()); }
+    if !local_shape(path) { return Err("Choose an absolute local path, without network links.".into()); }
     let root: PathBuf=path.components().take(2).collect();
     let root: Vec<u16>=root.as_os_str().encode_wide().chain(Some(0)).collect();
     // DRIVE_FIXED=3, DRIVE_REMOVABLE=2, DRIVE_RAMDISK=6. Reject remote/unknown.
-    if !matches!(unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) },2|3|6) { return Err("Sono ammessi solo dischi locali.".into()); }
+    if !matches!(unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) },2|3|6) { return Err("Only local drives are allowed.".into()); }
     check_components(path,existing,|part|std::fs::symlink_metadata(part).map(|meta|(meta.file_attributes()&0x400!=0,meta.is_file())))
 }
 
@@ -60,11 +60,11 @@ fn local_path(path: &Path, existing: bool) -> Result<(), String> {
 fn check_components(path: &Path, existing: bool, mut probe: impl FnMut(&Path)->std::io::Result<(bool,bool)>) -> Result<(),String> {
     for ancestor in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         match probe(ancestor) {
-            Ok((true,_)) => return Err("Il percorso attraversa un collegamento o reparse point.".into()),
-            Ok((false,false)) if ancestor==path => return Err("Scegli un file regolare.".into()),
+            Ok((true,_)) => return Err("The path crosses a link or reparse point.".into()),
+            Ok((false,false)) if ancestor==path => return Err("Choose a regular file.".into()),
             Ok(_) => {},
             Err(error) if !existing && ancestor==path && error.kind()==std::io::ErrorKind::NotFound => {},
-            Err(error) => return Err(format!("Percorso non disponibile: {error}")),
+            Err(error) => return Err(format!("Path not available: {error}")),
         }
     }
     Ok(())
@@ -82,7 +82,7 @@ fn choose(owner: HWND, save: bool) -> Result<Option<PathBuf>, String> {
         };
         let flags=FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_NOCHANGEDIR|FOS_DONTADDTORECENT;
         dialog.SetOptions(flags|if save {FOS_OVERWRITEPROMPT} else {FOS_FILEMUSTEXIST}).map_err(|e|e.to_string())?;
-        let filter=COMDLG_FILTERSPEC{pszName:w!("Testo UTF-8"),pszSpec:if save {w!("*.txt")}else{w!("*.txt;*.md;*.markdown")}};
+        let filter=COMDLG_FILTERSPEC{pszName:w!("UTF-8 text"),pszSpec:if save {w!("*.txt")}else{w!("*.txt;*.md;*.markdown")}};
         dialog.SetFileTypes(&[filter]).map_err(|e|e.to_string())?;
         if save {dialog.SetDefaultExtension(w!("txt")).map_err(|e|e.to_string())?;}
         if let Err(error)=dialog.Show(owner) {
@@ -103,21 +103,21 @@ pub fn import(owner: HWND) -> Result<Option<String>, String> {
 /// Same guarded read as the picker path, usable by headless file fixtures.
 pub fn read_context(path: &Path) -> Result<String,String> {
     local_path(path,true)?;
-    if !path.extension().and_then(|e|e.to_str()).is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"txt"|"md"|"markdown")) {return Err("Scegli un file TXT o Markdown.".into());}
+    if !path.extension().and_then(|e|e.to_str()).is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"txt"|"md"|"markdown")) {return Err("Choose a TXT or Markdown file.".into());}
     let file=std::fs::OpenOptions::new().read(true).custom_flags(0x00200000).open(&path).map_err(|e|e.to_string())?;
     let meta=file.metadata().map_err(|e|e.to_string())?;
-    if !meta.is_file() || meta.file_attributes()&0x400!=0 {return Err("Il file deve essere regolare, senza collegamenti.".into());}
+    if !meta.is_file() || meta.file_attributes()&0x400!=0 {return Err("The file must be regular, without links.".into());}
     let mut bytes=Vec::new();file.take((CONTEXT_LIMIT+1) as u64).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
     context(&bytes)
 }
 
 pub fn export(owner: HWND, text: &str) -> Result<bool, String> {
-    if text.is_empty() || text.len()>131072 {return Err("Nessun testo esportabile o limite superato.".into());}
+    if text.is_empty() || text.len()>131072 {return Err("No text to export, or limit exceeded.".into());}
     let Some(path)=choose(owner,true)? else {return Ok(false)};
     local_path(&path,false)?;
     let mut file=std::fs::OpenOptions::new().write(true).create(true).truncate(false).custom_flags(0x00200000).open(path).map_err(|e|e.to_string())?;
     let meta=file.metadata().map_err(|e|e.to_string())?;
-    if !meta.is_file() || meta.file_attributes()&0x400!=0 {return Err("Destinazione non regolare.".into());}
+    if !meta.is_file() || meta.file_attributes()&0x400!=0 {return Err("The destination is not a regular file.".into());}
     file.set_len(0).and_then(|_|file.write_all(text.as_bytes())).map_err(|e|e.to_string())?;
     Ok(true)
 }

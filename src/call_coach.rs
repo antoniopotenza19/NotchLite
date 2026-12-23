@@ -67,7 +67,7 @@ impl Endpoint {
     }
     fn load(path:&Path)->Result<Self,String>{
         validate_local_path(path)?;
-        let meta=fs::symlink_metadata(path).map_err(|_|"Nessuna sessione call in ascolto: confermala nel pannello")?;
+        let meta=fs::symlink_metadata(path).map_err(|_|"No call session listening: confirm it in the panel")?;
         if !meta.is_file()||is_reparse(&meta)||meta.len()>4096{return Err("Invalid local call pointer".into());}
         let mut bytes=Vec::new();File::open(path).map_err(|_|"Cannot open local call pointer")?.take(4097).read_to_end(&mut bytes).map_err(|_|"Cannot read local call pointer")?;
         if bytes.len()>4096{return Err("Local call pointer too large".into());}
@@ -170,20 +170,20 @@ impl Coach {
     }
     /// Reader feedback excludes model, quota and diagnostic counters.
     pub fn feedback(&self)->String{
-        if let Some(error)=&self.ai_start_error{return format!("AI non disponibile: {error}");}
-        let Some(ai)=&self.ai else{return "In attesa del suggerimento dalla chat collegata".into();};
+        if let Some(error)=&self.ai_start_error{return format!("AI not available: {error}");}
+        let Some(ai)=&self.ai else{return "Waiting for the suggestion from the connected chat".into();};
         let snapshot=ai.snapshot();
         match snapshot.last_error {Some(error)=>format!("{}: {error}",snapshot.status),None=>snapshot.status}
     }
     pub fn status(&self)->String{
-        if let Some(error)=&self.ai_start_error{return format!("AI non disponibile: {error}");}
-        let Some(ai)=&self.ai else{return "Ponte manuale · richiede una chat attiva".into();};
+        if let Some(error)=&self.ai_start_error{return format!("AI not available: {error}");}
+        let Some(ai)=&self.ai else{return "Manual bridge · needs an active chat".into();};
         let snapshot=ai.snapshot();let mut status=snapshot.status;
         if let Some(model)=snapshot.model {status=format!("{model} · {status}");}
         if let Some(error)=snapshot.last_error{status.push_str(": ");status.push_str(&error);}
-        status.push_str(&format!(" · {} richieste (avvio incluso)",snapshot.requests));
-        if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · token noti {input} in/{output} out"));}
-        if let Some(used)=snapshot.quota_used_percent{status.push_str(&format!(" · quota account {used:.1}% usata"));}
+        status.push_str(&format!(" · {} requests (startup included)",snapshot.requests));
+        if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · known tokens {input} in/{output} out"));}
+        if let Some(used)=snapshot.quota_used_percent{status.push_str(&format!(" · account quota {used:.1}% used"));}
         status
     }
     pub fn stop(&mut self){

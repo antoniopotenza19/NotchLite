@@ -50,21 +50,21 @@ class MainActivity : ComponentActivity() {
         fun label(text: String, size: Float = 16f): TextView = TextView(this).apply { this.text = text; textSize = size; setTextColor(Color.rgb(244, 247, 252)); setPadding(0, 12, 0, 12); column.addView(this) }
         fun button(text: String, action: () -> Unit): Button = Button(this).apply { this.text = text; setOnClickListener { action() }; column.addView(this) }
         label("NotchLite Companion", 26f)
-        label("Graphite · rete locale\nApri Telefono sul PC, scansiona il QR e confronta il codice. Limite file: 256 MiB.")
-        qrField = EditText(this).apply { hint = "Incolla notchlite://pair?..."; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); isSaveEnabled = false; maxLines = 4; column.addView(this) }
-        button("Scansiona QR") { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setPrompt("Inquadra il QR del PC")) }
-        pairButton = button("Associa al PC") { pair() }
-        message = label("Nessun PC associato")
-        sendButton = button("Invia un file al PC") { pick.launch(arrayOf("*/*")) }
-        receiveButton = button("Ricevi e salva file dal PC") {
+        label("Graphite · local network\nOpen the Phone page on the PC, scan the QR and compare the code. File limit: 256 MiB.")
+        qrField = EditText(this).apply { hint = "Paste notchlite://pair?..."; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); isSaveEnabled = false; maxLines = 4; column.addView(this) }
+        button("Scan QR") { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setPrompt("Point the camera at the QR on the PC")) }
+        pairButton = button("Pair with the PC") { pair() }
+        message = label("No PC paired")
+        sendButton = button("Send a file to the PC") { pick.launch(arrayOf("*/*")) }
+        receiveButton = button("Receive and save the file from the PC") {
             outgoing?.let { awaitingExport = it; save.launch(safeName(it.getString("name"))) }
         }
-        ackButton = button("Conferma file già salvato") { acknowledge() }
-        button("Annulla trasferimento") { cancelTransfer() }
-        button("Disconnetti") { disconnect(); message.text = "Disconnesso. Per riprovare genera un nuovo QR sul PC." }
-        button("Licenze open source") {
+        ackButton = button("Confirm file already saved") { acknowledge() }
+        button("Cancel transfer") { cancelTransfer() }
+        button("Disconnect") { disconnect(); message.text = "Disconnected. To retry, create a new QR on the PC." }
+        button("Open source licenses") {
             val notices = assets.open("NOTICE.txt").bufferedReader().use { it.readText() }
-            AlertDialog.Builder(this).setTitle("Licenze").setMessage(notices).setPositiveButton("Chiudi", null).show()
+            AlertDialog.Builder(this).setTitle("Licenses").setMessage(notices).setPositiveButton("Close", null).show()
         }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.rgb(24, 29, 38)); addView(column)
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         job = lifecycleScope.launch {
             try { currentCoroutineContext().ensureActive(); if (run != generation) throw CancellationException(); action() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (run == generation) message.text = "Operazione non completata: ${e.message ?: "errore di connessione"}" }
+            catch (e: Exception) { if (run == generation) message.text = "Operation not completed: ${e.message ?: "connection error"}" }
             finally { if (run == generation) { busy = false; job = null; refresh(); poll() } }
         }
     }
@@ -111,13 +111,13 @@ class MainActivity : ComponentActivity() {
         return result
     }
     private fun pair() {
-        val qr = try { PairQr.parse(qrField.text.toString()) } catch (_: Exception) { message.text = "QR non valido: usa quello mostrato dal PC sulla stessa rete locale."; return }
+        val qr = try { PairQr.parse(qrField.text.toString()) } catch (_: Exception) { message.text = "Invalid QR: use the one shown by the PC on the same local network."; return }
         disconnect(); api = ApiClient(qr); qrField.text.clear()
         work {
             val response = request("POST", "/v1/pair", null, JSONObject().put("secret", qr.secret).put("name", "Android"))
             pairId = checkNotNull(api).id(response.getString("id")); pollToken = response.getString("pollToken")
-            val code = response.getString("code"); require(code.matches(Regex("[0-9]{6}"))) { "Codice di confronto non valido" }
-            message.text = "Codice: $code\nConfrontalo sul PC e approva solo se coincide."
+            val code = response.getString("code"); require(code.matches(Regex("[0-9]{6}"))) { "Invalid comparison code" }
+            message.text = "Code: $code\nCompare it on the PC and approve only if it matches."
             busy = false; refresh(); pollLoop()
         }
     }
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
         if (!foreground || busy || job?.isActive == true || api == null) return
         val run = generation
         job = lifecycleScope.launch {
-            try { pollLoop() } catch (_: CancellationException) {} catch (e: Exception) { if (run == generation) message.text = "Connessione interrotta: ${e.message}" }
+            try { pollLoop() } catch (_: CancellationException) {} catch (e: Exception) { if (run == generation) message.text = "Connection lost: ${e.message}" }
             finally { if (run == generation) job = null }
         }
     }
@@ -135,15 +135,15 @@ class MainActivity : ComponentActivity() {
                 val id = pairId ?: return
                 val result = request("GET", "/v1/pair/$id", pollToken)
                 when (result.getString("status")) {
-                    "approved" -> { token = result.getString("token"); pairId = null; pollToken = null; message.text = "PC associato" }
-                    "denied", "expired" -> { disconnect(); message.text = "Associazione rifiutata o scaduta. Genera un nuovo QR."; return }
+                    "approved" -> { token = result.getString("token"); pairId = null; pollToken = null; message.text = "PC paired" }
+                    "denied", "expired" -> { disconnect(); message.text = "Pairing declined or expired. Create a new QR."; return }
                     "pending" -> Unit
-                    else -> error("Stato associazione non valido")
+                    else -> error("Invalid pairing state")
                 }
             } else {
                 val state = request("GET", "/v1/state"); check(state.getBoolean("paired"))
                 outgoing = state.optJSONObject("outgoing")?.also { validateOffer(it) }
-                if (outgoing != null && ackId == null) message.text = "Dal PC: ${safeName(outgoing!!.getString("name"))} (${outgoing!!.getLong("size")} byte)"
+                if (outgoing != null && ackId == null) message.text = "From the PC: ${safeName(outgoing!!.getString("name"))} (${outgoing!!.getLong("size")} bytes)"
             }
             refresh(); delay(1500)
         }
@@ -158,25 +158,25 @@ class MainActivity : ComponentActivity() {
         val info = withContext(Dispatchers.IO) {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                 require(c.moveToFirst()); val sizeIndex = c.getColumnIndexOrThrow(OpenableColumns.SIZE)
-                require(!c.isNull(sizeIndex)) { "Dimensione file sconosciuta" }
+                require(!c.isNull(sizeIndex)) { "Unknown file size" }
                 safeName(c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))) to c.getLong(sizeIndex)
-            } ?: error("File non disponibile")
+            } ?: error("File not available")
         }
-        require(info.second in 0..MAX_FILE) { "Limite 256 MiB" }
+        require(info.second in 0..MAX_FILE) { "Limit 256 MiB" }
         transferId = checkNotNull(api).id(request("POST", "/v1/offers", body = JSONObject().put("name", info.first).put("size", info.second)).getString("id"))
-        message.text = "Attendi l'approvazione del file sul PC"
+        message.text = "Wait for the file to be approved on the PC"
         while (true) {
-            val incoming = request("GET", "/v1/state").optJSONObject("incoming") ?: error("Offerta annullata")
+            val incoming = request("GET", "/v1/state").optJSONObject("incoming") ?: error("Offer cancelled")
             check(incoming.getString("id") == transferId)
-            when (incoming.getString("status")) { "accepted" -> break; "pending" -> delay(1500); else -> error("File rifiutato o annullato") }
+            when (incoming.getString("status")) { "accepted" -> break; "pending" -> delay(1500); else -> error("File declined or cancelled") }
         }
         val current = checkNotNull(api); val id = checkNotNull(transferId); val bearer = checkNotNull(token)
         withContext(Dispatchers.IO) {
             contentResolver.openInputStream(uri)?.use { input ->
-                current.upload(id, bearer, info.second, input) { n -> runOnUiThread { if (run == generation) message.text = "Invio: $n / ${info.second} byte" } }
-            } ?: error("File non leggibile")
+                current.upload(id, bearer, info.second, input) { n -> runOnUiThread { if (run == generation) message.text = "Sending: $n / ${info.second} bytes" } }
+            } ?: error("File cannot be read")
         }
-        transferId = null; message.text = "File ricevuto dal PC"
+        transferId = null; message.text = "File received by the PC"
     }
     private fun receive(uri: Uri, offer: JSONObject) = work {
         val run = generation
@@ -185,12 +185,12 @@ class MainActivity : ComponentActivity() {
         try {
             withContext(Dispatchers.IO) {
                 contentResolver.openOutputStream(uri, "w")?.use { output ->
-                    current.download(id, bearer, offer.getLong("size"), output) { n -> runOnUiThread { if (run == generation) message.text = "Ricezione: $n / ${offer.getLong("size")} byte" } }
-                } ?: error("Destinazione non scrivibile")
+                    current.download(id, bearer, offer.getLong("size"), output) { n -> runOnUiThread { if (run == generation) message.text = "Receiving: $n / ${offer.getLong("size")} bytes" } }
+                } ?: error("Destination cannot be written")
             }
             saved = true; ackId = transferId; transferId = null
             request("POST", "/v1/outgoing/${ackId}/done"); ackId = null; outgoing = null
-            message.text = "File salvato"
+            message.text = "File saved"
         } finally {
             if (!saved) withContext(NonCancellable + Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(contentResolver, uri) } }
         }
@@ -198,11 +198,11 @@ class MainActivity : ComponentActivity() {
     private fun acknowledge() = work {
         val id = ackId ?: return@work
         request("POST", "/v1/outgoing/$id/done"); ackId = null; outgoing = null
-        message.text = "Salvataggio confermato al PC"
+        message.text = "Save confirmed to the PC"
     }
     private fun cancelTransfer() {
         val id = transferId ?: outgoing?.optString("id") ?: return
-        work { request("DELETE", "/v1/transfers/${checkNotNull(api).id(id)}"); transferId = null; outgoing = null; message.text = "Trasferimento annullato" }
+        work { request("DELETE", "/v1/transfers/${checkNotNull(api).id(id)}"); transferId = null; outgoing = null; message.text = "Transfer cancelled" }
     }
     private fun disconnect() { generation++; job?.cancel(); api?.abort(); job = null; pendingAction = null; api = null; token = null; pairId = null; pollToken = null; outgoing = null; transferId = null; ackId = null; busy = false; if (::pairButton.isInitialized) refresh() }
 }

@@ -69,7 +69,7 @@ pub(super) fn begin(hwnd:HWND,state:&WindowState,hit:u32,screen:POINT)->Result<b
     // Reuse the complete existing metadata/peer snapshot. No settings are saved
     // until the ordinary commit path receives WM_EXITSIZEMOVE.
     unsafe{SendMessageW(hwnd,WM_ENTERSIZEMOVE,WPARAM(0),LPARAM(0));}
-    if !size.sizing.get()||size.gesture.borrow().is_none(){return Err(Error::new(E_FAIL,"Impossibile iniziare lo spostamento della capsula"));}
+    if !size.sizing.get()||size.gesture.borrow().is_none(){return Err(Error::new(E_FAIL,"Cannot start moving the panel"));}
     state.pointer.set(Some(Gesture{base:screen,last:screen,rect,hit}));
     if right_resize(hit){
         // A rightward resize deliberately fixes the current left edge. Record
@@ -78,14 +78,14 @@ pub(super) fn begin(hwnd:HWND,state:&WindowState,hit:u32,screen:POINT)->Result<b
         size.remember(rect,state.dpi.get());
         if !size.manual(){
             finish(hwnd,state,false)?;
-            return Err(Error::new(E_FAIL,"Posizione della capsula non disponibile per il ridimensionamento"));
+            return Err(Error::new(E_FAIL,"Panel position not available for resizing"));
         }
     }
     if !render_check::active(){
         unsafe{SetCapture(hwnd);}
         if unsafe{GetCapture()}!=hwnd{
             finish(hwnd,state,false)?;
-            return Err(Error::new(E_FAIL,"Acquisizione del puntatore non disponibile"));
+            return Err(Error::new(E_FAIL,"Pointer capture not available"));
         }
     }
     Ok(true)
@@ -93,8 +93,8 @@ pub(super) fn begin(hwnd:HWND,state:&WindowState,hit:u32,screen:POINT)->Result<b
 
 pub(super) fn update(hwnd:HWND,state:&WindowState,screen:POINT)->Result<()>{
     let Some(mut gesture)=state.pointer.get()else{return Ok(());};
-    let Some(size)=&state.resize else{return Err(Error::new(E_FAIL,"Stato della capsula non disponibile"));};
-    if !size.sizing.get(){return Err(Error::new(E_FAIL,"Spostamento della capsula revocato"));}
+    let Some(size)=&state.resize else{return Err(Error::new(E_FAIL,"Panel state not available"));};
+    if !size.sizing.get(){return Err(Error::new(E_FAIL,"Panel move revoked"));}
     gesture.last=screen;
     // SetWindowPos can synchronously enter WM_DPICHANGED. Its rebase must see
     // this event's point, and must not be overwritten when this call returns.
@@ -102,12 +102,12 @@ pub(super) fn update(hwnd:HWND,state:&WindowState,screen:POINT)->Result<()>{
     let rect=if gesture.hit==HTCAPTION{
         let destination=call_panel_position::monitor_at(&size.monitors.borrow(),screen.x,screen.y).cloned();
         if let Some(monitor)=destination {size.work.set(monitor.work);size.device.replace(monitor.device);}
-        let proposed=translated(gesture,screen).ok_or_else(||Error::new(E_FAIL,"Coordinate della capsula fuori intervallo"))?;
-        let rect=call_panel_position::drag_rect(size.work.get(),proposed).ok_or_else(||Error::new(E_FAIL,"La capsula non entra nel monitor"))?;
+        let proposed=translated(gesture,screen).ok_or_else(||Error::new(E_FAIL,"Panel coordinates out of range"))?;
+        let rect=call_panel_position::drag_rect(size.work.get(),proposed).ok_or_else(||Error::new(E_FAIL,"The panel does not fit the monitor"))?;
         size.moving.set(true);rect
     }else{
-        let wanted=resized(gesture,screen,size.work.get(),state.dpi.get()).ok_or_else(||Error::new(E_FAIL,"Dimensioni della capsula non disponibili"))?;
-        let requested=SizeDip::from_pixels(wanted.width(),wanted.height(),state.dpi.get()).ok_or_else(||Error::new(E_FAIL,"DPI della capsula non disponibile"))?;
+        let wanted=resized(gesture,screen,size.work.get(),state.dpi.get()).ok_or_else(||Error::new(E_FAIL,"Panel size not available"))?;
+        let requested=SizeDip::from_pixels(wanted.width(),wanted.height(),state.dpi.get()).ok_or_else(||Error::new(E_FAIL,"Panel DPI not available"))?;
         let manual=size.manual();
         let mut fitted=RECT{left:wanted.left,top:wanted.top,right:wanted.right,bottom:wanted.bottom};
         resize_call(hwnd,state,requested,Some(&mut fitted))?;
@@ -115,7 +115,7 @@ pub(super) fn update(hwnd:HWND,state:&WindowState,screen:POINT)->Result<()>{
         // Preserve the actual edge opposite the selected grip in both modes.
         let rect=anchored(fitted.right-fitted.left,fitted.bottom-fitted.top,gesture.rect,gesture.hit)
             .filter(|r|r.left>=size.work.get().left&&r.top>=size.work.get().top&&r.right<=size.work.get().right&&r.bottom<=size.work.get().bottom)
-            .ok_or_else(||Error::new(E_FAIL,"Dimensioni della capsula fuori dal monitor"))?;
+            .ok_or_else(||Error::new(E_FAIL,"Panel size outside the monitor"))?;
         if manual{size.remember(rect,state.dpi.get());}
         rect
     };

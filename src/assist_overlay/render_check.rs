@@ -122,8 +122,8 @@ impl Drop for Region{fn drop(&mut self){unsafe{let _=DeleteObject(HGDIOBJ(self.0
 fn fixture(state:&str)->std::result::Result<CallView,String>{
     let tokens:serde_json::Value=serde_json::from_str(include_str!("../../docs/design/call-capsule23/tokens.json")).map_err(|e|e.to_string())?;
     let source=&tokens["fixture"];
-    let mut view=CallView{visible:true,status:"Fixture pubblica, nessuna acquisizione".into(),scope:"Uscita audio sintetica · microfono escluso".into(),provider:"Profilo sintetico per il solo rendering".into(),
-        candidates:vec![CallTarget{key:1,label:"Uscita audio · esempio".into()}],candidate_key:Some(1),can_listen:true,language:CallLanguage::Automatic,effective_language:"auto".into(),..Default::default()};
+    let mut view=CallView{visible:true,status:"Public fixture, nothing is captured".into(),scope:"Synthetic audio output · microphone excluded".into(),provider:"Synthetic profile for rendering only".into(),
+        candidates:vec![CallTarget{key:1,label:"Audio output · example".into()}],candidate_key:Some(1),can_listen:true,language:CallLanguage::Automatic,effective_language:"auto".into(),..Default::default()};
     if !matches!(state,"idle"|"controls"|"details"|"setup"|"filled-context"|"vocabulary"){
         view.listening=true;view.ai_enabled=true;view.can_review=true;
         view.transcript=source["question"].as_str().ok_or("Fixture question missing")?.into();
@@ -132,35 +132,35 @@ fn fixture(state:&str)->std::result::Result<CallView,String>{
     if state=="busy"{view.task_busy=true;view.can_review=false;}
     if state=="small-busy"{
         view.task_busy=true;view.review_pending=true;view.can_review=false;
-        view.status="Errore sintetico molto lungo: richiesta AI temporaneamente indisponibile; conserva la domanda, l’ascolto continua. Nessun dispositivo o servizio è stato contattato.".into();
+        view.status="Very long synthetic error: the AI request is temporarily unavailable; the question is kept and listening continues. No device or external service was contacted at all.".into();
         view.suggestion=format!("Question reviewed: Explain exception safety, ownership and the difference between unique_ptr and shared_ptr.\nSuggested answer: {}",view.status.repeat(6));
     }
     if matches!(state,"controls"|"details"|"filled-context"){
-        view.status="Pronto · uscita sintetica selezionata".into();view.scope="Solo l’audio riprodotto dall’uscita scelta. Il microfono resta escluso; l’ascolto parte dopo la conferma.".into();
-        view.provider="Diagnostica sintetica pubblica: nessun dispositivo è stato aperto. Esempio errore: campioni audio non disponibili. Verificare che l’uscita selezionata corrisponda a quella della call.\nTrascrizione locale · suggerimenti su richiesta · nessun invio eseguito.".into();
+        view.status="Ready · synthetic output selected".into();view.scope="Only the audio played by the chosen output. The microphone stays excluded; listening starts after confirmation.".into();
+        view.provider="Public synthetic diagnostics: no device has been opened. Example error: audio samples are not available. Check that the selected output matches the one used by the call.\nLocal transcription · suggestions on request · nothing has been sent at all.".into();
     }
     if matches!(state,"controls-active"|"controls-busy"){
-        view.scope="Solo l’audio riprodotto dall’uscita scelta. Il microfono resta escluso.".into();
-        view.status=if state=="controls-active"{"Ascolto sintetico attivo"}else{"Elaborazione sintetica in corso"}.into();
+        view.scope="Only the audio played by the chosen output. The microphone stays excluded.".into();
+        view.status=if state=="controls-active"{"Synthetic listening active"}else{"Synthetic processing in progress"}.into();
     }
     if state=="controls-busy"{view.listening=false;view.task_busy=true;view.can_review=false;}
     if state=="controls-min-busy"{
         view.task_busy=true;view.review_pending=true;view.can_review=false;
         let prefix="Synthetic audio output with a long shared device identity for source selection regression - ".repeat(2);
         view.candidates=vec![CallTarget{key:1,label:format!("{prefix}A")},CallTarget{key:2,label:format!("{prefix}B")}];view.candidate_key=Some(2);
-        view.scope="Solo l'uscita sintetica scelta; microfono escluso. Identita completa disponibile nei dettagli. ".repeat(4);
-        view.status="Elaborazione sintetica in corso; ascolto ancora attivo. ".repeat(3);
-        view.provider="Diagnostica pubblica sintetica: nessun dispositivo, servizio o modello e stato aperto. ".repeat(6);
+        view.scope="Only the chosen synthetic output; microphone excluded. The full identity is available in Details. ".repeat(4);
+        view.status="Synthetic processing in progress; listening still active. ".repeat(3);
+        view.provider="Public synthetic diagnostics: no device, service or model has been opened so far. ".repeat(6);
     }
-    if state=="filled-context"{view.context_text="Call sul progetto C++. Obiettivo: spiegare proprietà esclusiva e durata delle risorse.".into();view.context_revision=1;}
+    if state=="filled-context"{view.context_text="Call about the C++ project. Goal: explain exclusive ownership and resource lifetime — é.".into();view.context_revision=1;}
     if state=="vocabulary"{view.vocabulary_text="std::move, noexcept, unique_ptr, RAII".into();}
     if matches!(state,"response"|"response-expanded"){
         view.suggestion="Question reviewed: What is the difference between unique_ptr and shared_ptr?\nSuggested answer: unique_ptr owns an object exclusively; shared_ptr shares its lifetime through reference counting. Prefer unique_ptr unless ownership really needs to be shared.".into();
     }
-    if state=="error"{view.listening=false;view.can_review=false;view.status="Interruzione del flusso audio: ascolto fermato".into();}
+    if state=="error"{view.listening=false;view.can_review=false;view.status="Audio stream interrupted: listening stopped".into();}
     if state=="transcribe-only"{view.ai_enabled=false;view.can_review=false;view.suggestion.clear();}
     if state=="details"{
-        let prefix="Uscita audio · dispositivo sintetico con nome lungo per verificare l’identità completa della sorgente";
+        let prefix="Audio output · synthetic device with a deliberately long name to check the source’s complete identity";
         view.candidates=vec![CallTarget{key:1,label:format!("{prefix} · A")},CallTarget{key:2,label:format!("{prefix} · B")}];
     }
     Ok(view)
@@ -818,13 +818,13 @@ fn reader_geometry(window:&OverlayWindow,dc:HDC)->Result<serde_json::Value>{unsa
     }
     let layout=assist_layout::call_reader_rects(client.right,client.bottom,state.dpi.get()).map_err(|_|Error::new(E_FAIL,"Reader geometry unavailable"))?;
     let available=layout.buttons[1].width()-scale(24,state.dpi.get());let mut primary_captions=Vec::new();
-    for caption in ["Configura ascolto","Rispondi","Attendi…","Non pronto","AI spenta"]{
+    for caption in ["Set up listening","Answer","Wait…","Not ready","AI off"]{
         let width=measure(paint.font,caption);
         if width>available{return Err(Error::new(E_FAIL,format!("Primary caption {caption} needs {width}px, available {available}px")));}
         primary_captions.push(serde_json::json!({"caption":caption,"widthPixels":width,"availablePixels":available}));
     }
     let mut answer_captions=Vec::new();
-    for caption in ["Domanda e risposta","Risposta suggerita","Elaborazione…"]{
+    for caption in ["Full response","Suggested answer","Processing…"]{
         let width=measure(paint.label,caption);let available=layout.labels[1].width();
         if width>available{return Err(Error::new(E_FAIL,format!("Answer heading {caption} needs {width}px, available {available}px")));}
         answer_captions.push(serde_json::json!({"caption":caption,"widthPixels":width,"availablePixels":available}));
@@ -847,14 +847,14 @@ fn response_regression(window:&OverlayWindow,view:&CallView,expanded:bool)->Resu
     if start!=0||end==0{return Err(Error::new(E_FAIL,"Full raw response could not be selected"));}
     let selected_end=end;
     let mut refresh=view.clone();refresh.provider.push_str(" · synthetic snapshot");window.call(&refresh);
-    let expanded_caption=if view.task_busy||view.review_pending{"Elaborazione…"}else{"Domanda e risposta"};
+    let expanded_caption=if view.task_busy||view.review_pending{"Processing…"}else{"Full response"};
     if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(expanded_caption)||normalized_lines(&read()?)!=normalized_lines(&view.suggestion){
         return Err(Error::new(E_FAIL,"Expanded heading or full response changed after a snapshot"));
     }
     SendMessageW(reader,EM_GETSEL,WPARAM((&mut start as *mut u32)as usize),LPARAM((&mut end as *mut u32)as isize));
     if start!=0||end!=selected_end{return Err(Error::new(E_FAIL,"Unrelated snapshot lost full raw response selection"));}
     let busy=CallView{task_busy:true,..refresh.clone()};window.call(&busy);
-    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some("Elaborazione…"){return Err(Error::new(E_FAIL,"Busy snapshot lost its heading"));}
+    if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some("Processing…"){return Err(Error::new(E_FAIL,"Busy snapshot lost its heading"));}
     window.call(view);
     if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(expanded_caption){return Err(Error::new(E_FAIL,"Expanded heading was not restored"));}
     SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));
@@ -862,7 +862,7 @@ fn response_regression(window:&OverlayWindow,view:&CallView,expanded:bool)->Resu
     SendMessageW(reader,EM_GETSEL,WPARAM((&mut start as *mut u32)as usize),LPARAM((&mut end as *mut u32)as isize));
     if start!=end{return Err(Error::new(E_FAIL,"Question toggle retained a stale full-response selection"));}
     window.call(&refresh);
-    let collapsed_caption=if view.task_busy||view.review_pending{"Elaborazione…"}else{"Risposta suggerita"};
+    let collapsed_caption=if view.task_busy||view.review_pending{"Processing…"}else{"Suggested answer"};
     if text(state.control(CALL_SUGGESTION_LABEL),128).as_deref()!=Some(collapsed_caption){return Err(Error::new(E_FAIL,"Collapsed heading changed after a snapshot"));}
     window.call(view);
     if expanded{SendMessageW(window.hwnd,WM_COMMAND,WPARAM(CALL_ANSWER_TOGGLE as usize),LPARAM(state.control(CALL_ANSWER_TOGGLE).0 as isize));}
@@ -895,7 +895,7 @@ fn vocabulary_regression(window:&OverlayWindow,idle:&CallView)->Result<serde_jso
 fn setup_regression(window:&OverlayWindow,idle:&CallView)->Result<serde_json::Value>{unsafe{
     let state=&window.state;
     if state.call_controls.get()||!setup_available(idle)||review_action(idle,true).is_some()
-        ||text(state.control(CALL_REVIEW),128).as_deref()!=Some("Configura ascolto")
+        ||text(state.control(CALL_REVIEW),128).as_deref()!=Some("Set up listening")
         ||!windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(state.control(CALL_REVIEW)).as_bool(){
         return Err(Error::new(E_FAIL,"Idle primary is not an enabled setup action"));
     }

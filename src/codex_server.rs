@@ -23,7 +23,7 @@ impl StartWorker {
         let worker = thread::Builder::new().name("codex-server-start".into()).spawn(move || {
             let result = start_daemon(executable, &stop);
             let _ = sender.try_send(result);
-        }).map_err(|_| "Impossibile avviare il controllo del server Codex".to_string())?;
+        }).map_err(|_| "Cannot start the Codex server check".to_string())?;
         Ok(Self { result, cancel, worker: Some(worker) })
     }
     pub fn poll(&self) -> Option<Result<PathBuf, String>> { self.result.try_recv().ok() }
@@ -36,53 +36,53 @@ impl Drop for StartWorker {
 }
 
 fn valid_start_reply(bytes: &[u8], expected: &Path) -> Result<(), String> {
-    if bytes.len() > 65536 { return Err("Risposta del launcher Codex troppo grande".into()); }
+    if bytes.len() > 65536 { return Err("Codex launcher response too large".into()); }
     let value: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|_| "Il launcher Codex non ha restituito un risultato JSON valido".to_string())?;
+        .map_err(|_| "The Codex launcher did not return a valid JSON result".to_string())?;
     if !matches!(value["status"].as_str(), Some("started" | "alreadyRunning"))
         || value["backend"] != "pid"
         || value["cliVersion"].as_str().is_none_or(str::is_empty)
         || value["appServerVersion"].as_str().is_none_or(str::is_empty) {
-        return Err("Risposta inattesa dal launcher Codex".into());
+        return Err("Unexpected response from the Codex launcher".into());
     }
     let socket = value["socketPath"].as_str().filter(|s| s.len() <= 2048)
-        .ok_or("Socket non restituito dal launcher Codex")?;
+        .ok_or("The Codex launcher did not return a socket")?;
     // Compare components only; do not probe a path supplied by stdout (UNC etc.).
     // Windows components normalize duplicate separators in official CLI output.
-    if Path::new(socket) != expected { return Err("Il launcher ha restituito un socket diverso da quello locale atteso".into()); }
+    if Path::new(socket) != expected { return Err("The launcher returned a socket different from the expected local one".into()); }
     Ok(())
 }
 
 fn start_daemon(executable: Option<PathBuf>, cancel: &AtomicBool) -> Result<PathBuf, String> {
     let executable = executable.map(Ok).unwrap_or_else(crate::codex_bridge::cli_executable)?;
     if !executable.is_absolute() || !executable.is_file() {
-        return Err("Indica un percorso assoluto valido per il CLI Codex ufficiale".into());
+        return Err("Give a valid absolute path for the official Codex CLI".into());
     }
     let mut child = Command::new(executable).args(["app-server", "daemon", "start"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
         .creation_flags(0x0800_0000).spawn()
-        .map_err(|_| "Impossibile eseguire il launcher Codex ufficiale".to_string())?;
+        .map_err(|_| "Cannot run the official Codex launcher".to_string())?;
     let result = (|| {
-        let mut stdout = child.stdout.take().ok_or("Pipe del launcher non disponibile")?;
+        let mut stdout = child.stdout.take().ok_or("Launcher pipe not available")?;
         let deadline = Instant::now() + Duration::from_secs(20);
         let mut bytes = Vec::new();
         loop {
             if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
-                return Err("Avvio interrotto o scaduto. Verifica il collegamento: il daemon potrebbe essere già partito; nessuna chat viene arrestata.".into());
+                return Err("Start stopped or timed out. Check the connection: the daemon may already have started; no chat is stopped.".into());
             }
             let mut available = 0;
             let open = unsafe { PeekNamedPipe(HANDLE(stdout.as_raw_handle()), None, 0, None, Some(&mut available), None) }.is_ok();
             if open && available > 0 {
-                if bytes.len().saturating_add(available as usize) > 65536 { return Err("Risposta del launcher Codex troppo grande".into()); }
+                if bytes.len().saturating_add(available as usize) > 65536 { return Err("Codex launcher response too large".into()); }
                 let mut buffer = [0u8; 4096];
                 let amount = stdout.read(&mut buffer[..(available as usize).min(4096)])
-                    .map_err(|_| "Lettura del launcher Codex interrotta".to_string())?;
+                    .map_err(|_| "Reading the Codex launcher was interrupted".to_string())?;
                 bytes.extend_from_slice(&buffer[..amount]);
                 continue;
             }
-            if let Some(status) = child.try_wait().map_err(|_| "Stato del launcher Codex non disponibile")? {
+            if let Some(status) = child.try_wait().map_err(|_| "Codex launcher state not available")? {
                 if !status.success() {
-                    return Err("Avvio non riuscito. Serve il pacchetto CLI ufficiale completo; il solo eseguibile incluso in Desktop può non bastare. Vedi CODEX-SHARED-SERVER.md.".into());
+                    return Err("Start failed. The complete official CLI package is needed; the executable included in Desktop alone may not be enough. See CODEX-SHARED-SERVER.md.".into());
                 }
                 // Recheck the pipe after exit: the final write can race the first peek.
                 let mut remaining = 0;
