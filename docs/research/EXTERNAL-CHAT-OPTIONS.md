@@ -1,151 +1,50 @@
-# Chat esterne Codex e Claude: opzioni verificate
+# External Codex and Claude chats: options checked
 
-Ricerca del 27 novembre 2026 su repository originali, README, licenze e
-implementazioni fissate a commit. Nessuna installazione, accesso ai token
-utente, chiamata AI, apertura del desktop o importazione di codice.
+Research of 27 November 2026 on original repositories, READMEs, licenses and implementations pinned to a commit. Nothing was installed, no user tokens were accessed, no AI was called, no desktop was opened and no code was imported.
 
-Per NotchLite la strada più contenuta è conservare il bridge Codex ufficiale
-già presente e aggiungere in seguito un adattatore Claude separato. Per i
-contatori storici di entrambi, **ccusage** è il candidato più vicino al nostro
-obiettivo. Per una chat esterna completa già pronta, **CloudCLI** è il
-riferimento funzionale più diretto; **Happy** aggiunge il passaggio fra PC e
-telefono. Non sono misure comparative della loro RAM.
+For NotchLite the most contained path is to keep the official Codex bridge already in place and add a separate Claude adapter later. For the historical counters of both, **ccusage** is the candidate closest to our goal. For a complete, ready-made external chat, **CloudCLI** is the most direct functional reference; **Happy** adds moving between PC and phone. These are not comparative measurements of their RAM.
 
-| Progetto | Chat interattive | Consumi verificati nel sorgente | Windows e costo strutturale | Licenza del pin |
+| Project | Interactive chats | Usage verified in the source | Windows and structural cost | License at the pin |
 | --- | --- | --- | --- | --- |
-| [CloudCLI / Claude Code UI](https://github.com/siteboon/claudecodeui) | Claude Code e Codex, streaming e ripresa di sessione | Token e finestra di contesto di entrambi; non ho trovato un contatore universale della quota abbonamento | Server Node/React, desktop Electron opzionale; README offre Windows | AGPL-3.0-or-later, termini aggiuntivi nel LICENSE |
-| [Happy](https://github.com/slopus/happy) | Wrapper CLI Claude/Codex con client e relay; sessioni continuabili da altri dispositivi | Eventi token Codex; finestre limite Claude mediante API sperimentale e rate-limit events | CLI Node, relay e client separati; desktop Windows in altro repository | MIT |
-| [AionUi](https://github.com/iOfficeAI/AionUi) | UI unificata per Claude Code e Codex; backend separato AionCore | UI per token, contesto e costo riportato dall'agente; quota uniforme non verificata | Frontend Electron; backend Rust separato, supporto Windows dichiarato | Apache-2.0 nel frontend; discrepanza da chiarire nel backend |
-| [ccusage](https://github.com/ccusage/ccusage) | Nessun invio messaggi: è un lettore di utilizzo | Token di Claude e Codex dai log, report per sessione/giorno e costi API equivalenti | Motore Rust, pacchetti nativi Windows x64/ARM64 e output JSON | MIT |
+| [CloudCLI / Claude Code UI](https://github.com/siteboon/claudecodeui) | Claude Code and Codex, streaming and session resume | Tokens and context window of both; I found no universal counter of the subscription quota | Node/React server, optional Electron desktop; the README offers Windows | AGPL-3.0-or-later, additional terms in the LICENSE |
+| [Happy](https://github.com/slopus/happy) | Claude/Codex CLI wrapper with client and relay; sessions can continue from other devices | Codex token events; Claude limit windows through an experimental API and rate-limit events | Node CLI, separate relay and clients; Windows desktop in another repository | MIT |
+| [AionUi](https://github.com/iOfficeAI/AionUi) | Unified UI for Claude Code and Codex; separate AionCore backend | UI for tokens, context and cost reported by the agent; uniform quota not verified | Electron frontend; separate Rust backend, Windows support declared | Apache-2.0 in the frontend; discrepancy to clarify in the backend |
+| [ccusage](https://github.com/ccusage/ccusage) | Sends no messages: it is a usage reader | Claude and Codex tokens from the logs, reports per session/day and equivalent API costs | Rust engine, native Windows x64/ARM64 packages and JSON output | MIT |
 
-“Consumo” richiede quattro etichette distinte: **token della sessione**,
-**costo stimato**, **quota dell'account** e **CPU/RAM del processo**. Nessuno
-dei risultati letti dimostra da solo un pannello affidabile che li copra tutti
-per entrambi i fornitori. I valori mancanti devono restare non disponibili,
-senza trasformare token o percentuale di contesto in quota residua.
+"Usage" needs four separate labels: **session tokens**, **estimated cost**, **account quota** and **process CPU/RAM**. None of the results read shows, on its own, a reliable panel covering all of them for both providers. Missing values must stay unavailable, without turning tokens or context percentage into remaining quota.
 
-## CloudCLI: riferimento per una chat completa
+## CloudCLI: reference for a complete chat
 
-Pin `de4c768b04a162aa81667086e5599cab5713699a`, versione `1.37.11`.
-Il runtime Codex importa `@openai/codex-sdk`, riprende thread con
-`resumeThread` e trasmette gli eventi alla UI. Il runtime Claude importa
-`@anthropic-ai/claude-agent-sdk` e gestisce lo stream del provider.
-Il servizio dei token legge snapshot Codex `token_count` e usage delle
-risposte Claude, mentre la UI mostra i token e il dettaglio di contesto.
-Questo dimostra un'implementazione oltre alla promessa del README.
-[Runtime Codex](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/list/codex/codex-runtime.provider.ts),
-[runtime Claude](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/list/claude/claude-runtime.provider.ts),
-[servizio token](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/services/provider-token-usage.service.ts).
+Pin `de4c768b04a162aa81667086e5599cab5713699a`, version `1.37.11`. The Codex runtime imports `@openai/codex-sdk`, resumes threads with `resumeThread` and streams events to the UI. The Claude runtime imports `@anthropic-ai/claude-agent-sdk` and handles the provider's stream. The token service reads Codex `token_count` snapshots and the usage of Claude replies, while the UI shows tokens and context detail. This shows an implementation beyond the README's promise. [Codex runtime](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/list/codex/codex-runtime.provider.ts), [Claude runtime](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/list/claude/claude-runtime.provider.ts), [token service](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/server/modules/providers/services/provider-token-usage.service.ts).
 
-Il README consente uso locale o remoto e distingue il server open source
-dall'offerta cloud opzionale. Il pacchetto include anche Electron per desktop.
-Non serve un ambiente ospitato per la variante locale, ma richiede comunque
-un server Node aggiuntivo. Non è stata misurata la RAM e non lo descriviamo
-come più leggero di NotchLite. Licenza attuale copyleft: prima di riutilizzare
-sorgenti nel nostro progetto Apache occorre valutare compatibilità e termini;
-non è stata fatta alcuna copia.
-[README](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/README.md),
-[package](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/package.json),
-[licenza](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/LICENSE).
+The README allows local or remote use and separates the open source server from the optional cloud offering. The package also includes Electron for desktop. The local variant needs no hosted environment, but it still needs an additional Node server. Its RAM was not measured and we do not describe it as lighter than NotchLite. The current license is copyleft: before reusing sources in our Apache project, compatibility and terms must be assessed; nothing was copied. [README](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/README.md), [package](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/package.json), [license](https://github.com/siteboon/claudecodeui/blob/de4c768b04a162aa81667086e5599cab5713699a/LICENSE).
 
-## Happy: continuità PC/telefono, con un relay
+## Happy: PC/phone continuity, with a relay
 
-Pin `df180efe57d1de25fb0922167dc25cb8ead1868d`, CLI `1.2.7`.
-Il client Codex avvia `codex app-server --listen stdio://`, gestisce
-`thread/resume`, `turn/start`, richieste di approvazione e notifiche
-`thread/tokenUsage/updated`. La CLI originale e i client non coincidono
-con l'app desktop più recente, che ha un repository separato. Il relay è
-un componente esplicito; il README dichiara cifratura fra dispositivi,
-che questa lettura non certifica con un audit crittografico.
-[Client Codex](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/codex/codexAppServerClient.ts),
-[architettura](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/README.md),
-[CLI e server configurabile](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/README.md).
+Pin `df180efe57d1de25fb0922167dc25cb8ead1868d`, CLI `1.2.7`. The Codex client starts `codex app-server --listen stdio://` and handles `thread/resume`, `turn/start`, approval requests and `thread/tokenUsage/updated` notifications. The original CLI and clients are not the same as the newer desktop app, which has a separate repository. The relay is an explicit component; the README declares encryption between devices, which this reading does not certify with a cryptographic audit. [Codex client](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/codex/codexAppServerClient.ts), [architecture](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/README.md), [CLI and configurable server](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/README.md).
 
-Per Claude la quota iniziale è richiesta attraverso un metodo denominato
-`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`; eventi successivi
-aggiornano le finestre. È una dipendenza sperimentale, non una garanzia che
-la quota di Claude resti leggibile in ogni versione o piano. La sorgente
-mobile contiene anche un modello per finestre account, ma non basta per
-dimostrare uguale copertura end-to-end per tutti i provider.
-[Acquisizione limiti Claude](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/claude/claudeRemote.ts),
-[normalizzazione](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/claude/utils/usageLimits.ts),
-[MIT](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/LICENSE).
+For Claude, the initial quota is requested through a method named `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`; later events update the windows. It is an experimental dependency, not a guarantee that Claude's quota stays readable in every version or plan. The mobile source also contains a model for account windows, but that is not enough to show equal end-to-end coverage for all providers. [Claude limit acquisition](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/claude/claudeRemote.ts), [normalisation](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/packages/happy-cli/src/claude/utils/usageLimits.ts), [MIT](https://github.com/slopus/happy/blob/df180efe57d1de25fb0922167dc25cb8ead1868d/LICENSE).
 
-## AionUi: alternativa completa, più ampia del nostro pannello
+## AionUi: a complete alternative, broader than our panel
 
-Frontend pin `e108b6b56b1a6eb99a00904878d0582f657b2908`, versione `2.2.2`.
-Il frontend Electron presenta agenti esterni, WebUI e un indicatore che
-mostra token, contesto e costo di sessione quando ricevuti. Il backend
-AionCore al pin `503a87199eb978790ca77675b39c84b241535bf3` contiene connessioni
-reali per Codex JSON-RPC e Claude CLI, con avvio/ripresa e permessi.
-Non è stata provata l'esecuzione dell'accoppiata su Windows.
-[Indicatore utilizzo](https://github.com/iOfficeAI/AionUi/blob/e108b6b56b1a6eb99a00904878d0582f657b2908/packages/desktop/src/renderer/components/agent/ContextUsageIndicator.tsx),
-[backend Codex](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/crates/aionui-session/src/backend/codex_conn.rs),
-[backend Claude](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/crates/aionui-session/src/backend/claude_conn.rs).
+Frontend pin `e108b6b56b1a6eb99a00904878d0582f657b2908`, version `2.2.2`. The Electron frontend presents external agents, a WebUI and an indicator that shows session tokens, context and cost when received. The AionCore backend at pin `503a87199eb978790ca77675b39c84b241535bf3` contains real connections for Codex JSON-RPC and the Claude CLI, with start/resume and permissions. Running the pair on Windows was not tried. [Usage indicator](https://github.com/iOfficeAI/AionUi/blob/e108b6b56b1a6eb99a00904878d0582f657b2908/packages/desktop/src/renderer/components/agent/ContextUsageIndicator.tsx), [Codex backend](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/crates/aionui-session/src/backend/codex_conn.rs), [Claude backend](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/crates/aionui-session/src/backend/claude_conn.rs).
 
-È una workspace applicativa con molti moduli, non un piccolo adattatore
-già isolato. Nel backend il LICENSE riporta Apache-2.0 mentre il campo
-workspace di Cargo dichiara MIT: prima di copiare parti serve chiarire
-questa discrepanza. Nessun riuso effettuato.
-[Frontend e piattaforme](https://github.com/iOfficeAI/AionUi/blob/e108b6b56b1a6eb99a00904878d0582f657b2908/readme.md),
-[LICENSE backend](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/LICENSE),
-[Cargo backend](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/Cargo.toml).
+It is an application workspace with many modules, not a small adapter already isolated. In the backend, the LICENSE states Apache-2.0 while Cargo's workspace field declares MIT: this discrepancy must be clarified before copying any part. Nothing was reused. [Frontend and platforms](https://github.com/iOfficeAI/AionUi/blob/e108b6b56b1a6eb99a00904878d0582f657b2908/readme.md), [backend LICENSE](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/LICENSE), [backend Cargo](https://github.com/iOfficeAI/AionCore/blob/503a87199eb978790ca77675b39c84b241535bf3/Cargo.toml).
 
-## ccusage: candidato per i contatori locali
+## ccusage: candidate for local counters
 
-Pin `479c75abe05678b7168a5da5d971d7540fc7da5b`, versione `20.1.2`.
-Il report unificato legge entrambi gli agenti; JSON permette di alimentare
-un pannello nativo. Il parser Codex distingue contatori cumulativi, delta,
-compaction e copie di cronologia per evitare conteggi doppi quando i dati
-lo consentono. Dati mancanti o log cancellati possono far divergere il
-totale locale da quello dell'account.
-[README](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/README.md),
-[parser Codex](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/rust/adapters/codex/src/parser/usage.rs),
-[regole dati](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/rust/adapters/codex/src/README.md).
+Pin `479c75abe05678b7168a5da5d971d7540fc7da5b`, version `20.1.2`. The unified report reads both agents, and JSON can feed a native panel. The Codex parser separates cumulative counters, deltas, compaction and history copies to avoid double counting when the data allow it. Missing data or deleted logs can make the local total differ from the account's. [README](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/README.md), [Codex parser](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/rust/adapters/codex/src/parser/usage.rs), [data rules](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/rust/adapters/codex/src/README.md).
 
-Codex non registra un prezzo USD: il costo calcolato usa token e listini,
-non la fattura o il consumo monetario dell'abbonamento. `--mode display`
-restituisce zero costo per Codex mantenendo i token; prezzi mancanti e
-stime devono restare distinguibili. Il motore è Rust e il package elenca
-binari Windows nativi, ma non sono stati scaricati o eseguiti.
-[Costi](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/docs/guide/cost-modes.md),
-[pacchetti nativi](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/apps/ccusage/package.json),
-[MIT](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/LICENSE).
+Codex does not record a USD price: the calculated cost uses tokens and price lists, not the bill or the subscription's monetary usage. `--mode display` returns zero cost for Codex and keeps the tokens; missing prices and estimates must remain distinguishable. The engine is in Rust and the package lists native Windows binaries, but they were not downloaded or run. [Costs](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/docs/guide/cost-modes.md), [native packages](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/apps/ccusage/package.json), [MIT](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/LICENSE).
 
-Le release correnti dichiarano una telemetria giornaliera di adozione,
-senza contenuto dei log; `--offline` oppure `DO_NOT_TRACK=1` la disabilitano.
-Per un adattatore NotchLite proporrei esecuzione locale esplicita e offline,
-cache dei soli aggregati, limiti di tempo/output e nessuna installazione
-automatica da `latest`.
-[Telemetria e offline](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/README.md).
+Current releases declare daily adoption telemetry, without log contents; `--offline` or `DO_NOT_TRACK=1` turns it off. For a NotchLite adapter I would propose explicit, offline local execution, a cache of aggregates only, time and output limits, and no automatic installation from `latest`. [Telemetry and offline](https://github.com/ccusage/ccusage/blob/479c75abe05678b7168a5da5d971d7540fc7da5b/README.md).
 
-## Autenticazione, chat già aperte e integrazione proposta
+## Authentication, chats already open and proposed integration
 
-Il protocollo ufficiale Codex espone ripresa delle sessioni, eventi token
-e limiti dell'account. Il bridge NotchLite usa già questi canali: è il punto
-da estendere per una vista comune, senza includere un secondo frontend.
-La disponibilità varia con versione e autenticazione; per dati non
-restituiti usare “non disponibile”.
-[Codex App Server](https://learn.chatgpt.com/docs/app-server).
+The official Codex protocol exposes session resume, token events and account limits. The NotchLite bridge already uses these channels: it is the point to extend for a common view, without including a second frontend. Availability varies with version and authentication; for data not returned, use "not available". [Codex App Server](https://learn.chatgpt.com/docs/app-server).
 
-Per Claude, l'SDK ufficiale offre sessioni, streaming e richieste utente.
-La documentazione attuale precisa però che, salvo approvazione Anthropic,
-uno sviluppatore terzo non può offrire login claude.ai o rate limit del
-piano nel proprio prodotto. I README di alcune UI dichiarano riuso degli
-abbonamenti: non abbiamo verificato le loro eventuali approvazioni. Non
-trasformiamo quelle dichiarazioni in una promessa per NotchLite e non
-estraiamo credenziali dalle applicazioni.
-[Claude Agent SDK, autenticazione](https://code.claude.com/docs/en/agent-sdk/overview).
+For Claude, the official SDK offers sessions, streaming and user requests. The current documentation states, however, that without Anthropic's approval a third-party developer may not offer claude.ai login or plan rate limits in their own product. The READMEs of some UIs declare that they reuse subscriptions: we did not verify whether they have approval. We do not turn those statements into a promise for NotchLite, and we do not extract credentials from the applications. [Claude Agent SDK, authentication](https://code.claude.com/docs/en/agent-sdk/overview).
 
-Nessun repository qui è stato verificato come controllo universale delle
-chat già attive nelle app desktop Claude/Codex. Leggere file di cronologia
-o riprendere un ID tramite un nuovo processo non dimostra condivisione live
-della sessione già caricata altrove. Occorrono prove dedicate del trasporto
-e della proprietà della sessione prima di abilitare risposte concorrenti.
+No repository here was verified as a universal controller of chats already active in the Claude/Codex desktop apps. Reading history files or resuming an ID through a new process does not show live sharing of a session already loaded elsewhere. Dedicated tests of transport and session ownership are needed before enabling concurrent replies.
 
-Proposta per la prossima integrazione: modello UI comune per sessioni,
-messaggi, domande, stato e token; adattatore Codex sul bridge esistente;
-adattatore Claude opt-in con autenticazione supportata e verifica della
-sessione; ccusage opzionale per aggregati storici. CPU/RAM restano contatori
-OS dei processi, distinti dai token. In questa iterazione è stata fatta solo
-la ricerca: nessuna dipendenza o integrazione chat Claude è stata aggiunta.
+Proposal for the next integration: a common UI model for sessions, messages, questions, status and tokens; a Codex adapter on the existing bridge; an opt-in Claude adapter with supported authentication and session verification; optional ccusage for historical aggregates. CPU/RAM remain OS counters of the processes, separate from tokens. This iteration did only the research: no dependency or Claude chat integration was added.

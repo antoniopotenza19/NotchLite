@@ -1,74 +1,33 @@
-# Barra delle applicazioni e condivisione schermo
+# Taskbar and screen sharing
 
-NotchLite distingue due impostazioni:
+NotchLite has two separate settings:
 
-- **Tray only** mantiene il pannello nella modalità finestra di servizio,
-  senza pulsante nella barra delle applicazioni e senza voce Alt+Tab.
-  L'icona nell'area di notifica permette di riaprire il pannello e uscire.
-- **Exclude from capture** richiede a Windows di escludere le finestre
-  proprie di NotchLite dalle catture che rispettano questa impostazione.
-  La finestra rimane visibile sul monitor locale.
+- **Tray only** keeps the panel in tool-window mode, with no taskbar button and no Alt+Tab entry. The icon in the notification area lets you reopen the panel and exit.
+- **Exclude from capture** asks Windows to leave NotchLite's own windows out of captures that respect this setting. The window stays visible on the local monitor.
 
-Le due opzioni sono indipendenti. Nascondere il pulsante nella barra delle
-applicazioni non cambia ciò che viene acquisito durante una condivisione.
-Entrambe sono attive quando manca la rispettiva preferenza. Puoi modificarle
-in Settings o dal menu dell'icona della tray. I valori espliciti disattivati
-sono conservati.
+The two options are independent. Hiding the taskbar button does not change what a screen share captures. Both are on when the corresponding preference is missing. You can change them in Settings or from the tray icon's menu. Values explicitly set to off are kept.
 
-La ricarica delle impostazioni interrompe una trascrizione in corso prima
-di modificare o ricreare le finestre: per riprenderla serve una nuova
-conferma. Questo evita di proseguire l'ascolto durante la transizione.
+Reloading the settings stops a transcription in progress before the windows are changed or recreated; resuming it needs a new confirmation. This avoids listening on through the transition.
 
-## Finestre e accessibilità
+## Windows and accessibility
 
-Il pannello principale usa `WS_EX_TOOLWINDOW` quando è attivo Tray only.
-Un pannello aperto esplicitamente conserva la possibilità di ricevere focus
-e input da tastiera: l'assenza dalla barra non richiede `WS_EX_NOACTIVATE`.
-La capsula in background conserva invece la propria modalità senza
-attivazione. Dashboard, assistente call e orologio sono già finestre di
-servizio separate.
+The main panel uses `WS_EX_TOOLWINDOW` when Tray only is on. A panel opened explicitly can still take focus and keyboard input: staying out of the taskbar does not require `WS_EX_NOACTIVATE`. The background capsule keeps its own no-activation mode. Dashboard, call assistant and clock are already separate tool windows.
 
-L'esclusione riguarda le finestre di NotchLite, tramite l'API pubblica
-`SetWindowDisplayAffinity` con `WDA_EXCLUDEFROMCAPTURE`. Questa API richiede
-una finestra di primo livello appartenente al processo chiamante e il
-Desktop Window Manager attivo. Il valore di esclusione completa è
-supportato da Windows 10 versione 2004, build 19041, e versioni successive;
-sulle precedenti Windows può applicare il comportamento di contenuto vuoto.
+Exclusion covers NotchLite's windows, through the public API `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`. The API requires a top-level window that belongs to the calling process, and an active Desktop Window Manager. The full exclusion value is supported from Windows 10 version 2004, build 19041, onwards; on earlier versions Windows may show empty content instead.
 
-## Stato e limiti
+## Status and limits
 
-Un risultato positivo dell'API indica che Windows ha accettato la richiesta,
-non che una particolare applicazione di videoconferenza sia stata provata.
-`GetWindowDisplayAffinity` può rileggere la configurazione, ma la sua
-documentazione limita il successo alle finestre layered con DWM attivo.
-L'assenza di una rilettura non costituisce una prova di cattura riuscita o
-fallita. La build segnala gli errori del sistema senza dichiarare una
-protezione universale.
+A positive result from the API means that Windows accepted the request, not that a particular video-conferencing app was tested. `GetWindowDisplayAffinity` can read the configuration back, but its documentation limits success to layered windows with DWM active. A missing read-back is not evidence that a capture succeeded or failed. The build reports system errors and does not claim universal protection.
 
-Se Windows rifiuta l'impostazione richiesta, la finestra principale resta
-nascosta e le finestre ausiliarie coinvolte vengono chiuse. L'icona della
-tray rimane disponibile: il tooltip segnala il problema e il suo menu
-permette di disattivare **Exclude from capture** per usare nuovamente il
-pannello senza esclusione. Una nuova applicazione riuscita delle impostazioni
-consente di mostrarlo di nuovo. Le configurazioni non supportate non vengono
-presentate come esclusione completa riuscita.
+If Windows refuses the requested setting, the main window stays hidden and the auxiliary windows involved are closed. The tray icon remains available: its tooltip reports the problem, and its menu lets you turn off **Exclude from capture** to use the panel again without exclusion. Once the settings are applied successfully, the panel can be shown again. Unsupported configurations are not presented as successful full exclusion.
 
-Il comando `NotchLite.exe --privacy-check` legge solo versione di Windows e
-stato DWM. Non crea finestre, non applica l'affinità a una finestra reale e
-non collauda una condivisione schermo; l'output distingue questi limiti.
+The command `NotchLite.exe --privacy-check` only reads the Windows version and the DWM state. It does not create windows, does not apply the affinity to a real window and does not test a screen share; the output spells out these limits.
 
-L'icona della tray e i menu del sistema possono restare visibili perché non
-sono fra le finestre cui l'app applica questa esclusione. Questa funzione non
-nasconde il processo dal sistema e non cambia le finestre di Codex Desktop,
-browser o altre applicazioni. Fotografie del monitor e percorsi di
-acquisizione che non rispettano l'API non sono controllati da NotchLite.
+The tray icon and system menus may stay visible because they are not among the windows the app applies this exclusion to. This feature does not hide the process from the system and does not change the windows of Codex Desktop, browsers or other applications. Photographs of the monitor and capture paths that do not respect the API are outside NotchLite's control.
 
-Prima di condividere, controlla l'anteprima della tua applicazione di call
-nella modalità effettiva che userai: intero schermo o singola finestra.
-Durante lo sviluppo non sono state aperte finestre o avviate condivisioni;
-il collaudo visivo resta distinto dai test di codice e dalla compilazione.
+Before you share, check the preview in your call app in the mode you will actually use: full screen or single window. No windows were opened and no sharing was started during development; visual testing remains separate from code tests and compilation.
 
-## Fonti
+## Sources
 
 - [Microsoft: SetWindowDisplayAffinity](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity).
 - [Microsoft: GetWindowDisplayAffinity](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowdisplayaffinity).

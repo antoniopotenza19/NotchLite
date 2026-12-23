@@ -1,41 +1,58 @@
-# Provare NotchLite
+# Trying NotchLite
 
-La preview 0.1.13 include **Settings > Codex dashboard** e **Call assistant**, entrambi spenti inizialmente. I pannelli sono ancorati al secondario, rispettivamente in alto a sinistra e a destra. Con più secondari usa **Assistant monitor**; senza un secondario valido non ripiegano sul primario.
+## Start here
 
-Il bridge si collega a un daemon Codex locale condiviso, usando l'accesso ChatGPT del CLI ufficiale. Sul PC di sviluppo il server è già stato preparato. Nel pannello puoi inserire la cartella del progetto, premere **Nuova chat** e poi **Send**; le nuove chat partono in sola lettura. **Avvia server locale** serve quando il pacchetto ufficiale completo è installato ma il server è spento. Per un altro PC: [preparazione del server](CODEX-SHARED-SERVER.md).
+1. Download NotchLite-portatile.zip from the repository's Releases section.
+2. Extract the whole folder.
+3. Close any earlier NotchLite that is open, then double-click the new notchlite.exe. You do not need to install Rust.
+4. The panel opens at the top centre of the monitor chosen in **Settings > Notch monitor** and, with **Tray only** on, does not appear in the taskbar or Alt-Tab. You can still reach it from the tray icon. The icon bar changes page; the section's name appears below the content. Ctrl+Tab and Ctrl+Shift+Tab change page outside the editors. If the bar does not fit, arrows and dots remain.
+5. Escape shrinks the panel to the capsule. If you are typing, the first Escape cancels the editor. The capsule opens on hover; running the EXE again or using Open panel from the menu opens it persistently.
 
-Le chat già aperte nell'attuale Codex Desktop incorporato **restano separate**. Token e limiti vengono dal server, RAM/CPU sono totali dei processi osservati, non costi per chat. Domande ricevute hanno risposte esplicite; autorizzazioni richiedono un client collegato allo stesso server. [Dettagli e limiti](CODEX-DASHBOARD.md).
+To exit, right-click the notch or the icon in the notification area, then choose **Exit**. If the icon is hidden, open the hidden icons next to the clock. The menu on the notch is new in 0.1.2 and still to be tested.
 
-Per le call prepara il motore con `tools/Setup-CallTranscription.ps1` (già fatto sul PC di sviluppo), abilita **Call assistant**, verifica l'app e scegli **Trascrivi** oppure **Trascrivi + AI**. L'audio resta locale; nella seconda modalità i suggerimenti arrivano automaticamente tramite il server Codex condiviso compatibile: [dettagli e limiti](CALL-LIVE.md). Stop ferma l'ascolto e conserva il testo visibile. Il rilevamento non avvia nulla automaticamente. [Uso e limiti](CALL-ASSISTANT.md).
+The initial profile turns on file shelf, tasks and focus timer. Settings is the last page and lets you enable the other modules already present. The advanced features in the roadmap are still to be built. The inherited interface is in English; the call and chat panels and the companion apps have Italian labels, given here with a translation.
 
-**Tray only** e **Exclude from capture** sono attivi per impostazione predefinita e modificabili da Settings o menu tray. La seconda opzione richiede l’esclusione delle finestre proprie da catture compatibili; verifica l’anteprima della tua app di condivisione. Se Windows rifiuta la richiesta, il pannello resta nascosto: disattiva Exclude from capture dalla tray per recuperarlo senza esclusione. Il cambio impostazioni interrompe un ascolto in corso e richiede una nuova conferma. [Dettagli](SCREEN-PRIVACY.md).
+User data stays in %APPDATA%/NotchLite and %LOCALAPPDATA%/NotchLite; the package does not turn on starting with Windows automatically. The executable's folder is portable, while the data follow these Windows folders.
 
-Diagnostica senza finestre: `notchlite.exe --privacy-check` legge solo versione Windows e DWM, senza creare finestre né collaudare la cattura; `notchlite.exe --codex-check` verifica solo i metadati locali; `notchlite.exe --codex-connect-check` apre il bridge reale e legge account/quote, senza inviare messaggi. `--codex-server-start` richiede esplicitamente l'avvio persistente del daemon. Nessuno di questi comandi apre l'app grafica o modifica le preferenze NotchLite.
+## Chat and call panels
 
-1. Scarica NotchLite-portatile.zip dalla sezione Releases del repository.
-2. Estrai l'intera cartella.
-3. Chiudi una precedente NotchLite eventualmente aperta, poi apri il nuovo notchlite.exe con un doppio clic. Non serve installare Rust.
-4. Il pannello si apre in alto al centro del monitor scelto in **Settings > Notch monitor** e, con **Tray only** attivo, non compare in taskbar/Alt-Tab. Resta accessibile dall’icona della tray. La barra a icone cambia pagina; il nome della sezione compare sotto il contenuto. Ctrl+Tab/Ctrl+Shift+Tab cambiano pagina fuori dagli editor. Se la barra non entra, restano frecce e puntini.
-5. Escape riduce il pannello alla capsula. Se stai scrivendo, il primo Escape annulla l'editor. La capsula si apre al passaggio del mouse; rilanciare l'EXE o usare Open panel dal menu la apre in modo persistente.
+Preview 0.1.13 includes **Settings > Codex dashboard** and **Call assistant**, both off at first. The panels are anchored to the secondary monitor, at the top left and top right respectively. With several secondary monitors use **Assistant monitor**; without a valid secondary they do not fall back to the primary.
 
-Il profilo iniziale attiva deposito file, attività e timer focus. Settings è l'ultima pagina e permette di abilitare gli altri moduli già presenti. Le funzioni avanzate della roadmap restano da realizzare. L'interfaccia ereditata è attualmente in inglese.
+The bridge connects to a shared local Codex daemon, using the ChatGPT access of the official CLI. The server is already prepared on the development PC. In the panel you can enter the project folder, press **Nuova chat** (New chat) and then **Send**; new chats start read-only. **Avvia server locale** (Start local server) is for when the complete official package is installed but the server is off. For another PC: [preparing the server](CODEX-SHARED-SERVER.md).
 
-Nella 0.1.5 la prima riga di Settings, **Appearance**, passa fra Original, Graphite, Midnight e Rose e salva la scelta. Un profilo nuovo parte da Graphite; un profilo esistente senza questa voce conserva Original. Il cambio riguarda soltanto NotchLite: non applica temi o sfondi di Windows. Vedi [APPEARANCE.md](APPEARANCE.md).
+Chats already open in the current Codex Desktop with its embedded server **remain separate**. Tokens and limits come from the server; RAM/CPU are totals of the observed processes, not costs per chat. Questions received get explicit replies; authorisations need a client connected to the same server. [Details and limits](CODEX-DASHBOARD.md).
 
-La 0.1.4 aggiunge **Desktop clock**, spento di default. Quando vorrai collaudarlo, attivalo in Settings e torna al desktop per vederlo: la prima versione si nasconde quando un'altra app è attiva. Lo stesso interruttore lo disattiva. Posizione fissa sul monitor principale, ora 24 ore e data locale. È un modulo sperimentale non ancora avviato nella GUI; vedi [DESKTOP-CLOCK.md](DESKTOP-CLOCK.md).
+For calls, prepare the engine with `tools/Setup-CallTranscription.ps1` (already done on the development PC), turn on **Call assistant**, check the app and choose **Trascrivi** (Transcribe) or **Trascrivi + AI** (Transcribe + AI). Audio stays local; in the second mode, suggestions arrive automatically through the compatible shared Codex server: [details and limits](CALL-LIVE.md). Stop ends listening and keeps the visible text. Detection starts nothing automatically. [Use and limits](CALL-ASSISTANT.md).
 
-Questa build è preparata con test e compilazione da riga di comando. La GUI dei preset e del widget non viene aperta durante la preparazione, per richiesta dell'utente. Resa e interazione richiedono ancora verifica.
+In the call panel press **Ingrandisci** (Enlarge) for the wide mode or **Compatto** (Compact) for the standard one. Drag the left edge, the bottom edge or the bottom-left corner for a custom size. The size is saved at the end of the gesture, without interrupting the modules. It is limited to the space below the notch and leaves room for the dashboard when open. **Non salvato** (Not saved) indicates a persistence error: press the button to retry.
 
-La preview 0.1.6 aggiunge **Phone link (LAN)**, inizialmente spento: abilitalo in Settings, apri Telefono, scegli la rete e premi **Start QR pairing**. Usa la [companion Android/iPhone](COMPANION.md) per leggere il QR, confronta i codici e approva sul PC. Per ricevere un file devi accettarlo sul PC; per inviarlo seleziona Telefono e trascina un singolo file. Massimo 256 MiB per file. **Disconnect** termina la sessione. [Protocollo e limiti](PHONE-SHARE.md). Il QR non installa la companion iPhone, che richiede firma Apple. Il Bluetooth non è implementato.
+Transcription 0.1.12: the setup offers Small CPU; for the GPU use `tools/Setup-CallTranscription.ps1 -Model turbo -Backend vulkan -Device 0 -Threads 4`. Check the device on your PC. The setup does not listen: Stop and a new confirmation apply the profile. The panel shows the session's profile and the AI model returned by the server. Read CALL-TRANSCRIPTION.md for provenance, resources and limits.
 
-Per uscire, fai clic destro sulla notch o sull'icona nell'area di notifica, quindi scegli **Exit**. Se l'icona è nascosta, apri le icone nascoste accanto all'orologio. Il menu sulla notch è nuovo nella 0.1.2 e resta da collaudare.
+Call panel 0.1.13: the Lettura (Reading) view is dedicated to transcript and suggestions. Press Controlli (Controls) to choose source, context and Trascrivi/Trascrivi + AI. Confirming goes back to reading; Stop remains available. The glass frame needs a compatible Windows 11 with transparency on; the text stays opaque. If text is missing see TEAMS-DIAGNOSTICS.md: no real Teams call was used in the tests.
 
-La modalità --background avvia soltanto la capsula, che si nasconde quando Windows segnala fullscreen/presentazione. Il pannello aperto esplicitamente resta visibile finché viene ridotto; la sospensione grafica riprende il normale comportamento della capsula.
+## Tray and screen capture
 
-I dati utente restano in %APPDATA%/NotchLite e %LOCALAPPDATA%/NotchLite; il pacchetto non abilita automaticamente l'avvio con Windows. La cartella dell'eseguibile è portabile, i dati seguono queste cartelle Windows.
+**Tray only** and **Exclude from capture** are on by default and can be changed from Settings or the tray menu. The second option asks for NotchLite's own windows to be left out of compatible captures; check the preview in your sharing app. If Windows refuses the request, the panel stays hidden: turn off Exclude from capture from the tray to get it back without exclusion. Changing the setting stops any listening in progress and requires a new confirmation. [Details](SCREEN-PRIVACY.md).
 
-Nel pannello call premi **Ingrandisci** per la modalità ampia o **Compatto** per quella standard. Trascina il bordo sinistro, inferiore o l’angolo inferiore sinistro per una misura personalizzata. Le dimensioni vengono salvate alla fine del gesto, senza interrompere i moduli. Sono limitate allo spazio sotto la notch e lasciano spazio alla dashboard quando aperta. **Non salvato** indica un errore di persistenza: premi il pulsante per riprovare.
+The --background mode starts only the capsule, which hides when Windows reports fullscreen or a presentation. A panel opened explicitly stays visible until it is shrunk; the graphics suspension then resumes the capsule's normal behaviour.
 
-Trascrizione 0.1.12: il setup propone Small CPU; per la GPU usa `tools/Setup-CallTranscription.ps1 -Model turbo -Backend vulkan -Device 0 -Threads 4`. Verifica il device sul tuo PC. Il setup non ascolta: Stop e nuova conferma applicano il profilo. Il pannello mostra il profilo della sessione e il modello AI restituito dal server. Leggi CALL-TRANSCRIPTION.md per provenienza, risorse e limiti.
+## Appearance and clock
 
-Pannello call 0.1.13: la vista Lettura è dedicata a trascrizione e suggerimenti. Premi Controlli per scegliere sorgente, contesto e Trascrivi/Trascrivi + AI. La conferma riporta alla lettura; Stop rimane disponibile. La cornice glass richiede Windows 11 compatibile e trasparenza attiva; il testo resta opaco. In caso di testo assente vedi TEAMS-DIAGNOSTICS.md: nessuna call Teams reale è stata usata nelle prove.
+Since 0.1.5 the first row of Settings, **Appearance**, cycles through Original, Graphite, Midnight and Rose and saves the choice. A new profile starts from Graphite; an existing profile without this entry keeps Original. The change concerns only NotchLite: it applies no Windows themes or wallpapers. See [APPEARANCE.md](APPEARANCE.md).
+
+0.1.4 adds **Desktop clock**, off by default. When you want to test it, turn it on in Settings and go back to the desktop to see it: the first version hides when another app is active. The same switch turns it off. Fixed position on the primary monitor, 24-hour time and local date. It is an experimental module not yet started in the GUI; see [DESKTOP-CLOCK.md](DESKTOP-CLOCK.md).
+
+This build is prepared with tests and compilation from the command line. At the user's request, the GUI of the presets and the widget is not opened during preparation. Rendering and interaction still need checking.
+
+## Phone
+
+Preview 0.1.6 adds **Phone link (LAN)**, off at first: turn it on in Settings, open the Phone page, choose the network and press **Start QR pairing**. Use the [Android/iPhone companion](COMPANION.md) to read the QR, compare the codes and approve on the PC. To receive a file you must accept it on the PC; to send one, select the Phone page and drag in a single file. At most 256 MiB per file. **Disconnect** ends the session. [Protocol and limits](PHONE-SHARE.md). The QR does not install the iPhone companion, which needs Apple signing. Bluetooth is not implemented.
+
+## Diagnostics without windows
+
+- `notchlite.exe --privacy-check` only reads the Windows version and DWM, without creating windows or testing capture.
+- `notchlite.exe --codex-check` only checks local metadata.
+- `notchlite.exe --codex-connect-check` opens the real bridge and reads account and quotas, without sending messages.
+- `--codex-server-start` explicitly requests a persistent start of the daemon.
+
+None of these commands opens the graphical app or changes NotchLite's preferences.

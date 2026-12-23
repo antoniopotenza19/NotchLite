@@ -1,46 +1,28 @@
-# Teams: pannello visibile senza trascrizione
+# Teams: the panel is visible but there is no transcription
 
-Il pannello può comparire usando soltanto metadati: questo non dimostra che
-la cattura sia stata confermata o che stia arrivando audio. La 0.1.13 separa
-questi passaggi e rende leggibili gli errori anche senza aprire la dashboard.
+The panel can appear using metadata alone. That does not show that capture was confirmed or that audio is arriving. Version 0.1.13 separates these steps and makes errors readable even without opening the dashboard.
 
-1. Apri **Controlli** nel pannello call e seleziona la sorgente Teams attiva.
-2. Scegli **Trascrivi** oppure **Trascrivi + AI**. La conferma resta esplicita.
-3. Il pannello torna alla **Lettura**. L'indicatore ASCOLTO e Stop restano visibili.
-4. Se manca il testo, leggi il messaggio nella scheda trascrizione e apri
-   Controlli per audio ricevuto, campioni sopra soglia, segmenti ed esiti.
+1. Open **Controlli** (Controls) in the call panel and select the active Teams source.
+2. Choose **Trascrivi** (Transcribe) or **Trascrivi + AI** (Transcribe + AI). Confirmation remains explicit.
+3. The panel goes back to **Lettura** (Reading). The ASCOLTO (listening) indicator and Stop stay visible.
+4. If there is no text, read the message in the transcription card and open Controlli for received audio, samples above threshold, segments and results.
 
-| Messaggio o dato | Significato |
+| Message or value | Meaning |
 | --- | --- |
-| Ascolto spento | La rilevazione non ha avviato una registrazione |
-| Nessun audio ricevuto dopo 12 s | Non arrivano pacchetti dal processo selezionato |
-| Audio silenzioso dopo 12 s | Arrivano pacchetti silenziosi; può essere una pausa |
-| Audio ricevuto, ma sotto soglia | Il gate RMS non ha ancora rilevato campioni abbastanza forti |
-| Segmenti > 0, esiti ancora assenti | Il motore locale sta elaborando; errori o timeout sono riportati |
-| Esiti vuoti | Il motore ha restituito testo vuoto; controllare sorgente e lingua |
-| Sessione non disponibile | Proprietario/identità cambiati: scegliere nuovamente e confermare |
+| Ascolto spento (listening off) | Detection did not start a recording |
+| Nessun audio ricevuto (no audio received) after 12 s | No packets arrive from the selected process |
+| Audio silenzioso (silent audio) after 12 s | Silent packets arrive; it may be a pause |
+| Audio ricevuto, ma sotto soglia (received, but below threshold) | The RMS gate has not yet detected loud enough samples |
+| Segments > 0, results still missing | The local engine is processing; errors and timeouts are reported |
+| Empty results | The engine returned empty text; check source and language |
+| Sessione non disponibile (session unavailable) | Owner or identity changed: choose again and confirm |
 
-La rilevazione Teams include ora sessioni attive anche se l'app è stata
-abilitata dopo l'inizio della chiamata o manca un evento ducking Windows.
-Una sessione WebView2 viene associata a Teams solo tramite antenati
-verificati e limitati. È un indizio per proporre il consenso, non una prova
-di chiamata. Non ogni `msedgewebview2.exe` viene trattato come Teams.
+Teams detection now includes active sessions even if the app was enabled after the call began or a Windows ducking event is missing. A WebView2 session is linked to Teams only through verified, bounded ancestors. It is a hint for asking consent, not proof of a call. Not every `msedgewebview2.exe` is treated as Teams.
 
-Il proprietario corrente della sessione viene ricontrollato tramite
-`GetProcessId`. Un cambio PID, un processo terminato o una sessione ambigua
-invalidano il vecchio target. Il nuovo proprietario richiede una nuova
-conferma. Non si passa implicitamente a un processo fratello, al root Teams
-o all'audio globale del PC.
+The session's current owner is rechecked through `GetProcessId`. A PID change, a terminated process or an ambiguous session invalidates the old target. The new owner needs a new confirmation. NotchLite never moves implicitly to a sibling process, to the Teams root or to the PC's global audio.
 
-La diagnostica CLI `notchlite.exe --call-audio-check` osserva per circa 2,2 s
-solo metadati e restituisce conteggi. Non apre microfono/cattura, non avvia
-Whisper o finestre e non stampa PID, nomi o identificatori di sessione.
+The CLI diagnostic `notchlite.exe --call-audio-check` observes only metadata for about 2.2 s and returns counts. It does not open a microphone or capture, does not start Whisper or windows, and does not print PIDs, names or session identifiers.
 
-**Limite:** la causa della call Teams segnalata dall'utente non è stata
-riprodotta. Le correzioni riguardano difetti verificabili nel codice e
-la diagnosi; nessuna nuova call è stata ascoltata. Il loopback di processo
-è indipendente dall'uscita fisica: cambiare cuffie non è una soluzione
-dimostrata. La prossima prova nella call deve verificare il percorso reale.
+**Limit:** the cause of the Teams call reported by the user has not been reproduced. The fixes address defects that can be verified in the code, plus diagnostics; no new call was listened to. Process loopback is independent of the physical output, so changing headphones is not a proven solution. The next test during a call must check the real path.
 
-Fonti: [sample Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
-[GetProcessId e stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).
+Sources: [Microsoft process loopback sample](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/), [GetProcessId and stream switching](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessioncontrol2-getprocessid).

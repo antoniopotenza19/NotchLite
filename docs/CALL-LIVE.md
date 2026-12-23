@@ -1,117 +1,52 @@
-# Suggerimenti AI automatici e ponte locale opzionale
+# Automatic AI suggestions and optional local bridge
 
-La trascrizione locale funziona anche senza AI. Quando l'utente abilita i
-suggerimenti nella sessione di ascolto confermata, `Coach::start` avvia un
-worker che usa il CLI ufficiale e il server Codex condiviso con accesso
-ChatGPT. La chat desktop non deve restare in esecuzione attiva. NotchLite
-non legge credenziali e non usa un'API key come ripiego.
+Local transcription also works without AI. When the user enables suggestions in the confirmed listening session, `Coach::start` starts a worker that uses the official CLI and the shared Codex server with ChatGPT access. The desktop chat does not have to stay active. NotchLite does not read credentials and does not use an API key as a fallback.
 
-## Connessione e limiti
+## Connection and limits
 
-Il worker controlla o avvia il daemon canonico mediante il comando ufficiale
-già usato dal pannello Codex. Si collega con un proprio processo proxy e non
-modifica le chat esistenti. Questo percorso è vincolato al server verificato
-`0.171.0-alpha.13.2`; versioni o metodi non compatibili producono un errore
-visibile, senza inviare la trascrizione a un normale turno con strumenti.
+The worker checks or starts the canonical daemon with the official command already used by the Codex panel. It connects through its own proxy process and does not modify existing chats. This path is tied to the verified server `0.171.0-alpha.13.2`; incompatible versions or methods produce a visible error, without sending the transcript to a normal turn with tools.
 
-Per ogni sessione crea una chat tecnica persistente contenente esclusivamente
-istruzioni statiche e un turno di preparazione `PRONTO`. La trascrizione e
-il contesto della call vengono inviati solo a `thread/sample`: il server
-crea un fork temporaneo, intercetta una sola risposta prima che Core possa
-eseguirne gli strumenti e rimuove il fork. Le risposte non testuali vengono
-scartate. Il campione richiede `disableMcp`; le chiamate a strumenti vengono
-comunque intercettate e scartate prima del dispatch Core. Ambiente, hook e
-ricerca web sono disabilitati nella chat tecnica. Il contenuto della call è trattato come
-dato non fidato anche nel prompt. Non viene inoltrato a `turn/start`.
+For each session it creates a persistent technical chat that contains only static instructions and a preparation turn `PRONTO`. The transcript and call context are sent only to `thread/sample`: the server creates a temporary fork, intercepts a single reply before Core can run its tools, and removes the fork. Non-text replies are discarded. The sample requests `disableMcp`; tool calls are in any case intercepted and discarded before Core dispatch. Environment, hooks and web search are disabled in the technical chat. Call content is treated as untrusted data in the prompt too. It is not forwarded to `turn/start`.
 
-Una sola richiesta può essere attiva; gli aggiornamenti vengono accorpati
-al testo più recente e partono a distanza di almeno 10 secondi. Il campione
-usa fino a 2500 byte recenti della trascrizione, fino a 800 byte di contesto
-e un prompt inferiore a 4000 byte. I suggerimenti hanno al massimo 2048 byte.
-La risposta non è una trascrizione completa e può essere errata.
+Only one request can be active; updates are merged into the most recent text and sent at least 10 seconds apart. The sample uses up to 2500 recent bytes of transcript, up to 800 bytes of context and a prompt under 4000 bytes. Suggestions are at most 2048 bytes. The reply is not a complete transcript and may be wrong.
 
-Il pannello mostra preparazione, attesa del testo, generazione ed eventuali
-errori. Espone il numero di richieste, includendo il turno iniziale, i token
-noti e la quota dell'account solo quando il server li fornisce. I token
-misurati possono essere parziali; la percentuale è dell'account, non una
-misura esclusiva della call. Anche queste richieste consumano i limiti
-dell'abbonamento. Un errore AI non interrompe la trascrizione locale.
+The panel shows preparation, waiting for text, generation and any errors. It shows the number of requests, including the initial turn, the known tokens, and the account quota only when the server provides them. Measured tokens may be partial; the percentage belongs to the account and is not a measure of the call alone. These requests also count towards the subscription's limits. An AI error does not stop local transcription.
 
-`Stop` revoca gli aggiornamenti, cancella contesto e coda locali e richiede
-la cancellazione del proprio campione, l'interruzione del proprio eventuale
-turno tecnico e l'archiviazione della propria chat tecnica. Non arresta il
-daemon condiviso. La UI attende al massimo circa 900 ms il worker AI; il
-completamento della pulizia può continuare in background con timeout. La
-chat tecnica archiviata non è una cancellazione permanente, ma non contiene
-testo della call. Un servizio online riceve comunque il testo inviato ai
-campioni e valgono le condizioni dell'account utilizzato.
+`Stop` revokes updates, clears the local context and queue, and requests cancellation of its own sample, interruption of its own technical turn, if any, and archiving of its own technical chat. It does not stop the shared daemon. The UI waits at most about 900 ms for the AI worker; cleanup may finish in the background with a timeout. Archiving the technical chat is not permanent deletion, but the chat contains no call text. An online service still receives the text sent to the samples, and the terms of the account in use apply.
 
-## Verifica AI senza audio o finestre
+## Checking the AI without audio or windows
 
 ```powershell
 .\notchlite.exe --call-ai-check
 ```
 
-Il comando usa solo frasi sintetiche predefinite e le stesse policy della
-produzione. Richiede una risposta testuale, poi avvia un secondo campione
-e richiede Stop appena l'invio risulta effettuato. Il riepilogo riporta la
-prima risposta, richieste, metriche disponibili, durata di Stop, svuotamento
-dei risultati locali e l'eventuale conferma del server alla cancellazione.
-Una conferma non prova che il servizio remoto abbia già interrotto ogni
-elaborazione. Non acquisisce audio, non apre GUI e usa i limiti
-dell'abbonamento. Lo scarto delle risposte non testuali ha un test unitario;
-questa prova runtime non forza il modello a chiamare strumenti e non viene
-descritta come test dinamico di mancata esecuzione.
+The command uses only predefined synthetic sentences and the same policies as production. It requires a text reply, then starts a second sample and requests Stop as soon as the send has gone out. The summary reports the first reply, requests, available metrics, duration of Stop, emptying of local results and any confirmation of the cancellation from the server. A confirmation does not prove that the remote service has already stopped all processing. The command does not capture audio, does not open a GUI and uses the subscription's limits. Discarding non-text replies has a unit test; this runtime check does not force the model to call tools and is not described as a dynamic test of non-execution.
 
-## Ponte manuale opzionale
+## Optional manual bridge
 
-Il listener locale resta disponibile per un assistente che sta già lavorando
-in una chat attiva. Questo percorso manuale richiede una lettura esplicita
-della chat; il worker automatico descritto sopra è indipendente.
+The local listener remains available for an assistant already working in an active chat. This manual path needs the chat to read explicitly; the automatic worker described above is independent.
 
-Il listener usa esclusivamente `127.0.0.1`, una porta temporanea e un token
-casuale di 256 bit. Il protocollo binario `NLC1` non è HTTP. Il file
-`%LOCALAPPDATA%/NotchLite/call-coach.json` contiene solo indirizzo, token,
-identità e generazione, con ACL protetta per proprietario e SYSTEM.
-Trascrizione e suggerimenti del ponte restano in memoria. Stop chiude il
-listener e rimuove il proprio file di individuazione.
+The listener uses only `127.0.0.1`, a temporary port and a random 256-bit token. The binary protocol `NLC1` is not HTTP. The file `%LOCALAPPDATA%/NotchLite/call-coach.json` contains only address, token, identity and generation, with an ACL protected for owner and SYSTEM. The bridge's transcript and suggestions stay in memory. Stop closes the listener and removes its own discovery file.
 
 ```powershell
 .\notchlite.exe --call-await --cursor 0 --timeout-seconds 20
-# Il JSON deve esistere già, in UTF-8 senza BOM, con percorso assoluto locale.
-$replyFile = (Resolve-Path -LiteralPath '.\risposta.json').Path
+# The JSON must already exist, in UTF-8 without BOM, with an absolute local path.
+$replyFile = (Resolve-Path -LiteralPath '.\reply.json').Path
 .\notchlite.exe --call-suggest --input-file $replyFile
 ```
 
-`--call-await` restituisce il testo successivo al cursore o attende al massimo
-25 secondi. Include `session_id`, `generation`, `sequence`, `context` e
-`transcript`, esplicitamente marcati come dati non fidati. Il JSON di risposta
-contiene `session_id`, `generation`, `sequence` e `text`; è accettato anche
-su standard input. Non interpolare il testo in comandi di shell.
+`--call-await` returns the text after the cursor or waits at most 25 seconds. It includes `session_id`, `generation`, `sequence`, `context` and `transcript`, explicitly marked as untrusted data. The reply JSON contains `session_id`, `generation`, `sequence` and `text`; it is also accepted on standard input. Do not interpolate the text into shell commands.
 
-Il ponte accetta solo suggerimenti testuali e non interpreta strumenti o
-comandi. Il cursore manuale deve appartenere alla sessione corrente, essere
-stato emesso da meno di 60 secondi e non essere già stato risposto. Le
-risposte automatiche del worker posseduto hanno un controllo separato sulla
-sequenza, così una preparazione lenta non le fa scadere. La finestra manuale
-contiene al massimo 5000 byte recenti, il contesto 2048 e la risposta 4096.
+The bridge accepts only text suggestions and does not interpret tools or commands. The manual cursor must belong to the current session, have been issued less than 60 seconds ago and not have been answered already. Automatic replies from the owned worker have a separate check on the sequence, so slow preparation does not make them expire. The manual window contains at most 5000 recent bytes, the context 2048 and the reply 4096.
 
 ```powershell
 .\notchlite.exe --call-coach-check
-$testFile = (Resolve-Path -LiteralPath '.\trascrizione-di-prova.txt').Path
+$testFile = (Resolve-Path -LiteralPath '.\test-transcript.txt').Path
 .\notchlite.exe --call-coach-check --text-file $testFile
 ```
 
-Questa seconda verifica apre esclusivamente il ponte manuale per al massimo
-60 secondi, con una frase sintetica o un file di prova scelto esplicitamente.
-Attende una risposta da un secondo client e non invoca modelli né audio.
-I test unitari usano file temporanei separati e dati sintetici.
+This second check opens only the manual bridge for at most 60 seconds, with a synthetic sentence or a test file chosen explicitly. It waits for a reply from a second client and invokes neither models nor audio. The unit tests use separate temporary files and synthetic data.
 
-## Contratto verificato alla fonte
+## Contract checked at the source
 
-Il percorso dipende dall'API sperimentale del CLI verificato, non da un'API
-stabile per applicazioni terze. Il comportamento di intercettazione e
-pulizia è stato letto nella
-[fonte ufficiale `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs).
-Una modifica di quel contratto richiede nuova verifica prima di ampliare la
-compatibilità.
+This path depends on the experimental API of the verified CLI, not on a stable API for third-party applications. The interception and cleanup behaviour was read in the [official source `thread_sample.rs`](https://github.com/openai/codex/blob/ad9d659a8491fc5169a00dcf7b7e6ca8a87adf69/codex-rs/app-server/src/thread_sample.rs). A change to that contract needs a new check before compatibility is widened.

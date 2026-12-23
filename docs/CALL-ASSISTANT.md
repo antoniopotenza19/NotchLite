@@ -1,119 +1,51 @@
-# Assistente chiamate — preview 0.1.10
+# Call assistant — preview 0.1.10
 
-Abilita **Settings > Call assistant**. Il pannello in alto a destra sul
-secondo monitor propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
-**Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
+Turn on **Settings > Call assistant**. The panel at the top right of the second monitor offers **Trascrivi** (Transcribe), **Trascrivi + AI** (Transcribe + AI), **Ignora** (Ignore) and **Stop**. Detecting a possible call does not start listening.
 
-**Trascrivi** acquisisce l'audio riprodotto dall'app selezionata e lo
-trascrive localmente con Whisper. **Trascrivi + AI** aggiunge un ponte
-testuale al server Codex locale condiviso, che genera suggerimenti automatici
-con l'accesso ChatGPT del CLI ufficiale. La modalità semplice non crea quel
-collegamento e non richiede un server Codex.
+**Trascrivi** captures the audio played by the selected app and transcribes it locally with Whisper. **Trascrivi + AI** adds a text bridge to the shared local Codex server, which generates automatic suggestions using the ChatGPT access of the official CLI. The simple mode does not create that link and does not need a Codex server.
 
-## Uso
+## Use
 
-1. Prepara il motore locale con `tools/Setup-CallTranscription.ps1`.
-2. Quando viene segnalata una possibile call, verifica l'app selezionata.
-   Se manca il rilevamento puoi scegliere manualmente un'app con audio in
-   uscita. Il campo obiettivo è facoltativo e serve alla modalità AI.
-3. Premi **Trascrivi** oppure **Trascrivi + AI**. L'indicatore rosso resta
-   visibile durante avvio, ascolto e arresto; Stop rimane disponibile.
-4. Il testo compare per frasi successive, dopo una pausa o un segmento di
-   circa sei secondi. Il riconoscimento può commettere errori.
-5. **Stop** interrompe l'audio e lascia leggibile il testo. **Close** chiude
-   il pannello e interrompe l'ascolto. Una nuova sessione richiede conferma.
+1. Prepare the local engine with `tools/Setup-CallTranscription.ps1`.
+2. When a possible call is reported, check the selected app. If detection misses it, you can manually choose an app with audio output. The goal field is optional and serves the AI mode.
+3. Press **Trascrivi** or **Trascrivi + AI**. The red indicator stays visible while starting, listening and stopping; Stop is always available.
+4. Text appears sentence by sentence, after a pause or a segment of about six seconds. Recognition can make mistakes.
+5. **Stop** ends the audio and leaves the text readable. **Close** closes the panel and stops listening. A new session needs confirmation.
 
-**Settings > Notch monitor** sposta la notch principale fra gli schermi.
-**Assistant monitor** sceglie separatamente il secondario dei pannelli.
-Quando sono sullo stesso schermo, il pannello call lascia libera la fascia
-della notch aperta. Titolo, font più grandi e le etichette **Trascrizione** e
-**Suggerimento AI** separano le due aree; il testo segue le frasi nuove solo
-se non hai scorso manualmente verso l'alto. [Monitor e limiti](MONITORS.md).
+**Settings > Notch monitor** moves the main notch between screens. **Assistant monitor** separately chooses the secondary monitor for the panels. When they share a screen, the call panel leaves the open notch's strip free. A title, larger fonts and the labels **Trascrizione** (Transcription) and **Suggerimento AI** (AI suggestion) separate the two areas; the text follows new sentences only if you have not scrolled up by hand. [Monitors and limits](MONITORS.md).
 
-Sul PC di sviluppo il runtime locale è già preparato. Su un altro PC serve
-il setup opzionale. Abilitare la pagina non conferma l'ascolto.
+The local runtime is already prepared on the development PC. Another PC needs the optional setup. Enabling the page does not confirm listening.
 
-## Chat AI
+## AI chat
 
-Nella modalità AI il pannello mostra preparazione, attesa del testo,
-generazione ed eventuali errori. I suggerimenti non richiedono che questa
-chat desktop continui a lavorare. Usano richieste testuali sul server Codex
-locale condiviso e consumano i limiti dell'abbonamento; i contatori disponibili
-sono indicati nello stato. Serve un server ufficiale compatibile già avviato:
-[preparazione](CODEX-SHARED-SERVER.md), [protocollo e limiti](CALL-LIVE.md).
+In AI mode the panel shows preparation, waiting for text, generation and any errors. Suggestions do not need this desktop chat to keep working. They use text requests on the shared local Codex server and count towards the subscription's limits; the available counters are shown in the status. A compatible official server must already be running: [preparation](CODEX-SHARED-SERVER.md), [protocol and limits](CALL-LIVE.md).
 
-L'audio resta nel motore locale. La trascrizione recente e l'obiettivo vengono
-inviati al servizio AI soltanto dopo **Trascrivi + AI**. Il collegamento usa
-`thread/sample`, con campionamenti temporanei e nessuna esecuzione di strumenti
-dal testo della call. Il seed persistente del server contiene solo un messaggio
-statico. Non copia credenziali, non aggiunge testo alle chat già aperte e non
-usa una chiave API con fatturazione separata. Stop revoca anche le richieste AI.
-Il ponte manuale per un agente attivo rimane una funzione distinta, documentata
-in CALL-LIVE.md.
+Audio stays in the local engine. The recent transcript and the goal are sent to the AI service only after **Trascrivi + AI**. The link uses `thread/sample`, with temporary samples and no tool execution from the call's text. The server's persistent seed contains only a static message. It does not copy credentials, does not add text to chats already open and does not use an API key with separate billing. Stop also revokes the AI requests. The manual bridge for an active agent remains a separate function, documented in CALL-LIVE.md.
 
-Le chat già aperte nel server incorporato di Codex Desktop restano distinte
-dalla dashboard su server condiviso descritta in CODEX-DASHBOARD.md. Il
-ponte call è un'integrazione testuale separata.
+Chats already open in the server embedded in Codex Desktop remain separate from the shared-server dashboard described in CODEX-DASHBOARD.md. The call bridge is a separate text integration.
 
-## Ambito e rilevamento
+## Scope and detection
 
-L'acquisizione usa la process-loopback API Windows per il processo scelto e
-i suoi figli. Richiede build 20348 o successiva; il PC di sviluppo soddisfa
-questo requisito. Non usa il microfono e non ripiega sull'audio di tutto il
-sistema. Un browser può includere altre schede o suoni: non è garantito
-l'isolamento di una persona.
+Capture uses the Windows process-loopback API for the chosen process and its children. It requires build 20348 or later; the development PC meets this requirement. It does not use the microphone and does not fall back to the audio of the whole system. A browser may include other tabs or sounds: isolating one person is not guaranteed.
 
-Il catalogo WASAPI correla sessioni render attive e notifiche communications/
-ducking per identità di sessione. La musica da sola non prova una call.
-Alcune app gestiscono il proprio mixer e non generano le notifiche previste;
-per questo è disponibile la selezione manuale.
-Anche notifiche di fine/inizio molto ravvicinate sulla stessa sessione
-possono non produrre un nuovo suggerimento: il rilevamento è euristico.
+The WASAPI catalogue correlates active render sessions and communications/ducking notifications by session identity. Music alone does not prove a call. Some apps manage their own mixer and do not generate the expected notifications, which is why manual selection exists. End and start notifications very close together on the same session may also fail to produce a new suggestion: detection is heuristic.
 
-PID, tempo di creazione e sessione devono corrispondere. Perdita della
-sessione, riuso del PID, errori audio, cambio monitor/DPI e coda piena
-interrompono l'acquisizione. Nessun cambio sorgente o riavvio è automatico.
+PID, creation time and session must match. Loss of the session, PID reuse, audio errors, monitor or DPI changes and a full queue stop the capture. No source change or restart is automatic.
 
-## Risorse e arresto
+## Resources and stopping
 
-Il worker MTA possiede e rilascia le interfacce WASAPI. Callback tardive e
-parametri posseduti restano validi; le attivazioni pendenti sono limitate a
-due. La coda contiene al massimo 32 blocchi PCM da 100 ms, mono 16 kHz.
+The MTA worker owns and releases the WASAPI interfaces. Late callbacks and owned parameters remain valid; pending activations are limited to two. The queue holds at most 32 PCM blocks of 100 ms, mono 16 kHz.
 
-Il controller forma segmenti limitati con una breve sovrapposizione ai tagli
-forzati e conserva anche le risposte brevi. Deduplica soltanto segmenti
-consecutivi effettivamente sovrapposti. Code STT e risultati sono limitati;
-eventuali sostituzioni vengono segnalate nel pannello.
+The controller forms bounded segments with a short overlap at forced cuts and also keeps short replies. It deduplicates only consecutive segments that actually overlap. STT queues and results are bounded; any replacements are reported in the panel.
 
-Stop revoca prima audio e generazioni, poi pulisce IPC e trascrittore.
-Risultati tardivi non vengono inoltrati. Un errore fatale STT ferma l'ascolto.
-Il testo recente resta nella memoria del pannello. Whisper usa file WAV/testo
-temporanei con ACL proprietario/SYSTEM, normalmente eliminati al termine o
-su Stop; un crash può lasciare residui. Vedere
-[CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md) per modello, licenze e misure
-del solo Whisper. La RAM della GUI durante una call reale non è misurata.
+Stop first revokes audio and generations, then cleans up IPC and the transcriber. Late results are not forwarded. A fatal STT error stops listening. Recent text stays in the panel's memory. Whisper uses temporary WAV and text files with an owner/SYSTEM ACL, normally deleted at the end or on Stop; a crash may leave residue. See [CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md) for the model, licenses and measurements of Whisper alone. The GUI's RAM during a real call has not been measured.
 
-## Verifiche
+## Checks
 
-I test di layout e segmentazione sono distinti dalle prove su file audio e
-dalla diagnostica del server AI. I dettagli della build corrente sono nel
-[record dell'iterazione](review/iteration-14/VALIDATION.json). Il confronto
-italiano usa ora anche parlato pubblico FLEURS e segmentazione Rust reale;
-non certifica l'accuratezza della tua call Discord.
-Il collaudo non richiede microfono o registrazione della tua chiamata.
+Layout and segmentation tests are separate from tests on audio files and from the AI server diagnostics. Details of the current build are in the [iteration record](review/iteration-14/VALIDATION.json). The Italian comparison now also uses public FLEURS speech and real Rust segmentation; it does not certify accuracy on your Discord call. Testing does not require a microphone or a recording of your call.
 
-La 0.1.12 mostra il profilo Whisper della sessione e, in modalità AI, il
-modello effettivamente restituito dal server Codex. Nell'ultima prova era
-`gpt-6.2-sol`, effort `low`; il modello segue la configurazione del server,
-non è fissato nel codice della notch. Il solo trascrittore resta locale;
-**Trascrivi + AI** invia testo al servizio con l'accesso ChatGPT già previsto.
-Il setup opzionale permette Turbo Vulkan o Small CPU: vedi
-[motore locale e misure](CALL-TRANSCRIPTION.md). Stop e nuova conferma sono
-necessari dopo un cambio profilo; il setup non avvia l'ascolto.
+0.1.12 shows the session's Whisper profile and, in AI mode, the model actually returned by the Codex server. In the last test it was `gpt-6.2-sol`, effort `low`; the model follows the server's configuration and is not fixed in the notch's code. Only the transcriber stays local; **Trascrivi + AI** sends text to the service with the ChatGPT access already provided for. The optional setup allows Turbo Vulkan or Small CPU: see [local engine and measurements](CALL-TRANSCRIPTION.md). Stop and a new confirmation are needed after a profile change; the setup does not start listening.
 
-Fonti: [process loopback Microsoft](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
-[ducking](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification),
-[identità della sessione](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiovolumeducknotification-onvolumeducknotification),
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+Sources: [Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/), [ducking](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification), [session identity](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiovolumeducknotification-onvolumeducknotification), [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
-Nella 0.1.13 il pannello parte in Lettura. Controlli contiene sorgente, contesto, profilo e contatori audio/ASR. La cattura confermata riporta alla lettura; Stop resta visibile. Avvisi distinguono nessun pacchetto, silenzio, input sotto soglia e motore in elaborazione. Gli errori di avvio monitor sono visibili anche con dashboard spenta. [Teams e diagnosi](TEAMS-DIAGNOSTICS.md). Il problema della call segnalata non è stato riprodotto.
+In 0.1.13 the panel starts in Lettura (Reading). Controlli (Controls) contains source, context, profile and audio/ASR counters. A confirmed capture goes back to reading; Stop stays visible. Notices distinguish no packets, silence, input below threshold and engine processing. Monitor start errors are visible even with the dashboard off. [Teams and diagnostics](TEAMS-DIAGNOSTICS.md). The problem in the reported call has not been reproduced.

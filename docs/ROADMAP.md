@@ -1,55 +1,55 @@
-# Funzioni e sviluppo graduale
+# Features and gradual development
 
-Riferimento funzionale: [sito ufficiale NotchPixel](https://notchpixel.com/), consultato il 23 novembre 2026. Osservazione delle descrizioni pubbliche; app NotchPixel non provata. Le funzioni menzionate qui costituiscono requisiti del nostro prodotto, non una promessa di compatibilità completa.
+Functional reference: [official NotchPixel site](https://notchpixel.com/), consulted on 23 November 2026. This is a reading of the public descriptions; the NotchPixel app was not tried. The features listed here are requirements of our product, not a promise of full compatibility.
 
-| Funzione desiderata | Stato nella base locale | Passo necessario |
+| Desired feature | Status in the local base | Step needed |
 |---|---|---|
-| Notch compatta ed espansione al passaggio del mouse | Codice ereditato | Provare input, focus e schermi |
-| Controlli musica e testi sincronizzati | Codice ereditato, spento nel profilo iniziale | Provare sessioni media, limitare cache e worker |
-| Deposito file trascinabili | Codice ereditato, attivo | Provare Explorer, browser e file mancanti |
-| Timer, attività, calendario | Codice ereditato; calendario spento | Aggiungere promemoria ricorrenti, snooze e persistenza |
-| Meteo, orologio e batterie | Parzialmente ereditato | Provare errori rete e batterie periferiche |
-| Cronologia appunti con schede e pin | Da implementare | Limiti memoria/disco e regole contenuti |
-| Invio file al telefono | 0.1.6: preview QR/LAN TLS con companion Android+iPhone e consenso PC | Collaudo reale, distribuzione firmata iPhone, risorse e rete; Bluetooth successivo |
-| PC Deck e telecomando telefono | Da implementare | Pairing e companion app separata |
-| Barra alternativa con Start, tray e app | Da implementare | Modulo dedicato e ripristino affidabile |
-| FPS, temperature e statistiche in gioco | Solo statistiche CPU/RAM ereditate | Sorgenti dati e prove con giochi diversi |
-| Muto microfono e timer chiamata | Da implementare | Integrazione audio Windows |
-| Widget indipendenti sul desktop | 0.1.4: orologio opzionale GDI, spento di default, GUI non provata | Verificare lifecycle, costi, DPI e visibilità; poi altri widget e posizionamento |
-| Stato agenti AI | Lettura utilizzo Claude locale ereditata | Stati operativi Codex e altri agenti |
-| Cronologia notifiche | Anteprime ereditate | Provare accessi, archivio e limiti |
-| Chat Twitch/YouTube e stato OBS | Da implementare | API ufficiali e autenticazione |
-| Volume, luminosità, Wi-Fi e altri controlli | Non completi nella base | Azioni native e alternative per hardware |
-| Pannello con siti web | Da implementare | Componente caricato solo quando richiesto |
-| Temi e liquid glass | 0.1.5: quattro palette e barra a icone native; GUI non provata | Collaudo visivo, preset desktop coordinato e vetro opzionale con budget GPU |
-| Lingue e accessibilità | Da sviluppare | Italiano, tastiera, contrasto e UI Automation |
+| Compact notch that expands on hover | Inherited code | Test input, focus and screens |
+| Music controls and synced lyrics | Inherited code, off in the initial profile | Test media sessions, limit cache and workers |
+| Shelf for draggable files | Inherited code, on | Test Explorer, browsers and missing files |
+| Timer, tasks, calendar | Inherited code; calendar off | Add recurring reminders, snooze and persistence |
+| Weather, clock and batteries | Partly inherited | Test network errors and peripheral batteries |
+| Clipboard history with tabs and pins | To be implemented | Memory/disk limits and content rules |
+| Sending files to the phone | 0.1.6: QR/LAN TLS preview with Android+iPhone companion and consent on the PC | Real testing, signed iPhone distribution, resources and network; Bluetooth later |
+| PC Deck and phone remote control | To be implemented | Pairing and separate companion app |
+| Alternative bar with Start, tray and apps | To be implemented | Dedicated module and reliable restoration |
+| FPS, temperatures and in-game statistics | Only inherited CPU/RAM statistics | Data sources and tests with different games |
+| Microphone mute and call timer | To be implemented | Windows audio integration |
+| Independent widgets on the desktop | 0.1.4: optional GDI clock, off by default, GUI not tested | Check lifecycle, cost, DPI and visibility; then other widgets and positioning |
+| AI agent status | Inherited reading of local Claude usage | Operating states of Codex and other agents |
+| Notification history | Inherited previews | Test access, archive and limits |
+| Twitch/YouTube chat and OBS status | To be implemented | Official APIs and authentication |
+| Volume, brightness, Wi-Fi and other controls | Incomplete in the base | Native actions and alternatives per hardware |
+| Panel with websites | To be implemented | Component loaded only on request |
+| Themes and liquid glass | 0.1.5: four palettes and native icon bar; GUI not tested | Visual testing, coordinated desktop preset and optional glass with a GPU budget |
+| Languages and accessibility | To be developed | Italian, keyboard, contrast and UI Automation |
 
-Le fasi comprendono tutte le funzioni sopra; l'ordine serve a mantenere misurabile il costo di ciascuna.
+The phases cover all the features above; the order keeps the cost of each one measurable.
 
-Priorità attuali: [navigazione nativa compatta](MODERN-NAVIGATION.md), [scambio file locale con companion Android e iPhone](PHONE-SHARE.md), poi completamento del [desktop coordinato](DESKTOP-EXPERIENCE.md). La 0.1.6 porta il pairing e i file alla fase di preview; collaudo su telefoni, Bluetooth e telecomando completo restano incrementi distinti.
+Current priorities: [compact native navigation](MODERN-NAVIGATION.md), [local file exchange with Android and iPhone companions](PHONE-SHARE.md), then completing the [coordinated desktop](DESKTOP-EXPERIENCE.md). 0.1.6 brings pairing and files to the preview stage; testing on phones, Bluetooth and a full remote control remain separate increments.
 
-## Fase 0 — base e misure
+## Phase 0 — base and measurements
 
-Compilare il fork, eseguire i test, verificare il profilo iniziale e registrare i consumi. Criterio: avvio, espansione, chiusura e uscita affidabili; dati separati da Ada; nessuna impostazione utente sovrascritta.
+Build the fork, run the tests, check the initial profile and record resource use. Criterion: reliable startup, expansion, closing and exit; data separate from Ada; no user setting overwritten.
 
-## Fase 1 — uso quotidiano
+## Phase 1 — everyday use
 
-Musica, volume, microfono, avvio rapido app, deposito file, appunti e timer. Interfaccia con accesso diretto alle funzioni preferite, comandi grandi e impostazioni separate. Criterio: ogni comando funziona con tastiera e mouse; disabilitare un modulo ne interrompe anche le attività in background, dopo gli eventuali timeout documentati.
+Music, volume, microphone, quick app launch, file shelf, clipboard and timer. An interface with direct access to favourite features, large controls and separate settings. Criterion: every command works with keyboard and mouse; disabling a module also stops its background activity, after any documented timeouts.
 
-## Fase 2 — organizzazione e desktop
+## Phase 2 — organisation and desktop
 
-Questa fase diventa prioritaria dopo la base di apertura/affidabilità: preset coordinato, sfondo statico, orologio e widget desktop, poi barra/dock. Vetro e sfondo animato saranno opzioni misurate separatamente.
+This phase becomes the priority after the opening/reliability base: coordinated preset, static wallpaper, desktop clock and widgets, then bar/dock. Glass and animated wallpaper will be options measured separately.
 
-Promemoria ricorrenti, calendario, meteo, notifiche, widget e monitor multipli. Criterio: prove al 100/125/150/200% DPI, sleep/resume, monitor scollegato, desktop remoto e comportamento a schermo intero.
+Recurring reminders, calendar, weather, notifications, widgets and multiple monitors. Criterion: tests at 100/125/150/200% DPI, sleep/resume, disconnected monitor, remote desktop and fullscreen behaviour.
 
-## Fase 3 — telefono e barra alternativa
+## Phase 3 — phone and alternative bar
 
-Condivisione LAN, telecomando e taskbar. Criterio: attivazione esplicita, connessione riconoscibile e ripristino della barra di Windows se l'app termina.
+LAN sharing, remote control and taskbar. Criterion: explicit activation, recognisable connection and restoration of the Windows taskbar if the app ends.
 
-## Fase 4 — integrazioni e funzioni avanzate
+## Phase 4 — integrations and advanced features
 
-Statistiche gaming, agenti, OBS, chat, siti e temi. Ogni integrazione ha un proprio budget e può restare disattivata. La piena compatibilità con fullscreen esclusivo e anti-cheat richiede verifiche specifiche; non è garantita.
+Gaming statistics, agents, OBS, chat, websites and themes. Each integration has its own budget and can stay off. Full compatibility with exclusive fullscreen and anti-cheat needs specific checks; it is not guaranteed.
 
-## Scelte architetturali
+## Architectural choices
 
-Riutilizzare le integrazioni già funzionanti prima di riscriverle. Profilare i percorsi costosi. Spostare rete e operazioni lente fuori dal thread UI. Aggiungere un lifecycle esplicito start/stop a ogni modulo e cache limitate. Aprire un eventuale componente web solo su richiesta e misurarne separatamente i processi; offrire sempre una configurazione leggera.
+Reuse integrations that already work before rewriting them. Profile the expensive paths. Move network and slow operations off the UI thread. Add an explicit start/stop lifecycle to every module, and bounded caches. Open a web component, if there is one, only on request and measure its processes separately; always offer a light configuration.

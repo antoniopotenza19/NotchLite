@@ -1,18 +1,18 @@
-# Misura UI 0.1.11
+# UI measurement 0.1.11
 
-Campione di 20 secondi dopo cinque secondi di stabilizzazione, build GNU release. Graphite, notch visibile sul secondario e pannello call ampio 640×900 DIP. App appena riavviata senza avviare la trascrizione; stato “Ascolto spento” rilevato al controllo finale.
+Sample of 20 seconds after five seconds of settling, GNU release build. Graphite, notch visible on the secondary monitor and wide call panel, 640×900 DIP. The app had just been restarted without starting transcription; the state "Ascolto spento" (listening off) was read at the final check.
 
-| Metrica | Valore |
+| Metric | Value |
 | --- | --- |
-| Working set medio | 45.92 MiB |
-| Working set massimo campionato | 45.92 MiB |
-| Memoria privata media | 40.52 MiB |
-| Memoria privata massima campionata | 40.52 MiB |
-| CPU media normalizzata sul PC | 0.0289% |
-| CPU equivalente su un core | 0.2316% |
-| Thread massimi campionati | 20 |
-| Handle massimi campionati | 1122 |
+| Average working set | 45.92 MiB |
+| Maximum working set sampled | 45.92 MiB |
+| Average private memory | 40.52 MiB |
+| Maximum private memory sampled | 40.52 MiB |
+| Average CPU normalised to the PC | 0.0289% |
+| CPU equivalent on one core | 0.2316% |
+| Maximum threads sampled | 20 |
+| Maximum handles sampled | 1122 |
 
-Misura breve di un singolo processo. Non comprende memoria GPU, DWM, daemon Codex, motore Whisper o call reale. Non è un confronto controllato con la 0.1.10 né prova di assenza di crescita dopo molti trascinamenti. Il budget base di 40 MiB privati non è raggiunto da questa misurazione con pannello call abilitato. Le misure della 0.1.2 restano storiche.
+Short measurement of a single process. It does not include GPU memory, DWM, the Codex daemon, the Whisper engine or a real call. It is not a controlled comparison with 0.1.10, nor evidence that memory does not grow after many drags. This measurement, with the call panel enabled, does not meet the base budget of 40 MiB private. The 0.1.2 measurements remain historical.
 
-Script: `tools/Measure-Notch.ps1`, `Seconds=20`, `WarmupSeconds=5`. Output raw mantenuto locale; riepilogo e impronta nel [record](review/iteration-12/VALIDATION.json). Nessuno screenshot o input desktop inviato per la misura.
+Script: `tools/Measure-Notch.ps1`, `Seconds=20`, `WarmupSeconds=5`. Raw output kept locally; summary and fingerprint in the [record](review/iteration-12/VALIDATION.json). No screenshot or desktop input was sent for the measurement.
