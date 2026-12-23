@@ -1,8 +1,18 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="NotchLite: notch per Windows, vista frontale del monitor e dettaglio del pannello aperto" width="100%">
+</p>
+
 # NotchLite
 
 NotchLite è una versione derivata di [Ada Notch](https://github.com/Yemresalcan/ada-notch), con un profilo essenziale e correzioni di affidabilità e validazione. Gran parte del codice resta quello originale: non è una riscrittura integrale. Nome e identità grafica sono provvisori.
 
 Obiettivo: realizzare gradualmente una notch Windows semplice e leggera, prendendo le funzioni pubblicamente descritte da NotchPixel come riferimento. [Prova la preview portatile](https://github.com/antoniopotenza19/NotchLite/releases) oppure leggi [le istruzioni](docs/TRY-IT.md).
+
+<p align="center">
+  <img src="docs/assets/navigation-geometry.svg" alt="Geometria della barra di navigazione con quattro pagine, quote in DIP" width="100%">
+</p>
+
+Le tavole sono schemi, non screenshot. Le quote della navigazione vengono lette da `src/navigation.rs` con [build_figures.py](tools/figures/build_figures.py); il carattere incorporato è un sottoinsieme di [Archivo](https://github.com/Omnibus-Type/Archivo) ([SIL Open Font License](tools/figures/archivo-OFL.txt)).
 
 ## Stato reale
 
