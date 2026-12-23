@@ -46,9 +46,9 @@ The whole interface is in English, including the call and chat panels and the ph
 
 ## Status
 
-This page describes version 0.1.39 with the English interface. The newest download, the [0.1.36 preview](https://github.com/antoniopotenza19/NotchLite/releases/tag/v0.1.36-preview.1), was built before the translation: its call and chat panels still have Italian labels.
+This page describes version 0.1.40, the first preview with the whole interface in English. Download it from the [0.1.40 preview](https://github.com/antoniopotenza19/NotchLite/releases/tag/v0.1.40-preview.1). Previews up to 0.1.36 have Italian labels in the call and chat panels.
 
-Version 0.1.39 is an experimental portable build for Windows x64 GNU, compiled in release mode with Rust 1.100.0. The suite has 318 passing tests.
+Version 0.1.40 is an experimental portable build for Windows x64 GNU, compiled in release mode with Rust 1.100.0. The suite has 318 passing tests.
 
 What has been checked, and what has not:
 
@@ -66,6 +66,7 @@ Inherited features are code present in the base, not features certified on your 
 
 The loop records linked here are kept as written, in Italian, and quote the labels those previews had.
 
+- **0.1.40**: the call and chat panels, the phone companions and the guides are in English. An Italian call still gets its answers in Italian. Behaviour is the same as 0.1.39. 318 tests and a release build passed.
 - **0.1.39**: the reading view stays steady while you resize it, and a reader scrolled to the end keeps the end visible. 318 tests and a release build passed. [Checks and limits](docs/loops/resize39/STATUS.md).
 - **0.1.36**: Controls and reader share the graphite surface: values at 16 DIP, soft fields without nested frames and a single primary confirmation. Frameless shell, consent, Stop and complete text are kept. [Comparison and checks](docs/loops/premium36/STATUS.md).
 - **0.1.35**: call shell rebuilt without the resizable frame style in normal graphite. Dragging and resizing are handled by the panel; Esc and cancellation restore position and preferences. Switching to Controls during a gesture was also fixed. [Native checks and compositor limits](docs/loops/shell35/STATUS.md).

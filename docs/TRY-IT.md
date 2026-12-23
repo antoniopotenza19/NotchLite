@@ -2,7 +2,7 @@
 
 ## Start here
 
-1. Download NotchLite-portatile.zip from the repository's Releases section, or the artifact **NotchLite-portatile-windows-x64** of the [CI](https://github.com/antoniopotenza19/NotchLite/actions) run for the commit you want. Check version and commit: the previews published up to 0.1.36 still have Italian labels in the call and chat panels.
+1. Download NotchLite-portable.zip from the repository's Releases section, or the artifact **NotchLite-portable-windows-x64** of the [CI](https://github.com/antoniopotenza19/NotchLite/actions) run for the commit you want. Check version and commit: the English interface starts with 0.1.40, and the previews up to 0.1.36 have Italian labels in the call and chat panels.
 2. Extract the whole folder.
 3. Close any earlier NotchLite that is open, then double-click the new notchlite.exe. You do not need to install Rust.
 4. The panel opens at the top centre of the monitor chosen in **Settings > Notch monitor** and, with **Tray only** on, does not appear in the taskbar or Alt-Tab. You can still reach it from the tray icon. The icon bar changes page; the section's name appears below the content. Ctrl+Tab and Ctrl+Shift+Tab change page outside the editors. If the bar does not fit, arrows and dots remain.
@@ -58,7 +58,7 @@ The reading view keeps the initial 560×360 DIP shape; Controls grows temporaril
 
 The answer uses a dedicated plane and larger text; the live transcript stays below. **Show question** expands the complete original AI text, also available for selection and copying. An unknown AI format stays entirely visible. In Controls, source and context are grouped. At rest, Ignore and the two explicit starts are visible; while listening or processing, Stop remains. The optional field does not insert example text into the data sent. Locked states keep the source's name readable; the full label stays in Details.
 
-In Controls you find **Optional terms**: at most 512 UTF-8 bytes, for names or specific terminology. It is an experimental hint for Whisper: it can also change correct words. Left empty it keeps the previous command; with terms it also enables a limited context of 224, which the engine needs to use the prompt. It is neither a new model nor a guarantee of precision. It can be edited only at rest and is cleared by Stop, without being saved. The **Optional context** field stays separate. [Test bench with fixed clips and limits of the measurements](../benchmarks/loop34/README.md).
+In Controls you find **Optional terms**: at most 512 UTF-8 bytes, for names or specific terminology. It is an experimental hint for Whisper: it can also change correct words. Left empty it keeps the previous command; with terms it also enables a limited context of 224, which the engine needs to use the prompt. It is neither a new model nor a guarantee of precision. It can be edited only at rest and is cleared by Stop, without being saved. The **Optional context** field stays separate. [Test bench with fixed clips and limits of the measurements](https://github.com/antoniopotenza19/NotchLite/blob/v0.1.40-preview.1/benchmarks/loop34/README.md).
 
 Transcription 0.1.12: the setup offers Small CPU; for the GPU use `tools/Setup-CallTranscription.ps1 -Model turbo -Backend vulkan -Device 0 -Threads 4`. Check the device on your PC. The setup does not listen: Stop and a new confirmation apply the profile. The panel shows the session's profile and the AI model returned by the server. Read CALL-TRANSCRIPTION.md for provenance, resources and limits.
 
