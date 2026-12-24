@@ -2,7 +2,7 @@
 
 ## Start here
 
-1. Download NotchLite-portatile.zip from the repository's Releases section.
+1. Download NotchLite-portable.zip from the repository's Releases section.
 2. Extract the whole folder.
 3. Close any earlier NotchLite that is open, then double-click the new notchlite.exe. You do not need to install Rust.
 4. The panel opens at the top centre of the monitor chosen in **Settings > Notch monitor** and, with **Tray only** on, does not appear in the taskbar or Alt-Tab. You can still reach it from the tray icon. The icon bar changes page; the section's name appears below the content. Ctrl+Tab and Ctrl+Shift+Tab change page outside the editors. If the bar does not fit, arrows and dots remain.
