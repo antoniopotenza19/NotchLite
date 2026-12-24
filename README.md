@@ -46,7 +46,7 @@ Settings, the phone page and the inherited pages are in English. The call and ch
 
 ## Status
 
-This page and the `main` branch describe version 0.1.13. The newest download, the [0.1.36 preview](https://github.com/antoniopotenza19/NotchLite/releases/tag/v0.1.36-preview.1), is built from the branch [agent/premium-controls36](https://github.com/antoniopotenza19/NotchLite/tree/agent/premium-controls36): its call panel differs from the one in these guides.
+This page and the `main` branch describe version 0.1.13. The newest download, the [0.1.40 preview](https://github.com/antoniopotenza19/NotchLite/releases/tag/v0.1.40-preview.1) with the interface in English, is built from the branch [agent/english-ui](https://github.com/antoniopotenza19/NotchLite/tree/agent/english-ui): its call panel differs from the one in these guides, and the package includes its own.
 
 Version 0.1.13 is an experimental portable build for Windows x64 GNU, compiled in release mode with Rust 1.100.0. The suite has 174 passing tests; results and limits are in the [iteration record](docs/review/iteration-14/VALIDATION.json).
 
