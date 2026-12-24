@@ -1,9 +1,9 @@
-# Contribuire a NotchLite
+# Contributing to NotchLite
 
-NotchLite è una versione derivata di Ada, in fase sperimentale. Mantieni attribuzioni e licenze nei contributi.
+NotchLite is an experimental fork of Ada. Keep attributions and licenses in your contributions.
 
-Prima di cambiare una funzione, leggi i chiamanti e individua un caso concreto. Preferisci la correzione minima, con un test che fallirebbe se il difetto ricomparisse. Non aggiungere librerie per funzionalità già disponibili in Rust o nelle API Windows.
+Before changing a function, read its callers and find a concrete case. Prefer the smallest fix, with a test that would fail if the defect came back. Do not add libraries for something Rust or the Windows APIs already provide.
 
-Esegui `cargo test --locked` e `cargo build --release --locked`. Per modifiche alla UI prova avvio/uscita, tastiera, hover e DPI interessati. Distingui prove svolte da controlli statici e limita le affermazioni sulle prestazioni ai campioni effettivi.
+Run `cargo test --locked` and `cargo build --release --locked`. For UI changes, try startup and exit, keyboard, hover and the DPI settings involved. Separate tests you ran from static checks, and limit performance claims to the samples you actually took.
 
-I limiti noti sono raccolti in docs/review/quality.md, docs/review/security/REPORT.md e docs/ROADMAP.md.
+Known limits are collected in docs/review/quality.md, docs/review/security/REPORT.md and docs/ROADMAP.md.

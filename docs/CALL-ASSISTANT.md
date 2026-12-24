@@ -1,172 +1,107 @@
-# Assistente chiamate — preview 0.1.24
+# Call assistant — preview 0.1.24
 
-**Vista attuale 0.1.24:** forma 560×360 grafite approvata, solo Rispondi e Stop nella lettura; Controlli nella testata. Riassunto, export e traduzioni non sono più esposti. Per Rispondi avvia **Trascrivi + AI**, scegliendo lingua Auto per la prova IT/EN; non vengono inviate richieste automaticamente. [Uso e prove correnti](loops/capsule23/STATUS.md). Le descrizioni dei vecchi strumenti nelle sezioni storiche restano archiviate.
+**Current view, 0.1.24:** the approved 560×360 graphite shape, with only Answer and Stop in the reading view and Controls in the header. Summary, export and translations are no longer exposed. To use Answer, start **Transcribe + AI**, choosing the Auto language for the IT/EN trial; no request is sent automatically. [Use and current checks](loops/capsule23/STATUS.md). Descriptions of the old tools in the historical sections stay as an archive.
 
-Abilita **Settings > Call assistant**. Il pannello parte in alto a destra sul
-secondo monitor e propone **Trascrivi**, **Trascrivi + AI**, **Ignora** e
-**Stop**. Il rilevamento di una possibile chiamata non avvia l'ascolto.
+Turn on **Settings > Call assistant**. The panel starts at the top right of the second monitor and offers **Transcribe**, **Transcribe + AI**, **Ignore** and **Stop**. Detecting a possible call does not start listening.
 
-**Trascrivi** acquisisce la sorgente confermata — processo oppure uscita audio — e la trascrive localmente con Whisper. **Trascrivi + AI** abilita il permesso di inviare una domanda quando premi **Rispondi** o **Ctrl+Caps Lock**. La sola conferma non avvia Coach, worker AI, server o richieste: il testo continua ad accumularsi localmente. La modalità semplice non usa il server Codex.
+**Transcribe** captures the confirmed source, a process or an audio output, and transcribes it locally with Whisper. **Transcribe + AI** grants permission to send a question when you press **Answer** or **Ctrl+Caps Lock**. Confirming alone does not start the Coach, an AI worker, a server or any request: the text keeps accumulating locally. The simple mode does not use the Codex server.
 
-## Uso
+## Use
 
-1. Prepara il motore locale con `tools/Setup-CallTranscription.ps1`.
-2. Apri **Controlli** e verifica la sorgente. Puoi aprire manualmente Call assistant e scegliere **Uscita audio · nome dispositivo**, anche senza una call rilevata o una sessione Teams attiva. Le voci per app restano disponibili. Il campo obiettivo è facoltativo e serve alla modalità AI.
-3. Scegli la lingua della nuova sessione: **EN · English** per una call in inglese, **IT · Italiano**, **Auto** o **Profilo**. Poi premi **Trascrivi** oppure **Trascrivi + AI**. L'indicatore rosso resta visibile durante avvio, ascolto e arresto; Stop rimane disponibile.
-4. Il testo compare per frasi successive, dopo una pausa o un segmento di circa sei secondi. Il riconoscimento può commettere errori. In modalità AI, lascia terminare la domanda e premi **Rispondi** oppure **Ctrl+Caps Lock**.
-5. Il comando raccoglie i campioni già consegnati ad `AudioMonitor` e sigilla la porzione corrente; non misura l'istante hardware esatto del tasto. Prima dell'invio AI attende tutti i risultati ASR fino a quel confine, anche la coda finale della domanda.
-6. Il pannello mostra **Domanda riletta:** e **Risposta suggerita:** (in EN: **Question reviewed:** e **Suggested answer:**). Il testo ASR originale resta separato. La revisione corregge prudentemente soltanto errori evidenti e può chiedere un chiarimento; non rende certa una trascrizione dubbia.
-7. La trascrizione continua per la domanda successiva anche durante la generazione AI. Un doppio invio durante il lavoro viene ignorato. Dopo un errore, **Rispondi** riprova esplicitamente la stessa domanda sigillata senza aggiungervi le frasi nuove; non parte un nuovo tentativo automaticamente.
-8. **Stop** interrompe acquisizione e richieste AI, conservando il testo già visibile. **Close** chiude il pannello e interrompe il lavoro. Una nuova sessione richiede conferma.
+1. Prepare the local engine with `tools/Setup-CallTranscription.ps1`.
+2. Open **Controls** and check the source. You can open Call assistant by hand and choose **Audio output · device name**, even without a detected call or an active Teams session. The per-app entries remain available. The goal field is optional and is used by the AI mode.
+3. Choose the language of the new session: **EN · English** for a call in English, **IT · Italiano**, **Auto** or **Profile**. Then press **Transcribe** or **Transcribe + AI**. The red indicator stays visible while starting, listening and stopping; Stop remains available.
+4. Text appears in successive sentences, after a pause or a segment of about six seconds. Recognition can make mistakes. In AI mode, let the question finish and press **Answer** or **Ctrl+Caps Lock**.
+5. The command collects the samples already delivered to `AudioMonitor` and seals the current portion; it does not measure the exact hardware instant of the key. Before sending to the AI it waits for all ASR results up to that boundary, including the final tail of the question.
+6. The panel shows **Question reviewed:** and **Suggested answer:** (for an Italian session the AI writes **Domanda riletta:** and **Risposta suggerita:**). The original ASR text stays separate. The review cautiously corrects only evident errors and may ask for a clarification; it does not make a doubtful transcript certain.
+7. Transcription continues for the next question even while the AI is generating. A second send during the work is ignored. After an error, **Answer** explicitly retries the same sealed question without adding the new sentences to it; no new attempt starts automatically.
+8. **Stop** ends capture and AI requests, keeping the text already visible. **Close** closes the panel and stops the work. A new session needs confirmation.
 
-La scorciatoia è disponibile soltanto con sessione **Trascrivi + AI** confermata e pannello visibile, anche senza portarlo in primo piano. Durante il lavoro resta riservata ma non invia duplicati. Se Windows non la registra perché occupata, compare un avviso e **Rispondi** resta utilizzabile. Nascondere/minimizzare il pannello o Stop ritira la scorciatoia; cambio reale della configurazione schermi o impostazioni richiede una nuova conferma. Il trascinamento manuale fra monitor conserva il lavoro.
+The shortcut is available only with a confirmed **Transcribe + AI** session and a visible panel, even without bringing it to the foreground. During the work it stays reserved but does not send duplicates. If Windows cannot register it because it is taken, a notice appears and **Answer** remains usable. Hiding or minimising the panel, or Stop, withdraws the shortcut; a real change of the screen configuration or of the settings needs a new confirmation. Dragging by hand between monitors keeps the work.
 
-**Settings > Notch monitor** sposta la notch principale fra gli schermi.
-**Assistant monitor** sceglie separatamente il secondario dei pannelli.
-Quando sono sullo stesso schermo, il pannello call lascia libera la fascia
-della notch aperta. Titolo, font più grandi e le etichette **Trascrizione** e
-**Risposta AI** separano le due aree; il testo segue le frasi nuove solo
-se non hai scorso manualmente verso l'alto. [Monitor e limiti](MONITORS.md).
+**Settings > Notch monitor** moves the main notch between screens. **Assistant monitor** separately chooses the secondary monitor for the panels. When they share a screen, the call panel leaves the open notch's strip free. The title, larger fonts and the labels **Transcript** and **AI answer** separate the two areas; the text follows new sentences only if you have not scrolled up by hand. [Monitors and limits](MONITORS.md).
 
-Sul PC di sviluppo il runtime locale è già preparato. Su un altro PC serve
-il setup opzionale. Abilitare la pagina non conferma l'ascolto.
+On the development PC the local runtime is already prepared. Another PC needs the optional setup. Enabling the page does not confirm listening.
 
-## Pannello grafite e posizione libera
+## Graphite panel and free position
 
-La cornice DWM richiama un vetro leggero in Graphite, con corpo e aree di
-lettura opachi. **Segoe UI Variable Text** allinea il pannello alla notch:
-corpo 16, controlli 14, titolo 15 ed etichette 12 DIP. Il sistema può sostituire
-il font se non disponibile. Trasparenza, contrasto elevato e risparmio
-energetico conservano un fallback opaco; non ci sono nuovi timer o font da
-scaricare. [Stile e limiti](APPEARANCE.md).
+The DWM frame recalls a light glass in Graphite, with an opaque body and reading areas. **Segoe UI Variable Text** aligns the panel with the notch: body 16, controls 14, title 15 and labels 12 DIP. The system may substitute the font if it is not available. Transparency, high contrast and energy saver keep an opaque fallback; there are no new timers and no fonts to download. [Style and limits](APPEARANCE.md).
 
-Trascina il titolo **Assistente call** per muovere il box anche fra
-primo e secondo monitor, sotto la notch. Trascrizione e AI
-continuano durante il gesto. Il pannello resta interamente nello spazio
-disponibile e ricorda posizione relativa in DIP e monitor, senza ricaricare
-settings o scrivere a ogni movimento. La misura resta nel file separato
-`call-panel-size.json`; la posizione usa `call-panel-position.json`.
+Drag the **Call assistant** title to move the box, also between the primary and secondary monitor, below the notch. Transcription and AI continue during the gesture. The panel stays entirely within the available space and remembers its relative position in DIP and its monitor, without reloading the settings or writing at every movement. The size stays in the separate file `call-panel-size.json`; the position uses `call-panel-position.json`.
 
-Un **doppio clic sul titolo** ripristina la posizione automatica in alto a
-destra. Se i pannelli non entrano, la posizione manuale è mantenuta e viene
-mostrato un avviso. Il resize dai bordi già disponibili e i pulsanti
-Ingrandisci/Compatto restano attivi. In modalità manuale puoi collocare il
-box sopra la dashboard; gli aggiornamenti del testo non lo riancorano.
-**Non salvato** sul pulsante permette di riprovare il salvataggio del layout.
-Il doppio clic ripristina il secondario scelto in Assistant monitor. Cambiare
-l’impostazione o scollegare uno schermo mantiene la normale nuova conferma.
+A **double-click on the title** restores the automatic position at the top right. If the panels do not fit, the manual position is kept and a notice is shown. Resizing from the edges, already available, and the Enlarge/Compact buttons stay active. In manual mode you can place the box over the dashboard; text updates do not anchor it again. **Not saved** on the button lets you retry saving the layout. The double-click restores the secondary chosen in Assistant monitor. Changing the setting or disconnecting a screen keeps the normal new confirmation.
 
-Il box resta una finestra separata `WS_EX_TOOLWINDOW`, con richiesta di
-esclusione dalle catture applicata prima di mostrarla. Spostarlo conserva
-l’HWND e la richiesta. Per condividere una singola finestra mantieni
-**Exclude from capture** attivo e controlla l’anteprima nel client usato:
-la protezione Windows non garantisce tutti i percorsi di acquisizione.
-[Condivisione e limiti](SCREEN-PRIVACY.md).
+The box remains a separate `WS_EX_TOOLWINDOW` window, with the request for exclusion from captures applied before it is shown. Moving it keeps the HWND and the request. To share a single window keep **Exclude from capture** on and check the preview in the client you use: the Windows protection does not guarantee every capture path. [Sharing and limits](SCREEN-PRIVACY.md).
 
-## Chat AI
+## AI chat
 
-Solo dopo **Rispondi**, completata la trascrizione della porzione sigillata, parte un lavoro AI finito sul server Codex locale condiviso. Non richiede che questa chat desktop continui a lavorare. Preparazione, generazione ed errori sono visibili; modello effettivo e contatori disponibili compaiono in Controlli. Serve un server ufficiale compatibile: [preparazione](CODEX-SHARED-SERVER.md), [protocollo e limiti](CALL-LIVE.md).
+Only after **Answer**, once the sealed portion has been transcribed, does a finite AI job start on the shared local Codex server. It does not require this desktop chat to keep working. Preparation, generation and errors are visible; the actual model and the available counters appear in Controls. It needs a compatible official server: [preparation](CODEX-SHARED-SERVER.md), [protocol and limits](CALL-LIVE.md).
 
-L'audio resta nel motore locale; la domanda trascritta e il contesto accettato vengono inviati al servizio AI solo su comando. Il collegamento conserva `thread/sample`, campionamenti temporanei e nessuna esecuzione di strumenti dal testo della call. Il seed persistente contiene solo istruzioni statiche. Non copia credenziali, non aggiunge testo alle chat già aperte e non usa una chiave API con fatturazione separata. Le richieste consumano i limiti dell'abbonamento; token parziali e quota dell'account non sono costi esclusivi della call. Un errore AI lascia proseguire la trascrizione. Stop revoca entrambe le attività.
+Audio stays in the local engine; the transcribed question and the accepted context are sent to the AI service only on command. The link keeps `thread/sample`, temporary samples and no tool execution from the call's text. The persistent seed contains only static instructions. It does not copy credentials, does not add text to chats already open and does not use an API key with separate billing. Requests consume the subscription's limits; partial tokens and the account's quota are not costs exclusive to the call. An AI error lets transcription continue. Stop revokes both activities.
 
-Il vecchio Coach continuo e il listener IPC manuale non sono avviati dall'attuale `CallSession`. I comandi conservati in CALL-LIVE.md servono a diagnostiche legacy, non a collegare questa chat al pannello corrente.
-Le chat già aperte nel server incorporato di Codex Desktop restano distinte
-dalla dashboard su server condiviso descritta in CODEX-DASHBOARD.md. Il
-ponte call è un'integrazione testuale separata.
+The old continuous Coach and the manual IPC listener are not started by the current `CallSession`. The commands kept in CALL-LIVE.md serve legacy diagnostics, not to connect this chat to the current panel. Chats already open in the server embedded in Codex Desktop remain distinct from the dashboard on a shared server described in CODEX-DASHBOARD.md. The call bridge is a separate text integration.
 
-## Ambito e rilevamento
+## Scope and detection
 
-Il menu della sorgente distingue due ambiti, entrambi con conferma esplicita:
+The source menu distinguishes two scopes, both with explicit confirmation:
 
-| Scelta | Audio acquisito |
+| Choice | Captured audio |
 | --- | --- |
-| Processo esatto o Teams · intera app | Audio del processo indicato e dei figli verificati; richiede una sessione render attiva |
-| Uscita audio · nome dispositivo | Mix di tutte le app riprodotte su quella cuffia, altoparlante o altra uscita Windows; non richiede Teams attivo |
+| Exact process or Teams · whole app | Audio of the indicated process and its verified children; needs an active render session |
+| Audio output · device name | Mix of all apps played on that headset, speaker or other Windows output; does not need Teams to be active |
 
-Il microfono resta escluso. Le modalità non separano i parlanti: contenuti di altre schede, notifiche, un tuo audio riprodotto o un'eco remota possono entrare nel loro rispettivo ambito. Per l'uscita questo comprende esplicitamente tutte le app sul dispositivo, come richiesto dall'utente il 1 dicembre 2026. Tale scelta non è un fallback: una sorgente per app silenziosa non viene convertita automaticamente in cattura dell'uscita.
+The microphone stays excluded. The modes do not separate speakers: content from other tabs, notifications, your own audio played back or a remote echo can enter their respective scope. For the output this explicitly includes all apps on the device, as the user requested on 1 December 2026. That choice is not a fallback: a silent per-app source is not automatically converted into output capture.
 
-Per le cuffie apri **Call assistant → Controlli**, premi Stop se necessario, scegli la voce **Uscita audio** corretta e conferma **Trascrivi**. I marcatori **predefinita/comunicazioni** descrivono i ruoli Windows, non impongono una scelta. NotchLite non reindirizza Teams o altre app e non cambia i dispositivi predefiniti. Se l'app della call usa un'altra uscita, il suono di quella call non compare nella sorgente scelta.
+For headphones open **Call assistant → Controls**, press Stop if needed, choose the correct **Audio output** entry and confirm **Transcribe**. The **default/communications** markers describe the Windows roles; they do not impose a choice. NotchLite does not redirect Teams or other apps and does not change the default devices. If the call app uses another output, that call's sound does not appear in the chosen source.
 
-Il consenso resta legato all'ID esatto dell'uscita. Il nome e un cambio del predefinito non fanno seguire un dispositivo diverso. Rimozione, invalidazione o errore interrompono l'ascolto; per ripartire conferma nuovamente una sorgente disponibile. Stop richiede anch'esso un nuovo consenso. Le uscite sono proposte come scelte manuali e la loro presenza non provoca un avviso di chiamata o un ascolto automatico.
+Consent stays tied to the exact ID of the output. The name, or a change of default, does not make it follow a different device. Removal, invalidation or an error stop listening; to restart, confirm an available source again. Stop also requires a new consent. Outputs are offered as manual choices and their presence causes neither a call notice nor automatic listening.
 
-Il process loopback richiede Windows build 20348 o successiva; il loopback di uscita con eventi richiede build 15063 o successiva. Le due modalità usano il percorso PCM limitato del trascrittore. [Procedura e diagnostiche senza GUI](TEAMS-DIAGNOSTICS.md).
+Process loopback needs Windows build 20348 or later; event-driven output loopback needs build 15063 or later. Both modes use the transcriber's limited PCM path. [Procedure and diagnostics without a GUI](TEAMS-DIAGNOSTICS.md).
 
-Il catalogo WASAPI correla sessioni render attive e notifiche communications/
-ducking per identità di sessione. La musica da sola non prova una call.
-Alcune app gestiscono il proprio mixer e non generano le notifiche previste;
-per questo è disponibile la selezione manuale.
-Anche notifiche di fine/inizio molto ravvicinate sulla stessa sessione
-possono non produrre un nuovo suggerimento: il rilevamento è euristico.
+The WASAPI catalogue correlates active render sessions and communications/ducking notifications by session identity. Music alone does not prove a call. Some apps manage their own mixer and do not generate the expected notifications; manual selection is available for this reason. End and start notifications very close together on the same session may also fail to produce a new suggestion: detection is heuristic.
 
-Per le sorgenti per processo devono corrispondere PID, tempo di creazione e sessione. Per l'uscita deve restare disponibile lo stesso dispositivo render attivo. Perdita della sorgente, errore audio, cambio monitor/DPI o coda piena interrompono l'acquisizione. Nessun cambio sorgente o riavvio è automatico.
+For per-process sources, PID, creation time and session must match. For the output, the same active render device must remain available. Losing the source, an audio error, a monitor/DPI change or a full queue stop capture. No source change or restart is automatic.
 
-## Sorgente Teams e diagnosi audio
+## Teams source and audio diagnosis
 
-La proposta iniziale resta il processo esatto della sessione audio. Se senti la voce ma il pannello segnala silenzio, premi **Stop**, poi scegli esplicitamente **Microsoft Teams · intera app**, quando disponibile, e conferma prima **Trascrivi**. Verifica l'arrivo del testo prima di confermare, dopo un altro Stop, **Trascrivi + AI**. La variante parte da un antenato Teams verificato e comprende i suoi figli; include anche altri contenuti riprodotti da quei processi. Non cattura il microfono né tutto l'audio di Windows, e non separa i parlanti.
+The initial proposal remains the exact process of the audio session. If you hear the voice but the panel reports silence, press **Stop**, then explicitly choose **Microsoft Teams · whole app**, when available, and confirm **Transcribe** first. Check that text arrives before confirming **Transcribe + AI**, after another Stop. The variant starts from a verified Teams ancestor and includes its children; it also includes other content played by those processes. It captures neither the microphone nor all Windows audio, and it does not separate speakers.
 
-La variante richiede una catena Teams/WebView2 limitata, tempi di creazione coerenti e lo stesso percorso completo dell'eseguibile fra gli antenati Teams. Gli handle dei processi verificati restano aperti per controllarne la vita. L'opzione manca se non si verifica un antenato Teams distinto; non si passa automaticamente a un altro processo. Due voci esatte con lo stesso PID filtrano lo stesso processo e i figli, anche quando si appoggiano a sessioni native diverse: cambiare soltanto fra quelle voci non cambia l'ambito.
+The variant requires a limited Teams/WebView2 chain, consistent creation times and the same full executable path among the Teams ancestors. The handles of the verified processes stay open to check that they are alive. The option is missing if no distinct Teams ancestor is verified; it does not switch automatically to another process. Two exact entries with the same PID filter the same process and its children, even when they rest on different native sessions: switching only between those entries does not change the scope.
 
-**Controlli** mostra massimo del meter della sorgente e massimo PCM dal consenso, su scala 0–32768, pacchetti, campioni e quanti pacchetti Windows ha segnalato come silenziosi. Il meter viene letto ogni due secondi: può perdere una voce breve, non distingue la voce dal rumore e non dimostra l'accuratezza del trascrittore. Meter e PCM non sono una misura comparativa calibrata, anche per possibili differenze di volume e istanti di lettura. Dopo Stop la diagnosi numerica resta in memoria fino al prossimo consenso; non è una registrazione dell'audio. [Procedura Teams](TEAMS-DIAGNOSTICS.md).
+**Controls** shows the source meter maximum and the PCM maximum since consent, on a 0–32768 scale, packets, samples and how many packets Windows reported as silent. The meter is read every two seconds: it can miss a short voice, does not distinguish voice from noise and does not demonstrate the transcriber's accuracy. Meter and PCM are not a calibrated comparative measure, also because of possible differences in volume and reading instants. After Stop the numeric diagnosis stays in memory until the next consent; it is not a recording of the audio. [Teams procedure](TEAMS-DIAGNOSTICS.md).
 
-## Risorse e arresto
+## Resources and stopping
 
-Il worker MTA possiede e rilascia le interfacce WASAPI. Callback tardive e
-parametri posseduti restano validi; le attivazioni asincrone del process loopback pendenti sono limitate a due. Il client dell'uscita viene aperto soltanto dopo la conferma della sua identità. La coda contiene al massimo 32 blocchi PCM da 100 ms, mono 16 kHz.
+The MTA worker owns and releases the WASAPI interfaces. Late callbacks and owned parameters stay valid; pending asynchronous process loopback activations are limited to two. The output client is opened only after its identity is confirmed. The queue holds at most 32 PCM blocks of 100 ms, mono 16 kHz.
 
-Il controller forma segmenti limitati con una breve sovrapposizione ai tagli
-forzati e conserva anche le risposte brevi. Deduplica soltanto segmenti
-consecutivi effettivamente sovrapposti. Code STT e risultati sono limitati;
-una coda piena interrompe la sessione senza sostituire segmenti in silenzio.
+The controller forms limited segments with a short overlap at forced cuts and also keeps short replies. It deduplicates only consecutive segments that actually overlap. STT queues and results are limited; a full queue stops the session without silently replacing segments.
 
-Stop revoca prima audio e generazioni, poi pulisce code e trascrittore.
-Risultati tardivi non vengono inoltrati. Un errore fatale STT ferma l'ascolto.
-Il buffer della domanda non ancora inviata contiene al massimo 16 KiB UTF-8 o 256 unità ASR. Se supera il limite, la trascrizione può continuare ma la domanda incompleta non viene inviata: premi Stop e conferma una nuova sessione. La vista testuale recente, anch'essa limitata, non è un archivio completo della chiamata.
+Stop first revokes audio and generations, then clears queues and transcriber. Late results are not forwarded. A fatal STT error stops listening. The buffer of the question not yet sent holds at most 16 KiB UTF-8 or 256 ASR units. If it exceeds the limit, transcription can continue but the incomplete question is not sent: press Stop and confirm a new session. The recent text view, also limited, is not a complete archive of the call.
 
-L'attesa ASR della porzione sigillata ha limite 45 secondi; in caso di timeout puoi riprovare esplicitamente la stessa domanda. Il lavoro AI finito ha limite 85 secondi, inclusa la preparazione; domande lunghe possono richiedere più campioni testuali. Questi sono limiti operativi, non una promessa di risposta rapida o entro due secondi.
+The ASR wait for the sealed portion has a 45-second limit; on timeout you can explicitly retry the same question. The finite AI job has an 85-second limit, including preparation; long questions may need several text samples. These are operating limits, not a promise of a fast reply or one within two seconds.
 
-Il testo recente resta nella memoria del pannello. Whisper usa file WAV/testo
-temporanei con ACL proprietario/SYSTEM, normalmente eliminati al termine o
-su Stop; un crash può lasciare residui. Vedere
-[CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md) per modello, licenze e misure
-del solo Whisper. La RAM della GUI durante una call reale non è misurata.
+Recent text stays in the panel's memory. Whisper uses temporary WAV/text files with owner/SYSTEM ACLs, normally deleted at the end or on Stop; a crash can leave residues. See [CALL-TRANSCRIPTION.md](CALL-TRANSCRIPTION.md) for the model, licences and measurements of Whisper alone. The GUI's RAM during a real call has not been measured.
 
-## Verifiche
+## Checks
 
-La 0.1.21 ha **246 test locali e build release passati** su sorgenti congelati. Impronte e limiti sono nel [registro polish22](loops/polish22/STATUS.md). Il controllo GDI storico della 0.1.20 su DC in memoria conferma la famiglia richiesta senza creare finestre; non prova la resa visiva. Desktop, trascinamento reale, DPI nativo, tempi della notch, hotkey, condivisione e RAM della nuova UI restano da collaudare. La misura di uscita audio qui sotto resta storica della 0.1.18.
+0.1.21 has **246 local tests and a release build passed** on frozen sources. Fingerprints and limits are in the [polish22 record](loops/polish22/STATUS.md). The historical GDI check of 0.1.20 on an in-memory DC confirms the requested family without creating windows; it does not prove visual rendering. Desktop, real dragging, native DPI, notch timings, hotkey, sharing and RAM of the new UI are still to be tested. The audio output measurement below remains historical, from 0.1.18.
 
-I test di layout e segmentazione sono distinti dalle prove su file audio e dalla cattura reale. Stato, build e misure effettive della preview **0.1.18** sono in [output19/STATUS.md](loops/output19/STATUS.md). Il coordinatore ha riportato 226 test locali e build GNU su sorgenti fermi, più la lettura di sette uscite e una sessione nativa senza cattura.
+Layout and segmentation tests are separate from tests on audio files and from real capture. Status, build and actual measurements of preview **0.1.18** are in [output19/STATUS.md](loops/output19/STATUS.md). The coordinator reported 226 local tests and a GNU build on still sources, plus the reading of seven outputs and one native session without capture.
 
-Dopo la scelta esplicita dell'utente, il coordinatore ha eseguito anche il controllo reale di 12 secondi sull'uscita selezionata: completato senza errore, ascolto osservato, 1198 pacchetti e 191649 campioni, picco PCM 3977/32768 e zero pacchetti segnalati silenziosi da Windows. I campioni sono stati scartati senza salvarli; microfono, ASR, AI e GUI non sono stati avviati. Questo verifica l'arrivo di PCM dal dispositivo scelto, non una cuffia, una call Teams o l'accuratezza del testo. [Contatori sanitizzati](loops/output19/OUTPUT-LEVEL.json).
+After the user's explicit choice, the coordinator also ran the real 12-second check on the selected output: completed without errors, listening observed, 1198 packets and 191649 samples, PCM peak 3977/32768 and zero packets reported as silent by Windows. The samples were discarded without saving them; microphone, ASR, AI and GUI were not started. This verifies that PCM arrives from the chosen device, not a headset, a Teams call or the accuracy of the text. [Sanitised counters](loops/output19/OUTPUT-LEVEL.json).
 
-Il [record 0.1.17](loops/teams18/STATUS.md), con 220 test locali e build GNU su sorgenti fermi, riguarda la variante per processo Teams e un controllo solo metadati a call finita. Non collauda questa nuova cattura di uscita. Il record della 0.1.16 resta in [manual17/STATUS.md](loops/manual17/STATUS.md).
-Il precedente
-[record 0.1.14](review/iteration-14/VALIDATION.json) resta storico. Il confronto
-italiano usa ora anche parlato pubblico FLEURS e segmentazione Rust reale;
-non certifica l'accuratezza della tua call Discord.
-Il replay 0.1.16 usa due WAV sintetici inglesi attraverso sessione, STT e lavoro AI finito: la prima richiesta riguarda unique/shared_ptr, la seconda move semantics; il testo originale conserva entrambe. Il modello osservato è `gpt-6.1-sol`. Le durate di circa 8,5 e 8,6 secondi misurano avvio del worker → risultato e Stop, escludendo l'ASR precedente; non sono latenze complete della call. [Evidenza replay](loops/manual17/REPLAY.json), [validazione](loops/manual17/VALIDATION.json). Nessuna prova del tasto OS, cattura reale, GUI o RAM durante la call è implicata.
+The [0.1.17 record](loops/teams18/STATUS.md), with 220 local tests and a GNU build on still sources, concerns the per-process Teams variant and a metadata-only check after the call had ended. It does not test this new output capture. The 0.1.16 record remains in [manual17/STATUS.md](loops/manual17/STATUS.md). The earlier [0.1.14 record](review/iteration-14/VALIDATION.json) remains historical. The Italian comparison now also uses public FLEURS speech and real Rust segmentation; it does not certify the accuracy of your Discord call. The 0.1.16 replay uses two synthetic English WAVs through session, STT and finite AI job: the first request concerns unique/shared_ptr, the second move semantics; the original text keeps both. The observed model is `gpt-6.1-sol`. The durations of about 8.5 and 8.6 seconds measure worker start → result and Stop, excluding the preceding ASR; they are not complete call latencies. [Replay evidence](loops/manual17/REPLAY.json), [validation](loops/manual17/VALIDATION.json). No test of the OS key, real capture, GUI or RAM during the call is implied.
 
-Il collaudo sintetico non richiede microfono o registrazione della tua chiamata.
+The synthetic test does not need a microphone or a recording of your call.
 
-La 0.1.12 mostra il profilo Whisper della sessione e, in modalità AI, il
-modello effettivamente restituito dal server Codex. Nel replay storico
-0.1.16 era `gpt-6.1-sol`; il modello segue la configurazione del server,
-non è fissato nel codice della notch. Il solo trascrittore resta locale;
-**Rispondi**, dopo il consenso **Trascrivi + AI**, invia testo al servizio
-con l'accesso ChatGPT già previsto.
-Il setup opzionale permette Turbo Vulkan o Small CPU: vedi
-[motore locale e misure](CALL-TRANSCRIPTION.md). Stop e nuova conferma sono
-necessari dopo un cambio profilo; il setup non avvia l'ascolto.
+0.1.12 shows the session's Whisper profile and, in AI mode, the model actually returned by the Codex server. In the historical 0.1.16 replay it was `gpt-6.1-sol`; the model follows the server's configuration and is not fixed in the notch's code. The transcriber alone stays local; **Answer**, after the **Transcribe + AI** consent, sends text to the service with the ChatGPT access already in place. The optional setup allows Turbo Vulkan or Small CPU: see [local engine and measurements](CALL-TRANSCRIPTION.md). Stop and a new confirmation are needed after a profile change; the setup does not start listening.
 
-Fonti: [loopback del dispositivo render Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording),
-[process loopback Microsoft](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/),
-[ducking](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification),
-[identità della sessione](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiovolumeducknotification-onvolumeducknotification),
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+Sources: [Microsoft render device loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording), [Microsoft process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/), [ducking](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification), [session identity](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiovolumeducknotification-onvolumeducknotification), [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
-Nella 0.1.13 il pannello parte in Lettura. Controlli contiene sorgente, contesto, profilo e contatori audio/ASR. La cattura confermata riporta alla lettura; Stop resta visibile. Avvisi distinguono nessun pacchetto, silenzio, input sotto soglia e motore in elaborazione. Gli errori di avvio monitor sono visibili anche con dashboard spenta. [Teams e diagnosi](TEAMS-DIAGNOSTICS.md). Il problema della call segnalata non è stato riprodotto.
+In 0.1.13 the panel starts in the reading view. Controls contains source, context, profile and audio/ASR counters. A confirmed capture goes back to reading; Stop stays visible. Notices distinguish no packets, silence, input below threshold and an engine still processing. Monitor start errors are visible even with the dashboard off. [Teams and diagnosis](TEAMS-DIAGNOSTICS.md). The problem of the reported call has not been reproduced.
 
-Nella 0.1.14 **Riepilogo** è un'azione esplicita dopo Stop sul testo conservato; **Traduci IT/EN** usa l'ultima frase completata. Contesto da TXT/Markdown locale UTF-8, anteprima e salvataggio testo sono manuali. La richiesta testuale ha Stop e un limite di durata, senza accendere l'indicatore di ascolto. I lavori lunghi possono usare più campioni testuali e quota. [Funzioni e confini](loops/features/README.md), [prove e stato dei loop](loops/STATUS.md). Il campo diagnostico in Controlli è scorrevole, anche da tastiera. La resa grafica dei nuovi controlli non è stata osservata sul desktop.
+In 0.1.14 a summary was an explicit action after Stop on the kept text, and the IT/EN translation used the last completed sentence; both have since been removed from the UI. Context from a local UTF-8 TXT/Markdown file, preview and saving text are manual. The text request has a Stop and a time limit, without turning on the listening indicator. Long jobs can use several text samples and quota. [Functions and boundaries](loops/features/README.md), [checks and loop status](loops/STATUS.md). The diagnostic field in Controls can be scrolled, also from the keyboard. The rendering of the new controls has not been observed on the desktop.
 
-## Lettura continua — 0.1.21
+## Continuous reading — 0.1.21
 
-La selezione per copiare trascrizione/risposta viene conservata all’arrivo di nuove parole quando il prefisso del testo resta uguale. La selezione sospende il segui-coda; testo sostituito o tagliato dalla cronologia limitata può cancellarla. I soli aggiornamenti testuali non rifanno il layout di tutti i controlli. **Esc** nel gesto nativo ripristina anche dimensione desiderata e dashboard. [Evidenza e limiti delle interazioni](loops/polish22/STATUS.md).
+The selection made to copy the transcript or the answer is kept when new words arrive, as long as the text's prefix stays the same. The selection suspends following the tail; text replaced or cut from the limited history can clear it. Text-only updates do not redo the layout of all controls. **Esc** in the native gesture also restores the desired size and the dashboard. [Evidence and limits of the interactions](loops/polish22/STATUS.md).

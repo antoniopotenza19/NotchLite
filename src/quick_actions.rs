@@ -33,11 +33,11 @@ pub fn menu(owner: HWND, point: POINT) -> Result<Option<Action>, String> {
     unsafe {
         let menu = CreatePopupMenu().map_err(|e| e.to_string())?;
         let result = (|| {
-            AppendMenuW(menu, MF_STRING, 1, w!("&Call — apri assistente"))?;
-            AppendMenuW(menu, MF_STRING, 2, w!("C&oding — apri progetto"))?;
-            AppendMenuW(menu, MF_STRING, 3, w!("&Focus — apri modulo"))?;
+            AppendMenuW(menu, MF_STRING, 1, w!("&Call — open assistant"))?;
+            AppendMenuW(menu, MF_STRING, 2, w!("C&oding — open project"))?;
+            AppendMenuW(menu, MF_STRING, 3, w!("&Focus — open module"))?;
             AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-            AppendMenuW(menu, MF_STRING, 4, w!("Cambia cartella Coding…"))?;
+            AppendMenuW(menu, MF_STRING, 4, w!("Change Coding folder…"))?;
             let _ = SetForegroundWindow(owner);
             Ok(Action::command(TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
                 point.x, point.y, 0, owner, None).0 as u32))
@@ -57,17 +57,17 @@ fn local_shape(path: &Path) -> bool {
 }
 
 fn validate_folder(path: &Path) -> Result<(), String> {
-    if !local_shape(path) { return Err("Scegli una cartella locale assoluta, senza percorsi di rete.".into()); }
+    if !local_shape(path) { return Err("Choose an absolute local folder, without network paths.".into()); }
     let root: PathBuf = path.components().take(2).collect();
     let root: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
     if !matches!(unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) }, 2 | 3 | 6) {
-        return Err("La cartella Coding deve essere su un disco locale.".into());
+        return Err("The Coding folder must be on a local drive.".into());
     }
     // Existing shared validation checks parents before following their children.
     crate::call_coach::validate_local_path(path)
-        .map_err(|_| "La cartella Coding non è disponibile o attraversa un collegamento.".to_string())?;
-    if !std::fs::symlink_metadata(path).map_err(|_| "Cartella Coding non disponibile: usa ⋯ per cambiarla.")?.is_dir() {
-        return Err("Scegli una cartella, non un file o un programma.".into());
+        .map_err(|_| "The Coding folder is not available or crosses a link.".to_string())?;
+    if !std::fs::symlink_metadata(path).map_err(|_| "Coding folder not available: use ⋯ to change it.")?.is_dir() {
+        return Err("Choose a folder, not a file or a program.".into());
     }
     Ok(())
 }
@@ -78,7 +78,7 @@ fn choose_folder(owner: HWND, initial: Option<&Path>) -> Result<Option<PathBuf>,
             .map_err(|e| e.to_string())?;
         dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST
             | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT).map_err(|e| e.to_string())?;
-        dialog.SetTitle(w!("Scegli il progetto Coding da aprire")).map_err(|e| e.to_string())?;
+        dialog.SetTitle(w!("Choose the Coding project to open")).map_err(|e| e.to_string())?;
         if let Some(path) = initial.filter(|path| validate_folder(path).is_ok()) {
             let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
             if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None) {
@@ -105,15 +105,15 @@ pub fn open_coding(owner: HWND, change: bool) -> Result<(), String> {
     let mut settings = match crate::store::try_read_kv(FILE) {
         Ok(settings) => settings,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(_) => return Err("Impossibile leggere la cartella Coding salvata.".into()),
+        Err(_) => return Err("Cannot read the saved Coding folder.".into()),
     };
     let saved = settings.get(CODING).map(PathBuf::from);
     let path = if change || saved.is_none() {
         let Some(path) = choose_folder(owner, saved.as_deref())? else { return Ok(()) };
         // The path has been validated as UTF-8 by local_shape, including newlines.
         settings.clear();
-        settings.insert(CODING.into(), path.to_str().ok_or("Nome cartella non supportato.")?.into());
-        crate::store::write_kv(FILE, &settings).map_err(|_| "Impossibile ricordare la cartella Coding.")?;
+        settings.insert(CODING.into(), path.to_str().ok_or("Folder name not supported.")?.into());
+        crate::store::write_kv(FILE, &settings).map_err(|_| "Cannot remember the Coding folder.")?;
         path
     } else { saved.unwrap() };
     validate_folder(&path)?;
@@ -125,12 +125,12 @@ pub fn open_coding(owner: HWND, change: bool) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         let required = SFGAO_FOLDER | SFGAO_FILESYSTEM;
         if item.GetAttributes(required).map_err(|e| e.to_string())? != required {
-            return Err("Il progetto selezionato non è una cartella locale.".into());
+            return Err("The selected project is not a local folder.".into());
         }
         let pidl = SHGetIDListFromObject(&item).map_err(|e| e.to_string())?;
         let result = SHOpenFolderAndSelectItems(pidl, None, 0);
         CoTaskMemFree(Some(pidl.cast()));
-        result.map_err(|e| format!("Impossibile aprire la cartella Coding: {e}"))
+        result.map_err(|e| format!("Cannot open the Coding folder: {e}"))
     }
 }
 

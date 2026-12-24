@@ -67,20 +67,20 @@ private final class Transport: NSObject, URLSessionDataDelegate, URLSessionDownl
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, response.expectedContentLength <= 65536 else {
-            failure = CompanionError.invalid("Risposta PC non valida (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
+            failure = CompanionError.invalid("Invalid PC response (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
             completionHandler(.cancel); return
         }
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive bytes: Data) {
-        guard data.count + bytes.count <= 65536 else { failure = CompanionError.invalid("Risposta troppo grande"); dataTask.cancel(); return }
+        guard data.count + bytes.count <= 65536 else { failure = CompanionError.invalid("Response too large"); dataTask.cancel(); return }
         data.append(bytes)
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) { report(totalBytesSent) }
     private func report(_ count: Int64) { let now = Date(); if now.timeIntervalSince(lastProgress) >= 0.1 { lastProgress = now; progress(count) } }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let expected, totalBytesWritten <= expected, totalBytesExpectedToWrite == expected else {
-            failure = CompanionError.invalid("Dimensione file diversa dall'offerta"); downloadTask.cancel(); return
+            failure = CompanionError.invalid("File size differs from the offer"); downloadTask.cancel(); return
         }
         report(totalBytesWritten)
     }
@@ -88,7 +88,7 @@ private final class Transport: NSObject, URLSessionDataDelegate, URLSessionDownl
         do {
             guard let expected, let response = downloadTask.response as? HTTPURLResponse, response.statusCode == 200,
                   response.expectedContentLength == expected,
-                  (try location.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) == expected else { throw CompanionError.invalid("Download incompleto") }
+                  (try location.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) == expected else { throw CompanionError.invalid("Incomplete download") }
             let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.moveItem(at: location, to: target); saved = target
         } catch { failure = error }
@@ -96,7 +96,7 @@ private final class Transport: NSObject, URLSessionDataDelegate, URLSessionDownl
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         session.finishTasksAndInvalidate()
         if let error = failure ?? error { if let saved { try? FileManager.default.removeItem(at: saved) }; completion(.failure(error)); return }
-        if expected != nil && saved == nil { completion(.failure(CompanionError.invalid("Download mancante"))); return }
+        if expected != nil && saved == nil { completion(.failure(CompanionError.invalid("Missing download"))); return }
         completion(.success((data, saved)))
     }
 }
@@ -108,14 +108,14 @@ final class PinnedClient: @unchecked Sendable {
     init(_ qr: PairQR) { self.qr = qr }
     func cancel() { lock.lock(); let current = active; lock.unlock(); current?.cancel() }
     static func id(_ value: String) throws -> String {
-        guard value.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw CompanionError.invalid("ID non valido") }; return value
+        guard value.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { throw CompanionError.invalid("Invalid ID") }; return value
     }
     private func perform(_ method: String, _ path: String, token: String?, body: Data? = nil, upload: URL? = nil, size: Int64? = nil, download: Int64? = nil, progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> (Data, URL?) {
         try Task.checkCancellation()
         var parts = URLComponents(); parts.scheme = "https"; parts.host = qr.host; parts.port = qr.port; parts.path = path
         var request = URLRequest(url: parts.url!); request.httpMethod = method
         if let token {
-            guard token.range(of: "^[A-Za-z0-9_-]{1,256}$", options: .regularExpression) != nil else { throw CompanionError.invalid("Token non valido") }
+            guard token.range(of: "^[A-Za-z0-9_-]{1,256}$", options: .regularExpression) != nil else { throw CompanionError.invalid("Invalid token") }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         request.httpBody = body
@@ -141,15 +141,15 @@ final class PinnedClient: @unchecked Sendable {
         let bytes = try body.map { try JSONSerialization.data(withJSONObject: $0) }
         let (data, _) = try await perform(method, path, token: token, body: bytes)
         if data.isEmpty { return [:] }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw CompanionError.invalid("JSON non valido") }; return object
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw CompanionError.invalid("Invalid JSON") }; return object
     }
     func upload(id: String, token: String, file: URL, size: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws {
-        guard (0...maxFileSize).contains(size) else { throw CompanionError.invalid("Limite 256 MiB") }
+        guard (0...maxFileSize).contains(size) else { throw CompanionError.invalid("Limit 256 MiB") }
         _ = try await perform("PUT", "/v1/incoming/\(try Self.id(id))", token: token, upload: file, size: size, progress: progress)
     }
     func download(id: String, token: String, size: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
-        guard (0...maxFileSize).contains(size) else { throw CompanionError.invalid("Limite 256 MiB") }
+        guard (0...maxFileSize).contains(size) else { throw CompanionError.invalid("Limit 256 MiB") }
         let (_, url) = try await perform("GET", "/v1/outgoing/\(try Self.id(id))", token: token, download: size, progress: progress)
-        guard let url else { throw CompanionError.invalid("Download mancante") }; return url
+        guard let url else { throw CompanionError.invalid("Missing download") }; return url
     }
 }

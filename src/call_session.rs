@@ -169,7 +169,7 @@ struct SegmentQueue {pending:VecDeque<PendingSegment>,inflight:Option<u64>}
 impl SegmentQueue {
     fn has_room(&self)->bool{self.pending.len()<MAX_DEFERRED}
     fn push(&mut self,id:u64,segment:Segment)->Result<(),String>{
-        if !self.has_room(){return Err("Trascrizione troppo in ritardo: coda piena, ascolto da arrestare senza scartare segmenti.".into());}
+        if !self.has_room(){return Err("Transcription too far behind: queue full, listening must stop so that no segment is discarded.".into());}
         self.pending.push_back(PendingSegment{id,segment});Ok(())
     }
     fn ready(&mut self)->Option<PendingSegment>{
@@ -177,7 +177,7 @@ impl SegmentQueue {
         let segment=self.pending.pop_front()?;self.inflight=Some(segment.id);Some(segment)
     }
     fn complete(&mut self,id:u64)->Result<(),String>{
-        if self.inflight!=Some(id){return Err("Esito di trascrizione fuori ordine: richiesta AI non inviata.".into());}
+        if self.inflight!=Some(id){return Err("Transcription result out of order: AI request not sent.".into());}
         self.inflight=None;Ok(())
     }
     fn busy(&self)->bool{self.inflight.is_some()||!self.pending.is_empty()}
@@ -202,11 +202,11 @@ impl ReviewStore {
     fn gap_at(&self,boundary:u64)->bool{self.overflow_from.is_some_and(|first|first<=boundary)}
     fn begin(&mut self,boundary:u64,completed:u64,context:&str,language:&str,now:Instant)->Result<u64,String>{
         if let Some(request)=&mut self.request{
-            if request.phase!=ReviewPhase::Failed{return Err("Una richiesta AI è già in preparazione o elaborazione.".into());}
+            if request.phase!=ReviewPhase::Failed{return Err("An AI request is already being prepared or processed.".into());}
             request.phase=ReviewPhase::Waiting;request.started=now;return Ok(request.boundary);
         }
-        if self.gap_at(boundary){return Err("La domanda accumulata supera 16 KiB o 256 frasi: premi Stop e conferma una nuova sessione; nessun testo incompleto è stato inviato.".into());}
-        if boundary<=completed&&!self.units.iter().any(|unit|unit.id<=boundary){return Err("Nessuna nuova frase riconosciuta da inviare all'AI.".into());}
+        if self.gap_at(boundary){return Err("The accumulated question exceeds 16 KiB or 256 sentences: press Stop and confirm a new session; no incomplete text was sent.".into());}
+        if boundary<=completed&&!self.units.iter().any(|unit|unit.id<=boundary){return Err("No new recognized sentence to send to the AI.".into());}
         self.request=Some(ReviewRequest{boundary,phase:ReviewPhase::Waiting,started:now,context:context.into(),language:language.into(),cached:None});Ok(boundary)
     }
     fn take(&mut self,completed:u64,now:Instant)->Result<Option<(u64,String,String,String)>,String>{
@@ -215,15 +215,15 @@ impl ReviewStore {
         let boundary=request.boundary;
         if now.saturating_duration_since(request.started)>=REVIEW_WAIT{
             self.request.as_mut().unwrap().phase=ReviewPhase::Failed;
-            return Err("La trascrizione della domanda non è pronta entro 45 s. Puoi riprovare la stessa richiesta; l'ascolto continua.".into());
+            return Err("The transcript of the question was not ready within 45 s. You can retry the same request; listening continues.".into());
         }
         if completed<boundary{return Ok(None);}
         if self.gap_at(boundary){
             self.request.as_mut().unwrap().phase=ReviewPhase::Failed;
-            return Err("Trascrizione incompleta: limite del buffer raggiunto. Nessuna richiesta AI inviata; premi Stop e conferma una nuova sessione.".into());
+            return Err("Incomplete transcript: buffer limit reached. No AI request sent; press Stop and confirm a new session.".into());
         }
         let text=if let Some(cached)=&request.cached{cached.clone()}else{self.units.iter().filter(|unit|unit.id<=boundary).map(|unit|unit.text.as_str()).collect::<Vec<_>>().join("\n")};
-        if text.trim().is_empty(){self.request=None;return Err("Il trascrittore non ha riconosciuto parole nella domanda; nessuna richiesta AI inviata.".into());}
+        if text.trim().is_empty(){self.request=None;return Err("The transcriber recognized no words in the question; no AI request sent.".into());}
         let request=self.request.as_mut().unwrap();request.cached=Some(text.clone());request.phase=ReviewPhase::InFlight;
         Ok(Some((boundary,text,request.context.clone(),request.language.clone())))
     }
@@ -275,8 +275,8 @@ impl CallSession {
             overlaps:BTreeMap::new(),latency:SegmentLatency::default(),queue:SegmentQueue::default(),review:ReviewStore::default()}
     }
     pub fn new(generation: u64, config: Configuration, context: String, with_ai: bool) -> Result<Self, String> {
-        if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
-        let notice=if config.vad_model.is_none(){Some("Riconoscimento senza rilevatore vocale: aggiorna il profilo con Setup-CallTranscription.ps1 per ridurre il testo spurio nelle pause.".into())}else{None};
+        if context.len() > 2048 { return Err("Call goal too long".into()); }
+        let notice=if config.vad_model.is_none(){Some("Recognition without a voice detector: update the profile with Setup-CallTranscription.ps1 to reduce spurious text during pauses.".into())}else{None};
         let profile_label=config.profile_label();let language=config.language.clone();
         let stt=SttWorker::new(config)?;
         // Explicit AI mode grants a later key request. It starts no Coach,
@@ -286,22 +286,22 @@ impl CallSession {
             overlaps:BTreeMap::new(),latency:SegmentLatency::default(),queue:SegmentQueue::default(),review:ReviewStore::default() })
     }
     fn enqueue(&mut self,segment:Segment)->Result<(),String>{
-        if !self.queue.has_room(){return Err("Trascrizione troppo in ritardo: coda piena, nessun segmento viene sostituito.".into());}
-        let id=self.next_segment.checked_add(1).ok_or("Limite dei segmenti audio raggiunto")?;
+        if !self.queue.has_room(){return Err("Transcription too far behind: queue full, no segment is replaced.".into());}
+        let id=self.next_segment.checked_add(1).ok_or("Audio segment limit reached")?;
         self.overlaps.insert(id,segment.overlaps_previous);
         self.queue.push(id,segment)?;self.next_segment=id;self.latency.submit(id,Instant::now(),false);Ok(())
     }
     fn submit_next(&mut self)->Result<(),String>{
         if let Some(pending)=self.queue.ready(){
             if self.stt.submit_segment(self.generation,pending.id,pending.segment.samples)?!=SubmitOutcome::Queued{
-                return Err("Ordine dei segmenti non garantito: nessuna domanda parziale viene inviata.".into());
+                return Err("Segment order not guaranteed: no partial question is sent.".into());
             }
         }Ok(())
     }
     pub fn push_audio(&mut self,mut chunk:AudioChunk)->Result<(),String>{
-        if self.stopped{return Err("Sessione call arrestata".into());}
+        if self.stopped{return Err("Call session stopped".into());}
         if chunk.generation!=self.generation{return Ok(());}
-        if chunk.sample_rate!=RATE as u32||chunk.pcm.len()>RATE{return Err("Formato o dimensione audio inattesi".into());}
+        if chunk.sample_rate!=RATE as u32||chunk.pcm.len()>RATE{return Err("Unexpected audio format or size".into());}
         prepare_quiet_pcm(&mut chunk.pcm);
         for segment in self.segmenter.push(&chunk.pcm){self.enqueue(segment)?;}
         self.submit_next()
@@ -310,7 +310,7 @@ impl CallSession {
         if self.stopped{return Ok(());}
         if let Some(result)=self.stt.poll(){
             if result.generation!=self.generation{return Ok(());}
-            if result.dropped_results>0{return Err("Un esito di trascrizione è stato perso: richiesta AI annullata.".into());}
+            if result.dropped_results>0{return Err("A transcription result was lost: AI request cancelled.".into());}
             self.queue.complete(result.segment_id)?;
             let text=result.text?;
             self.latency.complete(result.segment_id,Instant::now());
@@ -321,17 +321,17 @@ impl CallSession {
             self.reader.append(result.segment_id,&fresh);
             self.last_result=result.segment_id;self.overlaps.retain(|id,_|*id>result.segment_id);
             if self.with_ai&&!self.review.append(result.segment_id,fresh){
-                self.notice=Some("Buffer domanda pieno (16 KiB o 256 frasi): la trascrizione continua, ma premi Stop e conferma una nuova sessione per inviare altre domande complete.".into());
+                self.notice=Some("Question buffer full (16 KiB or 256 sentences): transcription continues, but press Stop and confirm a new session to send other complete questions.".into());
             }
         }
         self.submit_next()
     }
     pub fn begin_review(&mut self)->Result<u64,String>{
-        if self.stopped||!self.with_ai{return Err("Avvia Trascrivi + AI prima di richiedere una risposta.".into());}
+        if self.stopped||!self.with_ai{return Err("Start Transcribe + AI before requesting an answer.".into());}
         if self.review.request.is_some(){return self.review.begin(self.next_segment,self.last_result,&self.context,&self.language,Instant::now());}
-        if self.review.overflow_from.is_some(){return Err("Buffer domanda completo oltre il limite: premi Stop e conferma una nuova sessione; nessun testo parziale viene inviato.".into());}
+        if self.review.overflow_from.is_some(){return Err("Question buffer over the limit: press Stop and confirm a new session; no partial text is sent.".into());}
         if self.segmenter.has_new_voice(){
-            if !self.queue.has_room(){return Err("Trascrittore occupato: attendi gli esiti prima di inviare la domanda.".into());}
+            if !self.queue.has_room(){return Err("Transcriber busy: wait for the results before sending the question.".into());}
             if let Some(segment)=self.segmenter.seal(){self.enqueue(segment)?;}
         }
         let boundary=self.review.begin(self.next_segment,self.last_result,&self.context,&self.language,Instant::now())?;
@@ -357,27 +357,27 @@ impl CallSession {
     pub fn ai_feedback(&self)->Option<String>{
         self.with_ai.then(||{
             if self.review.overflow_from.is_some_and(|first|self.review.request.as_ref().is_none_or(|request|first<=request.boundary)){
-                return "Buffer domanda incompleto: premi Stop e conferma una nuova sessione; nessun testo parziale viene inviato.".into();
+                return "Question buffer incomplete: press Stop and confirm a new session; no partial text is sent.".into();
             }
             match self.review.request.as_ref().map(|request|request.phase){
-                Some(ReviewPhase::Waiting)=>"Completo la trascrizione fino al tasto; l'ascolto continua…",
-                Some(ReviewPhase::InFlight)=>"Domanda inviata: l'ascolto continua per la prossima richiesta.",
-                Some(ReviewPhase::Failed)=>"Richiesta non completata: premi Rispondi per riprovare la stessa domanda.",
-                None=>"Trascrivo senza invio automatico. Premi Rispondi o Ctrl+Caps Lock.",
+                Some(ReviewPhase::Waiting)=>"Finishing the transcript up to the key press; listening continues…",
+                Some(ReviewPhase::InFlight)=>"Question sent: listening continues for the next request.",
+                Some(ReviewPhase::Failed)=>"Request not completed: press Answer to retry the same question.",
+                None=>"Transcribing without automatic sending. Press Answer or Ctrl+Caps Lock.",
             }.into()
         })
     }
     pub fn progress_label(&self)->String{
         let elapsed=self.latency.last.map(|elapsed|format!("{:.1}s",elapsed.as_secs_f64())).unwrap_or_else(||"—".into());
-        format!("Audio {:.1}s · sopra soglia {:.1}s · segmenti {} · esiti {} (vuoti {}) · ultimo invio→esito {} · coda {}/{}",
+        format!("Audio {:.1}s · above threshold {:.1}s · segments {} · results {} (empty {}) · last send→result {} · queue {}/{}",
             self.segmenter.received_samples as f64/RATE as f64,self.segmenter.voiced_samples as f64/RATE as f64,
             self.next_segment,self.completed_results,self.empty_results,elapsed,self.queue.pending.len(),MAX_DEFERRED)
     }
     pub fn reader_feedback(&self)->Option<&'static str>{
-        if self.next_segment>self.last_result{Some("Trascrizione in elaborazione…")}
-        else if self.segmenter.received_samples>=12*RATE as u64&&self.segmenter.voiced_samples==0{Some("Audio ricevuto, ma sotto la soglia vocale. Se l'altra persona sta parlando, controlla sorgente e volume in Controlli.")}
-        else if self.reader.after>0&&self.reader.text.is_empty(){Some("In ascolto per la prossima domanda…")}
-        else if self.completed_results>0&&self.transcript.is_empty(){Some("Audio elaborato, nessuna parola riconosciuta. Controlla sorgente e lingua in Controlli.")}else{None}
+        if self.next_segment>self.last_result{Some("Transcribing…")}
+        else if self.segmenter.received_samples>=12*RATE as u64&&self.segmenter.voiced_samples==0{Some("Audio received, but below the voice threshold. If the other person is speaking, check source and volume in Controls.")}
+        else if self.reader.after>0&&self.reader.text.is_empty(){Some("Listening for the next question…")}
+        else if self.completed_results>0&&self.transcript.is_empty(){Some("Audio processed, no words recognized. Check source and language in Controls.")}else{None}
     }
     pub fn stop(&mut self){
         self.stopped=true;self.stt.stop();self.segmenter=Segmenter::default();self.overlaps.clear();self.latency=SegmentLatency::default();

@@ -1,36 +1,36 @@
-# Verifiche della prima build portatile
+# Checks on the first portable build
 
-Documento storico della build precedente alla revisione. Per la build corretta, compilata e verificata con 15 test, vedere [VALIDATION.json](review/VALIDATION.json) e [il riepilogo](review/SUMMARY.md). I consumi qui riportati non sono stati rimisurati dopo le correzioni.
+Historical document about the build before the review. For the corrected build, compiled and checked with 15 tests, see [VALIDATION.json](review/VALIDATION.json) and [the summary](review/SUMMARY.md). The resource figures here were not measured again after the fixes.
 
-Data: 23 novembre 2026. Sorgenti del fork locale NotchLite, derivati da Ada alla revisione indicata in PROVENANCE.json.
+Date: 23 November 2026. Sources of the local NotchLite fork, derived from Ada at the revision given in PROVENANCE.json.
 
-## Compilazione e test
+## Compilation and tests
 
 - Rust 1.100.0, commit 0ef1bc386059596dada8fb65b50425aab2ea637a.
 - Cargo 1.100.0; target x86_64-pc-windows-gnu.
-- Componenti standalone rustc, cargo, rust-std e rust-mingw dai server ufficiali static.rust-lang.org. SHA-256 dei pacchetti confrontati con il manifest ufficiale.
-- Toolchain e cache nella cartella work del progetto; nessun installer di sistema eseguito.
-- cargo test --locked: 10 test passati, 0 falliti. Coprono profilo iniziale/preservazione impostazioni, scorciatoie URL e parser/logica del modulo calcio.
-- cargo build --release --locked: riuscito. Cinque avvisi per codice inutilizzato ereditato; nessun errore.
-- notchlite.exe: 756736 byte.
+- Standalone components rustc, cargo, rust-std and rust-mingw from the official servers static.rust-lang.org. SHA-256 of the packages compared with the official manifest.
+- Toolchain and cache in the project's work folder; no system installer was run.
+- cargo test --locked: 10 tests passed, 0 failed. They cover the initial profile and preservation of settings, URL shortcuts, and the parser and logic of the football module.
+- cargo build --release --locked: succeeded. Five warnings for inherited unused code; no errors.
+- notchlite.exe: 756736 bytes.
 - SHA-256: FEA7E68C35874112C509282887DC90EA8417EA568A9DE8216BC6ACE40BD1B5E7.
 
-## Avvio
+## Startup
 
-Avvio dal pacchetto portatile con il PATH ordinario della sessione, senza aggiungere il compilatore. Processo attivo e rispondente; titolo finestra NotchLite e handle principale presenti. Profilo di prova isolato sotto work/app-smoke: impostazioni iniziali corrette, senza modificare quelle reali dell'utente.
+Started from the portable package with the session's ordinary PATH, without adding the compiler. The process was active and responding; the window title NotchLite and the main handle were present. Test profile isolated under work/app-smoke: correct initial settings, without changing the user's real ones.
 
-Il controllo nativo dell'interfaccia non ha restituito una finestra selezionabile per questo overlay. Non sono quindi verificati visivamente espansione al passaggio del mouse, navigazione, drag-and-drop e resa grafica. Il processo di prova è stato chiuso dopo le misure.
+The native interface control did not return a selectable window for this overlay. Hover expansion, navigation, drag-and-drop and graphic rendering were therefore not checked visually. The test process was closed after the measurements.
 
-## Primo campione di consumi
+## First resource sample
 
-15 secondi di stabilizzazione, poi 60 campioni su 60,596 secondi. Profilo iniziale: deposito file, attività e focus; altri moduli disabilitati. Windows 10.0.26300.0, 8 processori logici.
+15 seconds of settling, then 60 samples over 60.596 seconds. Initial profile: file shelf, tasks and focus; other modules disabled. Windows 10.0.26300.0, 8 logical processors.
 
-- Memoria privata media/massimo campionato: 36,938 MiB.
-- Working set medio/massimo campionato: 48,777 MiB.
-- Nessun incremento del contatore CPU osservato nel campione. Il risultato arrotondato è 0%, entro la risoluzione del contatore: non dimostra consumo sempre nullo.
-- Massimi campionati: 14 thread, 1050 handle.
-- Una lettura separata delle connessioni TCP del processo ha restituito zero connessioni. Non è una cattura completa del traffico.
+- Private memory, average/maximum sampled: 36.938 MiB.
+- Working set, average/maximum sampled: 48.777 MiB.
+- No increase of the CPU counter observed in the sample. The rounded result is 0%, within the counter's resolution: it does not show that usage is always nil.
+- Sampled maxima: 14 threads, 1050 handles.
+- A separate reading of the process's TCP connections returned zero connections. It is not a complete traffic capture.
 
-Il campione pubblico sintetizzato è in benchmarks/base-idle.json, senza identificativi del processo. CSV e JSON grezzi restano nelle evidenze locali e non sono pubblicati.
+The summarised public sample is in benchmarks/base-idle.json, without process identifiers. Raw CSV and JSON stay in the local evidence and are not published.
 
-Queste misure riguardano solo il processo inattivo durante questa prova. Non includono memoria GPU, processi esterni, carico con musica, uso interattivo o tutti i moduli attivi. Un singolo intervallo non esclude perdite di risorse nel lungo periodo.
+These measurements cover only the idle process during this test. They do not include GPU memory, external processes, load with music, interactive use or all modules active. A single interval does not rule out resource leaks in the long term.

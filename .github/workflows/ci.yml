@@ -29,41 +29,44 @@ jobs:
       - name: Package portable preview
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile | Out-Null
-          Copy-Item target/release/notchlite.exe,LICENSE,NOTICE -Destination artifact/NotchLite-portatile
-          Copy-Item assets/icon/ada.ico artifact/NotchLite-portatile/notchlite.ico
-          Copy-Item docs/TRY-IT.md artifact/NotchLite-portatile/README.md
-          Copy-Item docs/APPEARANCE.md artifact/NotchLite-portatile/APPEARANCE.md
-          Copy-Item docs/PERFORMANCE-0.1.11.md artifact/NotchLite-portatile
-          Copy-Item docs/PERFORMANCE-0.1.12.md artifact/NotchLite-portatile
-          Copy-Item docs/PERFORMANCE-0.1.13.md artifact/NotchLite-portatile
-          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile/review | Out-Null
-          Copy-Item docs/review/iteration-13 artifact/NotchLite-portatile/review -Recurse
-          Copy-Item docs/review/iteration-14 artifact/NotchLite-portatile/review -Recurse
-          Copy-Item docs/loops artifact/NotchLite-portatile/loops -Recurse
-          Copy-Item docs/CPP-CALL.md artifact/NotchLite-portatile
-          Copy-Item docs/cpp/CPP-CALL-CONTEXT.txt artifact/NotchLite-portatile
-          Copy-Item docs/TEAMS-DIAGNOSTICS.md artifact/NotchLite-portatile
-          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portatile/research | Out-Null
-          Copy-Item docs/research/EXTERNAL-CHAT-OPTIONS.md artifact/NotchLite-portatile/research
-          Copy-Item docs/DESKTOP-CLOCK.md artifact/NotchLite-portatile/DESKTOP-CLOCK.md
-          Copy-Item docs/MODERN-NAVIGATION.md,docs/PHONE-SHARE.md artifact/NotchLite-portatile
-          Copy-Item docs/COMPANION.md artifact/NotchLite-portatile
-          Copy-Item docs/CODEX-DASHBOARD.md,docs/CALL-ASSISTANT.md artifact/NotchLite-portatile
-          Copy-Item docs/SCREEN-PRIVACY.md artifact/NotchLite-portatile
-          Copy-Item docs/MONITORS.md artifact/NotchLite-portatile
-          Copy-Item docs/CODEX-SHARED-SERVER.md artifact/NotchLite-portatile
-          Copy-Item docs/CALL-LIVE.md,docs/CALL-TRANSCRIPTION.md artifact/NotchLite-portatile
-          New-Item -ItemType Directory artifact/NotchLite-portatile/tools | Out-Null
-          Copy-Item tools/Setup-CodexSharedServer.ps1 artifact/NotchLite-portatile/tools
-          Copy-Item tools/Setup-CallTranscription.ps1 artifact/NotchLite-portatile/tools
-          Copy-Item licenses -Recurse artifact/NotchLite-portatile/licenses
-          New-Item -ItemType Directory -Force artifact/NotchLite-portatile/assets | Out-Null
-          Copy-Item docs/assets/navigation-preview.png artifact/NotchLite-portatile/assets
-          Compress-Archive -Path artifact/NotchLite-portatile -DestinationPath artifact/NotchLite-portatile.zip
+          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portable | Out-Null
+          Copy-Item target/release/notchlite.exe,LICENSE,NOTICE -Destination artifact/NotchLite-portable
+          Copy-Item assets/icon/ada.ico artifact/NotchLite-portable/notchlite.ico
+          Copy-Item docs/TRY-IT.md artifact/NotchLite-portable/README.md
+          Copy-Item docs/APPEARANCE.md artifact/NotchLite-portable/APPEARANCE.md
+          Copy-Item docs/PERFORMANCE-0.1.11.md artifact/NotchLite-portable
+          Copy-Item docs/PERFORMANCE-0.1.12.md artifact/NotchLite-portable
+          Copy-Item docs/PERFORMANCE-0.1.13.md artifact/NotchLite-portable
+          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portable/review | Out-Null
+          Copy-Item docs/review/iteration-8,docs/review/iteration-12 artifact/NotchLite-portable/review -Recurse
+          Copy-Item docs/review/iteration-13 artifact/NotchLite-portable/review -Recurse
+          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portable/design | Out-Null
+          Copy-Item docs/design/call-capsule23 artifact/NotchLite-portable/design -Recurse
+          Copy-Item docs/review/iteration-14 artifact/NotchLite-portable/review -Recurse
+          Copy-Item docs/loops artifact/NotchLite-portable/loops -Recurse
+          Copy-Item docs/CPP-CALL.md artifact/NotchLite-portable
+          Copy-Item docs/cpp/CPP-CALL-CONTEXT.txt artifact/NotchLite-portable
+          Copy-Item docs/TEAMS-DIAGNOSTICS.md artifact/NotchLite-portable
+          New-Item -ItemType Directory -Force -Path artifact/NotchLite-portable/research | Out-Null
+          Copy-Item docs/research/EXTERNAL-CHAT-OPTIONS.md artifact/NotchLite-portable/research
+          Copy-Item docs/DESKTOP-CLOCK.md artifact/NotchLite-portable/DESKTOP-CLOCK.md
+          Copy-Item docs/MODERN-NAVIGATION.md,docs/PHONE-SHARE.md artifact/NotchLite-portable
+          Copy-Item docs/COMPANION.md artifact/NotchLite-portable
+          Copy-Item docs/CODEX-DASHBOARD.md,docs/CALL-ASSISTANT.md artifact/NotchLite-portable
+          Copy-Item docs/SCREEN-PRIVACY.md artifact/NotchLite-portable
+          Copy-Item docs/MONITORS.md artifact/NotchLite-portable
+          Copy-Item docs/CODEX-SHARED-SERVER.md artifact/NotchLite-portable
+          Copy-Item docs/CALL-LIVE.md,docs/CALL-TRANSCRIPTION.md artifact/NotchLite-portable
+          New-Item -ItemType Directory artifact/NotchLite-portable/tools | Out-Null
+          Copy-Item tools/Setup-CodexSharedServer.ps1 artifact/NotchLite-portable/tools
+          Copy-Item tools/Setup-CallTranscription.ps1 artifact/NotchLite-portable/tools
+          Copy-Item licenses -Recurse artifact/NotchLite-portable/licenses
+          New-Item -ItemType Directory -Force artifact/NotchLite-portable/assets | Out-Null
+          Copy-Item docs/assets/navigation-preview.png artifact/NotchLite-portable/assets
+          Compress-Archive -Path artifact/NotchLite-portable -DestinationPath artifact/NotchLite-portable.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: NotchLite-portatile-windows-x64
-          path: artifact/NotchLite-portatile.zip
+          name: NotchLite-portable-windows-x64
+          path: artifact/NotchLite-portable.zip
           if-no-files-found: error
           retention-days: 14

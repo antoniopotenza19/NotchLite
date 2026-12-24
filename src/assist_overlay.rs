@@ -105,7 +105,7 @@ impl CallLanguage {
     pub const ALL: [Self;4] = [Self::Profile,Self::Italian,Self::English,Self::Automatic];
     fn from_index(index:isize)->Option<Self>{usize::try_from(index).ok().and_then(|index|Self::ALL.get(index)).copied()}
     pub fn stt_code(self)->Option<&'static str> {match self {Self::Profile=>None,Self::Italian=>Some("it"),Self::English=>Some("en"),Self::Automatic=>Some("auto")}}
-    pub fn label(self)->&'static str {match self {Self::Profile=>"Profilo",Self::Italian=>"IT · Italiano",Self::English=>"EN · English",Self::Automatic=>"Auto"}}
+    pub fn label(self)->&'static str {match self {Self::Profile=>"Profile",Self::Italian=>"IT · Italiano",Self::English=>"EN · English",Self::Automatic=>"Auto"}}
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -488,7 +488,7 @@ fn initialize_call_composition(hwnd:HWND,custom:bool)->Result<()>{
         // The layered candidate supports documented readback. Do not expose a
         // protected call panel if Windows cannot confirm the exact policy.
         let mut affinity=0;unsafe{GetWindowDisplayAffinity(hwnd,&mut affinity)?;}
-        if affinity!=WDA_EXCLUDEFROMCAPTURE.0{return Err(Error::new(E_FAIL,"Esclusione dalla cattura della capsula non verificata"));}
+        if affinity!=WDA_EXCLUDEFROMCAPTURE.0{return Err(Error::new(E_FAIL,"Panel exclusion from capture not verified"));}
     }
     Ok(())
 }
@@ -502,7 +502,7 @@ fn apply_shell_style(hwnd:HWND,state:&WindowState)->Result<()>{
         shell::revoke(hwnd,state);reset_review_hotkey(hwnd,state);
         unsafe{let _=ShowWindow(hwnd,SW_HIDE);}
         state.queue.push(OverlayAction::StopCall);
-        state.queue.push(OverlayAction::CallToolNotice("Presentazione della capsula non disponibile: ascolto fermato.".into()));
+        state.queue.push(OverlayAction::CallToolNotice("The panel cannot be shown: listening stopped.".into()));
     }
     result
 }
@@ -591,7 +591,7 @@ impl CallResizeState {
         if render_check::record_layout_persist(){self.changed.set(false);self.position_changed.set(false);return;}
         if self.changed.replace(false)||self.save_failed.get(){self.save_failed.set(call_panel_size::save(self.preferred.get()).is_err());}
         if self.position_changed.replace(false)||self.position_failed.get(){self.position_failed.set(call_panel_position::save(self.position.borrow().as_ref()).is_err());}
-        set_text(hwnd, if self.save_failed.get()||self.position_failed.get(){"NotchLite · Assistente call · layout non salvato"}else{"NotchLite · Assistente call"});
+        set_text(hwnd, if self.save_failed.get()||self.position_failed.get(){"NotchLite · Call assistant · layout not saved"}else{"NotchLite · Call assistant"});
     }
     fn dashboard_window(&self) -> Option<HWND> {
         let hwnd = self.dashboard.get();
@@ -726,7 +726,7 @@ impl OverlayWindow {
                 hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS { return Err(Error::from_win32()); }
             CreateWindowExW(ex, w!("NotchLiteAssistOverlay"),
-                if kind == Kind::Dashboard { w!("NotchLite · Codex dashboard") } else { w!("NotchLite · Assistente call") },
+                if kind == Kind::Dashboard { w!("NotchLite · Codex dashboard") } else { w!("NotchLite · Call assistant") },
                 style, work.left, work.top, 2, 2, None, None, instance,
                 Some((&*state as *const WindowState).cast()))?
         };
@@ -749,7 +749,7 @@ impl OverlayWindow {
     fn position(&self, rect: ScreenRect, dpi: u32) -> Result<()> {
         if self.state.destroyed.get() { return Err(Error::new(E_FAIL, "Overlay closed")); }
         if dpi == 0 { return Err(Error::new(E_FAIL, "Overlay DPI is unavailable")); }
-        if self.state.kind==Kind::Call&&self.state.call_controls.get()&&assist_layout::call_controls_rects(rect.width(),rect.height(),dpi).is_err(){return Err(Error::new(E_FAIL,"Spazio insufficiente per Controlli"));}
+        if self.state.kind==Kind::Call&&self.state.call_controls.get()&&assist_layout::call_controls_rects(rect.width(),rect.height(),dpi).is_err(){return Err(Error::new(E_FAIL,"Not enough space for Controls"));}
         if self.state.dpi.get() != dpi { self.update_resources(dpi)?; }
         if let Some(size)=&self.state.resize {size.placing.set(true);}
         let positioned=unsafe { SetWindowPos(self.hwnd, None, rect.left, rect.top, rect.width(), rect.height(), SWP_NOZORDER | SWP_NOACTIVATE) };
@@ -847,16 +847,16 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         Ok(())
     };
     if state.kind==Kind::Dashboard {child(99,w!("STATIC"),"Codex dashboard",0,false)?;}
-    child(CLOSE, w!("BUTTON"), if state.kind == Kind::Call { "Chiudi" } else { "Close" }, 0, true)?;
+    child(CLOSE, w!("BUTTON"), if state.kind == Kind::Call { "Close" } else { "Close" }, 0, true)?;
     if state.kind == Kind::Dashboard {
         for id in [CONNECTION, USAGE, RESOURCES, STATUS] { child(id, w!("STATIC"), "", 0, false)?; }
         child(THREADS, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | WS_VSCROLL.0 as i32) as u32, true)?;
         child(DETAIL, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32 | WS_VSCROLL.0, true)?;
         child(REPLY, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32 | WS_VSCROLL.0, true)?;
-        child(WORKSPACE_LABEL, w!("STATIC"), "Cartella", 0, false)?;
+        child(WORKSPACE_LABEL, w!("STATIC"), "Folder", 0, false)?;
         child(WORKSPACE, w!("EDIT"), "", ES_AUTOHSCROLL as u32, true)?;
-        child(START_SERVER, w!("BUTTON"), "Avvia server locale", 0, true)?;
-        child(NEW_CHAT, w!("BUTTON"), "Nuova chat", 0, true)?;
+        child(START_SERVER, w!("BUTTON"), "Start local server", 0, true)?;
+        child(NEW_CHAT, w!("BUTTON"), "New chat", 0, true)?;
         unsafe { SendMessageW(state.control(WORKSPACE), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
         for i in 0..MAX_PROMPTS {
             child(QUESTION_LABEL + i as i32, w!("STATIC"), "", 0, false)?;
@@ -866,28 +866,28 @@ fn create_controls(hwnd: HWND, state: &WindowState) -> Result<()> {
         for (id, label) in [(SEND, "Send"), (OPEN_CODEX, "Open Codex"), (REFRESH, "Refresh"), (SHOW_CALL, "Calls")] { child(id, w!("BUTTON"), label, 0, true)?; }
         unsafe { SendMessageW(state.control(REPLY), EM_SETLIMITTEXT, WPARAM(MAX_FOLLOWUP), LPARAM(0)); }
     } else {
-        child(CALL_CONTROLS,w!("BUTTON"),"Controlli",0,true)?;
-        child(CALL_RESIZE, w!("BUTTON"), "Ingrandisci", 0, true)?;
+        child(CALL_CONTROLS,w!("BUTTON"),"Controls",0,true)?;
+        child(CALL_RESIZE, w!("BUTTON"), "Enlarge", 0, true)?;
         for id in [CALL_STATUS, CALL_SCOPE] { child(id, w!("STATIC"), "", 0, false)?; }
-        child(CALL_SOURCE_LABEL,w!("STATIC"),"&Sorgente audio",0,false)?;
+        child(CALL_SOURCE_LABEL,w!("STATIC"),"Audio &source",0,false)?;
         child(CALL_TARGET, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED) as u32 | WS_VSCROLL.0, true)?;
-        child(CALL_LANGUAGE_LABEL,w!("STATIC"),"&Lingua",0,false)?;
+        child(CALL_LANGUAGE_LABEL,w!("STATIC"),"&Language",0,false)?;
         child(CALL_LANGUAGE, w!("COMBOBOX"), "", (CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED) as u32 | WS_VSCROLL.0, true)?;
-        child(CALL_REVIEW, w!("BUTTON"), "Rispondi", 0, true)?;
-        child(CALL_IMPORT, w!("BUTTON"), "Importa", 0, true)?;
-        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Contesto facoltativo · 0 / 2048 byte", 0, false)?;
+        child(CALL_REVIEW, w!("BUTTON"), "Answer", 0, true)?;
+        child(CALL_IMPORT, w!("BUTTON"), "Import", 0, true)?;
+        child(CALL_CONTEXT_LABEL, w!("STATIC"), "Optional context · 0 / 2048 bytes", 0, false)?;
         child(CALL_CONTEXT, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL) as u32, true)?;
         unsafe { SendMessageW(state.control(CALL_CONTEXT), EM_SETLIMITTEXT, WPARAM(2048), LPARAM(0)); }
-        child(CALL_VOCABULARY_LABEL,w!("STATIC"),"Termini facoltativi · 0 / 512 byte",0,false)?;
+        child(CALL_VOCABULARY_LABEL,w!("STATIC"),"Optional terms · 0 / 512 bytes",0,false)?;
         child(CALL_VOCABULARY,w!("EDIT"),"",ES_AUTOHSCROLL as u32,true)?;
         unsafe { SendMessageW(state.control(CALL_VOCABULARY), EM_SETLIMITTEXT, WPARAM(512), LPARAM(0)); }
         child(CALL_PROVIDER, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32, true)?;
-        child(CALL_DETAILS,w!("BUTTON"),"Dettagli",0,true)?;
-        child(CALL_TRANSCRIPT_LABEL, w!("STATIC"), "Trascrizione", 0, false)?;
-        child(CALL_SUGGESTION_LABEL, w!("STATIC"), "Risposta AI", 0, false)?;
-        child(CALL_ANSWER_TOGGLE,w!("BUTTON"),"Domanda riletta",0,true)?;
+        child(CALL_DETAILS,w!("BUTTON"),"Details",0,true)?;
+        child(CALL_TRANSCRIPT_LABEL, w!("STATIC"), "Transcript", 0, false)?;
+        child(CALL_SUGGESTION_LABEL, w!("STATIC"), "AI answer", 0, false)?;
+        child(CALL_ANSWER_TOGGLE,w!("BUTTON"),"Show question",0,true)?;
         for id in [CALL_TRANSCRIPT, CALL_SUGGESTION] { child(id, native_rich::class(), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY) as u32, true)?; }
-        for (id, label) in [(CONFIRM, "Trascrivi"), (CONFIRM_AI, "Trascrivi + AI"), (DECLINE, "Ignora"), (STOP, "Stop")] { child(id, w!("BUTTON"), label, 0, true)?; }
+        for (id, label) in [(CONFIRM, "Transcribe"), (CONFIRM_AI, "Transcribe + AI"), (DECLINE, "Ignore"), (STOP, "Stop")] { child(id, w!("BUTTON"), label, 0, true)?; }
     }
     layout_controls(hwnd, state);
     Ok(())
@@ -971,7 +971,7 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
                 place(id,rect.left,rect.top,rect.width(),rect.height());
             }
         }
-        set_label_if_changed(state.control(CALL_CONTROLS),if controls {"Torna alla lettura"}else{"Controlli"});
+        set_label_if_changed(state.control(CALL_CONTROLS),if controls {"Back to reading"}else{"Controls"});
         enabled(state.control(CALL_RESIZE),!controls);
         for id in [CALL_SCOPE,CALL_PROVIDER,CALL_TARGET,CALL_LANGUAGE,CALL_SOURCE_LABEL,CALL_LANGUAGE_LABEL,CALL_DETAILS] {visible(state.control(id),controls);}
         let active=if let Content::Call(view)=&*state.content.borrow(){!setup_available(view)}else{false};
@@ -979,7 +979,7 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
         visible(state.control(STOP),!controls||active);
         let details=controls&&state.call_details.get();
         for id in [CALL_CONTEXT_LABEL,CALL_CONTEXT,CALL_IMPORT,CALL_VOCABULARY_LABEL,CALL_VOCABULARY]{visible(state.control(id),controls&&!details);}
-        set_label_if_changed(state.control(CALL_DETAILS),if details{"Riduci"}else{"Dettagli"});
+        set_label_if_changed(state.control(CALL_DETAILS),if details{"Collapse"}else{"Details"});
         for id in [CALL_TRANSCRIPT_LABEL,CALL_SUGGESTION_LABEL,CALL_TRANSCRIPT,CALL_SUGGESTION,CALL_REVIEW] {visible(state.control(id),!controls);}
         let split=if let Content::Call(view)=&*state.content.borrow(){answer::suggested_answer(&view.suggestion).is_some()}else{false};
         visible(state.control(CALL_ANSWER_TOGGLE),!controls&&split);
@@ -1044,8 +1044,8 @@ fn layout_controls_inner(hwnd: HWND, state: &WindowState,defer_redraw:bool) {
 fn resize_label(state: &WindowState) {
     if let Some(resize) = &state.resize {
         let size = resize.preferred.get();
-        set_label_if_changed(state.control(CALL_RESIZE), if resize.save_failed.get()||resize.position_failed.get() { "Non salvato" }
-            else if size.width > SizeDip::COMPACT.width || size.height > SizeDip::COMPACT.height { "Compatto" } else { "Ingrandisci" });
+        set_label_if_changed(state.control(CALL_RESIZE), if resize.save_failed.get()||resize.position_failed.get() { "Not saved" }
+            else if size.width > SizeDip::COMPACT.width || size.height > SizeDip::COMPACT.height { "Compact" } else { "Enlarge" });
     }
 }
 
@@ -1057,7 +1057,7 @@ fn resize_call(hwnd: HWND, state: &WindowState, requested: SizeDip, drag: Option
     if resize.manual(){
         let fit=assist_layout::overlay_rects_sized(resize.work.get(),state.dpi.get(),false,true,requested)
             .ok().and_then(|layout|layout.call).ok_or_else(||Error::new(E_FAIL,"Call panel does not fit its monitor"))?;
-        if sheet&&assist_layout::call_controls_rects(fit.width(),fit.height(),state.dpi.get()).is_err(){return Err(Error::new(E_FAIL,"Spazio insufficiente per Controlli"));}
+        if sheet&&assist_layout::call_controls_rects(fit.width(),fit.height(),state.dpi.get()).is_err(){return Err(Error::new(E_FAIL,"Not enough space for Controls"));}
         let mut current=RECT::default();
         if let Some(proposed)=drag.as_ref(){current=**proposed;}else{unsafe{GetWindowRect(hwnd,&mut current)?;}}
         let candidate=ScreenRect{left:current.left,top:current.top,right:current.left.saturating_add(fit.width()),bottom:current.top.saturating_add(fit.height())};
@@ -1074,7 +1074,7 @@ fn resize_call(hwnd: HWND, state: &WindowState, requested: SizeDip, drag: Option
     let layout = assist_layout::overlay_rects_sized(resize.work.get(), state.dpi.get(), dashboard, true, requested)
         .map_err(|_| Error::new(E_FAIL, "Call panel does not fit the selected display"))?;
     let call = layout.call.ok_or_else(|| Error::new(E_FAIL, "Call panel placement unavailable"))?;
-    if sheet&&assist_layout::call_controls_rects(call.width(),call.height(),state.dpi.get()).is_err(){return Err(Error::new(E_FAIL,"Spazio insufficiente per Controlli"));}
+    if sheet&&assist_layout::call_controls_rects(call.width(),call.height(),state.dpi.get()).is_err(){return Err(Error::new(E_FAIL,"Not enough space for Controls"));}
     if let (Some(peer), Some(rect)) = (peer, layout.dashboard) {
         unsafe { SetWindowPos(peer, None, rect.left, rect.top, rect.width(), rect.height(), SWP_NOZORDER | SWP_NOACTIVATE)?; }
     }
@@ -1218,7 +1218,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     if state.initialized.get() && previous == *view { sync_review_hotkey(hwnd,state,view); return; }
     let was_controls=state.call_controls.get();
     let controls=call_controls_after_update(was_controls,previous.listening,view.listening);
-    if change_call_view(hwnd,state,controls).is_err(){state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per cambiare vista.".into()));}
+    if change_call_view(hwnd,state,controls).is_err(){state.queue.push(OverlayAction::CallToolNotice("Not enough space to change view.".into()));}
     let layout_changed = !state.initialized.get() || was_controls != state.call_controls.get() || setup_available(&previous)!=setup_available(view)
         || answer::suggested_answer(&previous.suggestion).is_some()!=answer::suggested_answer(&view.suggestion).is_some();
     state.updating.set(true);
@@ -1240,7 +1240,7 @@ fn apply_call(hwnd: HWND, state: &WindowState, view: &CallView) {
     set_text(state.control(CALL_REVIEW),review_button_caption(view));
     if context_needs_update(state.initialized.get(),&previous,view) {
         set_text(state.control(CALL_CONTEXT), &view.context_text);
-        set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto facoltativo · {} / 2048 byte",view.context_text.len()));
+        set_text(state.control(CALL_CONTEXT_LABEL), &format!("Optional context · {} / 2048 bytes",view.context_text.len()));
     }
     if !state.initialized.get()||previous.vocabulary_text!=view.vocabulary_text {
         set_text(state.control(CALL_VOCABULARY),&view.vocabulary_text);
@@ -1281,8 +1281,8 @@ fn context_needs_update(initialized:bool,previous:&CallView,next:&CallView)->boo
 fn session_fields_editable(view:&CallView)->bool { !view.listening&&!view.task_busy&&!view.review_pending }
 fn valid_vocabulary(value:&str)->bool {crate::call_stt::validate_vocabulary(value).is_ok()}
 fn vocabulary_caption(state:&WindowState,value:&str) {
-    let label=if valid_vocabulary(value){format!("Termini facoltativi · {} / 512 byte",value.len())}
-        else{format!("Termini · {} / 512 byte · accorcia prima di avviare",value.len())};
+    let label=if valid_vocabulary(value){format!("Optional terms · {} / 512 bytes",value.len())}
+        else{format!("Terms · {} / 512 bytes · shorten before starting",value.len())};
     set_text(state.control(CALL_VOCABULARY_LABEL),&label);
 }
 fn update_answer_reader(state:&WindowState,view:&CallView) {
@@ -1290,7 +1290,7 @@ fn update_answer_reader(state:&WindowState,view:&CallView) {
     // A completed answer opens at its beginning, rather than following its tail.
     native_rich::replace(state.control(CALL_SUGGESTION),value,false,24,state.dpi.get());
     unsafe {SendMessageW(state.control(CALL_SUGGESTION),EM_SETSEL,WPARAM(0),LPARAM(0));SendMessageW(state.control(CALL_SUGGESTION),EM_LINESCROLL,WPARAM(0),LPARAM(-1_000_000));}
-    set_text(state.control(CALL_ANSWER_TOGGLE),if state.answer_expanded.get(){"Solo risposta"}else{"Domanda riletta"});
+    set_text(state.control(CALL_ANSWER_TOGGLE),if state.answer_expanded.get(){"Answer only"}else{"Show question"});
     set_text(state.control(CALL_SUGGESTION_LABEL),answer_caption(view,state.answer_expanded.get(),state.review_hotkey.get()));
 }
 
@@ -1324,29 +1324,29 @@ fn review_hotkey_message(id:usize,packed:usize,registered:bool)->bool {
 }
 fn review_panel_visible(hwnd:HWND)->bool {unsafe{IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()}}
 fn review_button_caption(view:&CallView)->&'static str {
-    if view.task_busy||view.review_pending{"Attendi…"}
-    else if !view.listening{"Configura ascolto"}
-    else if !view.ai_enabled{"AI spenta"}
-    else if !view.can_review{"Non pronto"}else{"Rispondi"}
+    if view.task_busy||view.review_pending{"Wait…"}
+    else if !view.listening{"Set up listening"}
+    else if !view.ai_enabled{"AI off"}
+    else if !view.can_review{"Not ready"}else{"Answer"}
 }
 fn audio_interrupted(view:&CallView)->bool {
     if view.listening{return false;}
     let status=view.status.to_ascii_lowercase();
-    status.contains("discontin") || status.contains("interruzione")&&status.contains("audio")
+    status.contains("discontin") || status.contains("audio stream interrupted")
 }
 fn answer_caption(view:&CallView,expanded:bool,hotkey:ReviewHotkey)->&'static str {
-    if view.task_busy||view.review_pending{"Elaborazione…"}
-    else if expanded&&answer::suggested_answer(&view.suggestion).is_some(){"Domanda e risposta"}
-    else if audio_interrupted(view){"Audio interrotto"}
-    else if !view.listening{"Ascolto spento"}
-    else if !view.ai_enabled{"AI spenta"}
-    else if hotkey==ReviewHotkey::Unavailable{"Usa Rispondi"}
-    else{"Risposta suggerita"}
+    if view.task_busy||view.review_pending{"Processing…"}
+    else if expanded&&answer::suggested_answer(&view.suggestion).is_some(){"Full response"}
+    else if audio_interrupted(view){"Audio interrupted"}
+    else if !view.listening{"Listening off"}
+    else if !view.ai_enabled{"AI off"}
+    else if hotkey==ReviewHotkey::Unavailable{"Use Answer"}
+    else{"Suggested answer"}
 }
 fn review_caption(state:&WindowState) {
     let text=state.content.try_borrow().ok().and_then(|content|if let Content::Call(view)=&*content{
         Some(answer_caption(view,state.answer_expanded.get(),state.review_hotkey.get()))
-    }else{None}).unwrap_or("Risposta suggerita");
+    }else{None}).unwrap_or("Suggested answer");
     set_text(state.control(CALL_SUGGESTION_LABEL),text);
 }
 fn reset_review_hotkey(hwnd:HWND,state:&WindowState) {
@@ -1363,7 +1363,7 @@ fn sync_review_hotkey(hwnd:HWND,state:&WindowState,view:&CallView) {
         HotkeyChange::Register=>{
             let registered=unsafe{RegisterHotKey(hwnd,REVIEW_HOTKEY_ID,MOD_CONTROL|MOD_NOREPEAT,u32::from(VK_CAPITAL.0))}.is_ok();
             state.review_hotkey.set(if registered{ReviewHotkey::Registered}else{ReviewHotkey::Unavailable});
-            if !registered{state.queue.push(OverlayAction::CallToolNotice("Ctrl+Caps Lock non disponibile: usa il pulsante Rispondi. La trascrizione continua.".into()));}
+            if !registered{state.queue.push(OverlayAction::CallToolNotice("Ctrl+Caps Lock not available: use the Answer button. Transcription continues.".into()));}
         },
     }
     if previous!=state.review_hotkey.get()&&state.kind==Kind::Call&&!state.destroyed.get(){review_caption(state);}
@@ -1419,7 +1419,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
             if change_call_view(owner,state,true).is_ok(){
                 layout_controls(owner,state);
                 unsafe{let _=InvalidateRect(owner,None,false);if GetForegroundWindow()==owner{let _=SetFocus(state.control(CALL_TARGET));}}
-            }else{state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per aprire i controlli.".into()));}
+            }else{state.queue.push(OverlayAction::CallToolNotice("Not enough space to open the controls.".into()));}
             return;
         }
     }
@@ -1437,7 +1437,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
                 NEW_CHAT if view.can_create_thread => {
                     if let Some(workspace) = text(state.control(WORKSPACE), 2048).filter(|s| !s.trim().is_empty()) {
                         state.queue.push(OverlayAction::CreateThread { workspace });
-                    } else { set_text(state.control(CONNECTION), "Inserisci il percorso assoluto della cartella del progetto."); }
+                    } else { set_text(state.control(CONNECTION), "Enter the absolute path of the project folder."); }
                 }
                 REFRESH => { state.queue.push(OverlayAction::Refresh); }
                 SHOW_CALL => { state.queue.push(OverlayAction::ShowCallPanel); }
@@ -1468,7 +1468,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
             if id==CALL_REVIEW && (state.call_controls.get()||review_action(view,review_panel_visible(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)})).is_none()){return;}
             if id==STOP && notification==BN_CLICKED {reset_review_hotkey(unsafe{GetAncestor(state.control(CALL_STATUS),GA_ROOT)},state);}
             if id==CALL_CONTEXT && notification==EN_CHANGE {
-                if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Contesto facoltativo · {} / 2048 byte",value.len()));}
+                if let Some(value)=text(state.control(CALL_CONTEXT),2048) {set_text(state.control(CALL_CONTEXT_LABEL), &format!("Optional context · {} / 2048 bytes",value.len()));}
                 return;
             }
             if id==CALL_VOCABULARY&&notification==EN_CHANGE {
@@ -1494,7 +1494,7 @@ fn command(state: &WindowState, id: i32, notification: u32) {
                     let Some(value) = text(state.control(CALL_CONTEXT), 2048) else { return; };
                     *context = value;
                     let Some(value)=text(state.control(CALL_VOCABULARY),512) else{return;};
-                    if !valid_vocabulary(&value){state.queue.push(OverlayAction::CallToolNotice("Accorcia i termini della sessione: massimo 512 byte UTF-8.".into()));return;}
+                    if !valid_vocabulary(&value){state.queue.push(OverlayAction::CallToolNotice("Shorten the session terms: at most 512 UTF-8 bytes.".into()));return;}
                     *vocabulary=value;
                 }
                 state.queue.push(action);
@@ -1513,8 +1513,8 @@ enum AttentionTone { Normal, Question, Complete, Message }
 fn attention_tone(row: &ChatRow) -> AttentionTone {
     if !row.attention { return AttentionTone::Normal; }
     let text = row.statuslabel.to_ascii_lowercase();
-    if matches!(text.as_str(), "question"|"waiting input"|"waitinginput"|"domanda"|"awaiting input"|"autorizzazione in codex") { AttentionTone::Question }
-    else if matches!(text.as_str(), "complete"|"completed"|"done"|"idle"|"completata"|"terminata"|"conclusa"|"concluso") { AttentionTone::Complete }
+    if matches!(text.as_str(), "question"|"waiting input"|"waitinginput"|"awaiting input"|"approval in codex") { AttentionTone::Question }
+    else if matches!(text.as_str(), "complete"|"completed"|"done"|"idle") { AttentionTone::Complete }
     else { AttentionTone::Message }
 }
 fn attention_color(row: &ChatRow, normal: COLORREF) -> COLORREF {
@@ -1591,34 +1591,34 @@ fn caption_drag_hit(x:i32,y:i32,width:i32,dpi:u32)->bool {
     x>=scale(8,dpi)&&x<header.controls.left-scale(8,dpi)&&y>=scale(6,dpi)&&y<scale(52,dpi)
 }
 fn call_status_text(view:&CallView,_controls:bool)->String {
-    if audio_interrupted(view){"Interrotto"}else if view.listening{"Ascolto"}else{"Spento"}.into()
+    if audio_interrupted(view){"Stopped"}else if view.listening{"Listening"}else{"Off"}.into()
 }
 fn call_provider_text(view:&CallView,details:bool)->String {
-    let ai=if view.ai_enabled{"AI attiva"}else{"AI spenta"};
+    let ai=if view.ai_enabled{"AI on"}else{"AI off"};
     if details{
-        let source=view.candidate_key.and_then(|key|view.candidates.iter().find(|candidate|candidate.key==key)).map(|candidate|candidate.label.as_str()).unwrap_or("Nessuna sorgente selezionata");
-        format!("Sorgente: {}\n{}\n{}\n\n{}\n\n{}",source,view.status,ai,view.provider,view.scope)
+        let source=view.candidate_key.and_then(|key|view.candidates.iter().find(|candidate|candidate.key==key)).map(|candidate|candidate.label.as_str()).unwrap_or("No source selected");
+        format!("Source: {}\n{}\n{}\n\n{}\n\n{}",source,view.status,ai,view.provider,view.scope)
     }else{format!("{} · {}",view.status,ai)}
 }
 fn call_language_caption(view:&CallView)->String {
     if !view.effective_language.is_empty(){
         if view.effective_language=="auto"{"Auto".into()}else{view.effective_language.to_uppercase()}
-    }else{match view.language{CallLanguage::Profile=>"Profilo",CallLanguage::Italian=>"IT",CallLanguage::English=>"EN",CallLanguage::Automatic=>"Auto"}.into()}
+    }else{match view.language{CallLanguage::Profile=>"Profile",CallLanguage::Italian=>"IT",CallLanguage::English=>"EN",CallLanguage::Automatic=>"Auto"}.into()}
 }
 fn apply_call_region(hwnd:HWND,state:&WindowState)->Result<()> {
     let mut bounds=RECT::default();unsafe{GetWindowRect(hwnd,&mut bounds)?;}
     let (width,height)=(bounds.right.saturating_sub(bounds.left),bounds.bottom.saturating_sub(bounds.top));
-    if width<=0||height<=0{return Err(Error::new(E_FAIL,"Dimensioni capsula non valide"));}
+    if width<=0||height<=0{return Err(Error::new(E_FAIL,"Invalid panel size"));}
     let key=(width,height,state.dpi.get());if state.rounded_size.get()==key{return Ok(());}
     let diameter=scale(crate::assist_style::CORNER_DIP*2,state.dpi.get()).min(width).min(height);
     let region=unsafe{CreateRoundRectRgn(0,0,width.saturating_add(1),height.saturating_add(1),diameter,diameter)};
-    if region.is_invalid(){return Err(Error::new(E_FAIL,"Impossibile creare la sagoma arrotondata"));}
+    if region.is_invalid(){return Err(Error::new(E_FAIL,"Cannot create the rounded shape"));}
     let previous=state.rounded_size.replace(key);
     // SetWindowRgn owns the HRGN only after success; no per-frame region lives here.
     render_check::record_region_replace();
     if unsafe{SetWindowRgn(hwnd,region,false)}==0 {
         state.rounded_size.set(previous);unsafe{let _=DeleteObject(HGDIOBJ(region.0));}
-        return Err(Error::new(E_FAIL,"Impossibile applicare la sagoma arrotondata"));
+        return Err(Error::new(E_FAIL,"Cannot apply the rounded shape"));
     }
     Ok(())
 }
@@ -1630,7 +1630,7 @@ unsafe fn draw_call_title(dc:HDC,state:&WindowState,client:RECT){
     if let Some(title)=header.title {
         SelectObject(dc,HGDIOBJ(paint.heading.0));
         let mut bounds=baseline_rect(title,header.baseline,paint.heading_metrics);
-        let mut text:Vec<u16>="Assistente call".encode_utf16().collect();
+        let mut text:Vec<u16>="Call assistant".encode_utf16().collect();
         DrawTextW(dc,&mut text,&mut bounds,DT_SINGLELINE|DT_TOP|DT_END_ELLIPSIS);
     }
     if let Ok(content)=state.content.try_borrow(){if let Content::Call(view)=&*content{
@@ -1764,7 +1764,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             let id = (wparam.0 & 0xFFFF) as i32; let notification = ((wparam.0 >> 16) & 0xFFFF) as u32;
             if id == CLOSE && notification == BN_CLICKED { close_action(state); let _ = DestroyWindow(hwnd); }
             else if id==CALL_CONTROLS && notification==BN_CLICKED && state.kind==Kind::Call {
-                if change_call_view(hwnd,state,!state.call_controls.get()).is_err(){state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per Controlli. Ingrandisci il pannello o spostalo su un monitor più grande.".into()));}
+                if change_call_view(hwnd,state,!state.call_controls.get()).is_err(){state.queue.push(OverlayAction::CallToolNotice("Not enough space for Controls. Enlarge the panel or move it to a larger monitor.".into()));}
                 if let Content::Call(view)=&*state.content.borrow(){readonly_text(state.control(CALL_PROVIDER),&call_provider_text(view,state.call_details.get()),false);}
                 layout_controls(hwnd,state);let _=InvalidateRect(hwnd,None,true);
             }
@@ -1899,11 +1899,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             if SetWindowPos(hwnd,None,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOZORDER|SWP_NOACTIVATE).is_err(){
                                 size.sizing.set(false);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
                             }
-                            state.queue.push(OverlayAction::CallToolNotice("Spazio insufficiente per la posizione predefinita. Il pannello resta dove lo hai spostato.".into()));
+                            state.queue.push(OverlayAction::CallToolNotice("Not enough space for the default position. The panel stays where you moved it.".into()));
                         },
                     }
                     size.placing.set(false);resize_label(state);
-                }else{state.queue.push(OverlayAction::CallToolNotice("Il monitor predefinito non è disponibile. Il pannello resta dove lo hai spostato.".into()));}
+                }else{state.queue.push(OverlayAction::CallToolNotice("The default monitor is not available. The panel stays where you moved it.".into()));}
             }return LRESULT(0);
         }
         WM_SIZING if state.kind == Kind::Call => {
@@ -1950,7 +1950,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         if peer_result.is_err()||call_result.is_err(){
                             reset_review_hotkey(hwnd,state);let _=ShowWindow(hwnd,SW_HIDE);mark_topology_dirty(&state.queue);
                         }
-                        state.queue.push(OverlayAction::CallToolNotice("Il pannello non entra in questo monitor. Prova a ridurlo prima di spostarlo.".into()));
+                        state.queue.push(OverlayAction::CallToolNotice("The panel does not fit this monitor. Try making it smaller before moving it.".into()));
                     }
                     size.placing.set(false);
                 }else{
@@ -2079,14 +2079,14 @@ mod tests {
     #[test]
     fn answer_heading_follows_expansion_while_busy_state_keeps_priority(){
         let mut view=CallView{listening:true,ai_enabled:true,suggestion:"Question reviewed: Why?\nSuggested answer: Because.".into(),..Default::default()};
-        assert_eq!(answer_caption(&view,false,ReviewHotkey::Inactive),"Risposta suggerita");
-        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Domanda e risposta");
+        assert_eq!(answer_caption(&view,false,ReviewHotkey::Inactive),"Suggested answer");
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Full response");
         view.task_busy=true;
-        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Elaborazione…");
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Processing…");
         view.task_busy=false;view.review_pending=true;
-        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Elaborazione…");
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Processing…");
         view.review_pending=false;view.suggestion="Unknown output stays visible".into();
-        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Risposta suggerita");
+        assert_eq!(answer_caption(&view,true,ReviewHotkey::Inactive),"Suggested answer");
     }
     #[test]
     fn borderless_frame_policy_retains_accessibility_and_other_window_frames(){
@@ -2115,19 +2115,19 @@ mod tests {
     #[test]
     fn second_request_and_stopped_audio_have_visible_reasons_in_compact_reader(){
         let mut view=CallView{listening:true,ai_enabled:true,can_review:true,suggestion:"Previous answer".into(),..Default::default()};
-        assert_eq!(review_button_caption(&view),"Rispondi");
-        view.review_pending=true;assert_eq!(review_button_caption(&view),"Attendi…");
-        view.review_pending=false;view.listening=false;view.status="Interruzione del flusso audio: ascolto fermato".into();
-        assert_eq!(call_status_text(&view,false),"Interrotto");
-        assert_eq!(call_status_text(&view,true),"Interrotto");
+        assert_eq!(review_button_caption(&view),"Answer");
+        view.review_pending=true;assert_eq!(review_button_caption(&view),"Wait…");
+        view.review_pending=false;view.listening=false;view.status="Audio stream interrupted: listening stopped".into();
+        assert_eq!(call_status_text(&view,false),"Stopped");
+        assert_eq!(call_status_text(&view,true),"Stopped");
         assert!(call_provider_text(&view,true).contains(&view.status));
-        assert_eq!(review_button_caption(&view),"Configura ascolto");
-        view.listening=true;view.ai_enabled=false;assert_eq!(review_button_caption(&view),"AI spenta");
+        assert_eq!(review_button_caption(&view),"Set up listening");
+        view.listening=true;view.ai_enabled=false;assert_eq!(review_button_caption(&view),"AI off");
     }
     #[test]
     fn setup_is_local_and_never_weakens_review_or_hotkey_guards(){
         let idle=CallView{visible:true,..Default::default()};
-        assert!(setup_available(&idle));assert_eq!(review_button_caption(&idle),"Configura ascolto");
+        assert!(setup_available(&idle));assert_eq!(review_button_caption(&idle),"Set up listening");
         assert!(review_action(&idle,true).is_none());assert!(!review_hotkey_eligible(&idle,true));
         assert_eq!(call_action(&idle,CALL_REVIEW),None);
         for view in [CallView{listening:true,..idle.clone()},CallView{task_busy:true,..idle.clone()},CallView{review_pending:true,..idle}]{assert!(!setup_available(&view));}
@@ -2135,7 +2135,7 @@ mod tests {
     #[test]
     fn language_chip_uses_the_effective_session_instead_of_guessing_profile(){
         let mut view=CallView{language:CallLanguage::Profile,..Default::default()};
-        assert_eq!(call_language_caption(&view),"Profilo");
+        assert_eq!(call_language_caption(&view),"Profile");
         view.effective_language="auto".into();assert_eq!(call_language_caption(&view),"Auto");
         view.effective_language="en".into();assert_eq!(call_language_caption(&view),"EN");
     }
@@ -2481,7 +2481,7 @@ mod tests {
     #[test]
     fn localized_attention_colors_distinguish_question_completion_and_message() {
         let mut row = ChatRow { attention: true, ..Default::default() };
-        for (label, expected) in [("Domanda", AttentionTone::Question), ("Conclusa", AttentionTone::Complete), ("In corso", AttentionTone::Message)] {
+        for (label, expected) in [("Question", AttentionTone::Question), ("Done", AttentionTone::Complete), ("In progress", AttentionTone::Message)] {
             row.statuslabel = label.into(); assert_eq!(attention_tone(&row), expected);
         }
         row.attention = false; assert_eq!(attention_tone(&row), AttentionTone::Normal);

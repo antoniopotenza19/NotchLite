@@ -9,8 +9,8 @@
 <key>CFBundleShortVersionString</key><string>0.1</string><key>CFBundleVersion</key><string>1</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UILaunchScreen</key><dict/>
-<key>NSCameraUsageDescription</key><string>Scansiona il QR di associazione mostrato da NotchLite sul tuo PC.</string>
-<key>NSLocalNetworkUsageDescription</key><string>Scambia file via HTTPS con il PC che associ sulla tua rete locale.</string>
+<key>NSCameraUsageDescription</key><string>Scan the pairing QR shown by NotchLite on your PC.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Exchange files over HTTPS with the PC you pair on your local network.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 </dict></plist>

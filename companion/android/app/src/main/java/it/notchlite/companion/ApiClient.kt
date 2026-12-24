@@ -24,10 +24,10 @@ class ApiClient(private val qr: PairQr) {
         val expected = qr.pin.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         init(null, arrayOf(object : X509TrustManager {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) { throw CertificateException("Client TLS non supportato") }
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) { throw CertificateException("TLS client not supported") }
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val leaf = chain.firstOrNull() ?: throw CertificateException("Certificato mancante")
-                if (!MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(leaf.encoded))) throw CertificateException("Pin TLS diverso dal QR")
+                val leaf = chain.firstOrNull() ?: throw CertificateException("Missing certificate")
+                if (!MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(leaf.encoded))) throw CertificateException("TLS pin differs from the QR")
                 leaf.checkValidity()
             }
         }), SecureRandom())
@@ -42,7 +42,7 @@ class ApiClient(private val qr: PairQr) {
         c.instanceFollowRedirects = false; c.connectTimeout = 10_000; c.readTimeout = 15_000; c.requestMethod = method
         c.useCaches = false
         if (bearer != null) { require(bearer.matches(Regex("[A-Za-z0-9_-]{1,256}"))); c.setRequestProperty("Authorization", "Bearer $bearer") }
-        check(active.compareAndSet(null, c)) { "Richiesta già in corso" }
+        check(active.compareAndSet(null, c)) { "Request already in progress" }
         return c
     }
     suspend fun json(method: String, path: String, bearer: String? = null, body: JSONObject? = null): JSONObject {
@@ -58,14 +58,14 @@ class ApiClient(private val qr: PairQr) {
             }
             val status = c.responseCode
             check(status == 200) { "PC: HTTP $status" }
-            require(c.contentLengthLong <= 65536) { "Risposta troppo grande" }
+            require(c.contentLengthLong <= 65536) { "Response too large" }
             val out = java.io.ByteArrayOutputStream()
             c.inputStream.use { input ->
                 val buffer = ByteArray(4096)
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     val n = input.read(buffer); if (n < 0) break
-                    require(out.size() + n <= 65536) { "Risposta troppo grande" }; out.write(buffer, 0, n)
+                    require(out.size() + n <= 65536) { "Response too large" }; out.write(buffer, 0, n)
                 }
             }
             return if (out.size() == 0) JSONObject() else JSONObject(out.toString("UTF-8"))
@@ -78,7 +78,7 @@ class ApiClient(private val qr: PairQr) {
         try {
             c.doOutput = true; c.setRequestProperty("Content-Type", "application/octet-stream"); c.setFixedLengthStreamingMode(size); c.connect()
             c.outputStream.use { copyExact(input, it, size, progress) }
-            check(c.responseCode == 200) { "Upload non confermato: HTTP ${c.responseCode}" }
+            check(c.responseCode == 200) { "Upload not confirmed: HTTP ${c.responseCode}" }
         } finally { active.compareAndSet(c, null); c.disconnect() }
     }
     suspend fun download(id: String, token: String, size: Long, output: OutputStream, progress: (Long) -> Unit) {
@@ -87,7 +87,7 @@ class ApiClient(private val qr: PairQr) {
         val c = connection("GET", "/v1/outgoing/${id(id)}", token)
         try {
             check(c.responseCode == 200) { "Download: HTTP ${c.responseCode}" }
-            require(c.contentLengthLong == size) { "Dimensione file diversa dall'offerta" }
+            require(c.contentLengthLong == size) { "File size differs from the offer" }
             c.inputStream.use { copyExact(it, output, size, progress) }; output.flush()
         } finally { active.compareAndSet(c, null); c.disconnect() }
     }
@@ -96,9 +96,9 @@ class ApiClient(private val qr: PairQr) {
         while (copied < size) {
             currentCoroutineContext().ensureActive()
             val n = input.read(buffer, 0, minOf(buffer.size.toLong(), size - copied).toInt())
-            check(n > 0) { "File incompleto" }; output.write(buffer, 0, n); copied += n
+            check(n > 0) { "Incomplete file" }; output.write(buffer, 0, n); copied += n
             val now = System.nanoTime(); if (now - last > 100_000_000) { progress(copied); last = now }
         }
-        require(input.read() == -1) { "Il file è cambiato durante il trasferimento" }; progress(copied)
+        require(input.read() == -1) { "The file changed during the transfer" }; progress(copied)
     }
 }

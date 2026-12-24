@@ -1,25 +1,25 @@
-# Navigazione compatta — 0.1.5
+# Compact navigation — 0.1.5
 
-Riferimento visivo: [reel Noci Share](https://www.instagram.com/p/DgEXHeggzMe/), fotogrammi campionati a circa 6,38, 12,79, 21,32, 26,87 e 27,58 secondi di 30,02; audio muto, non trascritto. Il frame del trasferimento mostra una barra di icone, schede scure arrotondate e un accento rosato. Non è stato provato il prodotto originale.
+Visual reference: [Noci Share reel](https://www.instagram.com/p/DgEXHeggzMe/), frames sampled at about 6.38, 12.79, 21.32, 26.87 and 27.58 seconds out of 30.02; the audio is silent and was not transcribed. The transfer frame shows a bar of icons, dark rounded cards and a pinkish accent. The original product was not tried.
 
-## Cambiamento nativo
+## The native change
 
-La notch mantiene dimensioni e corpo della pagina, con una barra compatta delle pagine realmente abilitate. La selezione ha fondo e accento; il nome della sezione corrente, o di quella sotto il mouse, resta leggibile sotto il contenuto. Ora e batteria occupano il lato sinistro; la data viene mostrata soltanto se c'è spazio.
+The notch keeps its size and page body, and gains a compact bar with the pages that are actually enabled. The selection has a background and an accent. The name of the current section, or of the one under the mouse, stays readable below the content. Time and battery sit on the left; the date appears only if there is room.
 
-Un clic su un'icona cambia pagina. **Ctrl+Tab** va alla successiva e **Ctrl+Shift+Tab** alla precedente quando il pannello è espanso e nessun editor è attivo. Nessun hook o comando globale intercetta i tasti delle altre applicazioni.
+Clicking an icon changes page. **Ctrl+Tab** goes to the next page and **Ctrl+Shift+Tab** to the previous one when the panel is expanded and no editor is active. No global hook or command intercepts the keys of other applications.
 
-Disegno e hit test usano la stessa geometria. Le vecchie frecce e i puntini vengono sostituiti solo quando la barra entra; altrimenti rimane la navigazione precedente. Non restano bersagli invisibili delle frecce/puntini sotto il contenuto. Il layout supporta fino a 12 pagine e mantiene i pulsanti da 24 DIP.
+Drawing and hit testing use the same geometry. The old arrows and dots are replaced only when the bar fits; otherwise the previous navigation stays. No invisible arrow or dot targets are left under the content. The layout supports up to 12 pages and keeps the buttons at 24 DIP.
 
-**Rose** aggiunge sfondo `#21181F`, testo `#FFF2F7` e accento `#F3A4C8`, conservando Original, Graphite e Midnight e le scelte già salvate. Non cambia automaticamente il tema degli utenti esistenti.
+**Rose** adds background `#21181F`, text `#FFF2F7` and accent `#F3A4C8`, while Original, Graphite, Midnight and choices already saved are kept. It does not change the theme of existing users automatically.
 
-![Schema offline delle palette, non screenshot dell'app](assets/navigation-preview.png)
+![Offline diagram of the palettes, not a screenshot of the app](assets/navigation-preview.png)
 
-L'immagine è uno schema generato offline da dimensioni e colori, con contenuto illustrativo. Non è un render di DirectWrite o una prova della GUI Windows. Font, antialiasing e posizionamento effettivo devono ancora essere osservati.
+The image is a diagram generated offline from sizes and colours, with illustrative content. It is not a DirectWrite render or evidence of the Windows GUI. Fonts, antialiasing and actual placement still have to be observed.
 
-## Funzioni e prove
+## Functions and tests
 
-Questo incremento non aggiunge dipendenze, worker, listener o nuove superfici grafiche. Il modulo di geometria non alloca collezioni nel frame. La shell continua a formattare titoli/data e a utilizzare renderer e cache esistenti: non si dichiara che l'intera UI sia priva di allocazioni.
+This increment adds no dependencies, workers, listeners or new graphics surfaces. The geometry module does not allocate collections per frame. The shell still formats titles and dates and uses the existing renderer and cache: we do not claim that the whole UI is allocation-free.
 
-I test controllano capacità, limiti, hit test, spazi tra pulsanti, combinazioni di tasti, fallback e contrasto delle quattro palette. La prova GUI, DPI reali, mouse/tastiera e nuova misura RAM restano escluse per il vincolo dell'utente.
+The tests check capacity, limits, hit testing, gaps between buttons, key combinations, fallback and the contrast of the four palettes. GUI testing, real DPI, mouse and keyboard, and a new RAM measurement are excluded because of the user's constraint.
 
-Nella successiva 0.1.6 il [collegamento al telefono](PHONE-SHARE.md) aggiunge una dodicesima pagina opzionale, un provider LAN e una finestra QR GDI. Le affermazioni di assenza di nuove dipendenze in questo documento riguardano soltanto l'incremento di navigazione 0.1.5. Il QR viene generato da un server reale avviato esplicitamente; il consenso della sessione è distinto dalla presenza fisica del telefono online.
+In the later 0.1.6, the [phone link](PHONE-SHARE.md) adds an optional twelfth page, a LAN provider and a GDI QR window. The statements in this document about no new dependencies concern only the 0.1.5 navigation increment. The QR is generated by a real server that is started explicitly; consent to the session is separate from the phone being physically online.

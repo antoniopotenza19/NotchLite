@@ -51,10 +51,10 @@ fn update_attention(previous: &mut Attention, thread: &codex_bridge::ThreadView,
 
 fn audio_diagnostics(audio:&AudioSnapshot)->String {
     let Some(capture)=audio.capture.as_ref() else{return String::new()};
-    let source=if capture.output.is_some(){"uscita audio scelta (tutte le app su questa uscita)".into()}else{format!("processo sessione {} · processo catturato {}",capture.pid,capture.teams_root.map_or(capture.pid,|root|root.0))};
-    let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"non disponibile".into());
+    let source=if capture.output.is_some(){"chosen audio output (all apps on this output)".into()}else{format!("session process {} · captured process {}",capture.pid,capture.teams_root.map_or(capture.pid,|root|root.0))};
+    let meter=audio.session_peak_max.map(|peak|peak.to_string()).unwrap_or_else(||"not available".into());
     let health=audio.input_health;
-    format!("Diagnosi audio · {source}\nLivelli: sorgente {} / 32768 (non campionata durante ascolto), PCM {} / 32768 (massimo dal consenso)\nPacchetti {} · segnalati silenziosi da Windows {} · campioni {} · ultimo picco PCM {}. Il livello non identifica la voce.",
+    format!("Audio diagnostics · {source}\nLevels: source {} / 32768 (not sampled while listening), PCM {} / 32768 (maximum since consent)\nPackets {} · flagged silent by Windows {} · samples {} · last PCM peak {}. The level does not identify speech.",
         meter,health.peak_max,health.packets,health.silent_packets,health.samples,health.peak)
 }
 
@@ -77,24 +77,24 @@ fn bounded_ai_error(error:&str)->String{
         text.push(character);
     }
     let text=text.trim();
-    if text.is_empty(){"Codex non ha completato la richiesta AI.".into()}else{text.into()}
+    if text.is_empty(){"Codex did not complete the AI request.".into()}else{text.into()}
 }
 fn call_ai_retry_remaining(retry_at:Option<Instant>,now:Instant)->Option<u64>{
     let remaining=retry_at?.checked_duration_since(now)?;
     if remaining.is_zero(){None}else{Some(remaining.as_secs()+u64::from(remaining.subsec_nanos()>0))}
 }
 fn call_ai_failure_message(error:&str,retry_seconds:Option<u64>)->String{
-    if let Some(seconds)=retry_seconds{format!("{error}\nAttendi {seconds} s prima di premere Rispondi.")}
-    else{format!("{error}\nPremi Rispondi per riprovare la stessa domanda.")}
+    if let Some(seconds)=retry_seconds{format!("{error}\nWait {seconds} s before pressing Answer.")}
+    else{format!("{error}\nPress Answer to retry the same question.")}
 }
 fn text_job_status(snapshot:&crate::call_ai::AiSnapshot)->String{
     let mut status=snapshot.status.clone();
     if let Some(model)=&snapshot.model{status=format!("{model} · {status}");}
-    if snapshot.model.is_some(){status.push_str(if snapshot.service_tier.as_deref()==Some("priority"){" · Fast · ragionamento leggero"}else{" · Standard · ragionamento leggero"});}
-    status.push_str(&format!(" · {} richieste (avvio incluso)",snapshot.requests));
-    if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · token noti {input} in/{output} out"));}
-    if let Some(error)=&snapshot.last_error{status.push_str("\nErrore: ");status.push_str(&bounded_ai_error(error));}
-    if let Some(seconds)=snapshot.retry_after_seconds{status.push_str(&format!(" · attesa richiesta dal servizio: {seconds} s"));}
+    if snapshot.model.is_some(){status.push_str(if snapshot.service_tier.as_deref()==Some("priority"){" · Fast · light reasoning"}else{" · Standard · light reasoning"});}
+    status.push_str(&format!(" · {} requests (startup included)",snapshot.requests));
+    if let(Some(input),Some(output))=(snapshot.input_tokens,snapshot.output_tokens){status.push_str(&format!(" · known tokens {input} in/{output} out"));}
+    if let Some(error)=&snapshot.last_error{status.push_str("\nError: ");status.push_str(&bounded_ai_error(error));}
+    if let Some(seconds)=snapshot.retry_after_seconds{status.push_str(&format!(" · wait requested by the service: {seconds} s"));}
     status
 }
 
@@ -151,7 +151,7 @@ impl Assistant {
             overlays: OverlayManager::new(), config: OverlayConfig::default(), availability: OverlayAvailability::Off,
             socket: None, bridge: None, bridge_attempted: false,
             cli: None, server_start: None, workspace: String::new(),
-            codex: Snapshot::unavailable("Pannello chat disattivato"), metrics: None, resources: ResourceSnapshot::default(),
+            codex: Snapshot::unavailable("Chat panel off"), metrics: None, resources: ResourceSnapshot::default(),
             monitor: None, monitor_attempted: false, monitor_error: None, audio: None,
             call_session: None, call_transcript: String::new(), call_suggestion: String::new(), call_notice: None, call_ai_error: None, call_ai_retry_at: None,
             text_task: None, prepared_review:None, call_ai_diagnostics:String::new(), last_audio_diagnostics:String::new(), task_epoch: 0, translation: String::new(), recap: String::new(),
@@ -172,7 +172,7 @@ impl Assistant {
         self.stop_call();
         self.capture_exclusion = next_capture_exclusion;
         if privacy_changed || had_call {
-            self.call_notice = Some("Impostazioni aggiornate: conferma nuovamente la trascrizione per riprendere l'ascolto.".into());
+            self.call_notice = Some("Settings updated: confirm transcription again to resume listening.".into());
         }
         let config = OverlayConfig {
             codex_dashboard: enabled(settings, DASHBOARD_KEY), call_panel: enabled(settings, CALL_KEY),
@@ -205,14 +205,14 @@ impl Assistant {
             Err(error) => {
                 self.availability = OverlayAvailability::Off;
                 self.manage_workers();
-                return Err(format!("Pannelli assistente: {error}"));
+                return Err(format!("Assistant panels: {error}"));
             }
         };
         if self.availability != previous && (self.config.codex_dashboard || self.config.call_panel) {
             let message = match self.availability {
-                OverlayAvailability::WaitingForSecondary => Some("Collega un secondo monitor: i pannelli non vengono spostati sul primario."),
-                OverlayAvailability::ChooseSecondary => Some("Scegli il monitor secondario in Settings > Assistant monitor."),
-                OverlayAvailability::InsufficientSpace => Some("Spazio insufficiente sul monitor scelto per entrambi i pannelli."),
+                OverlayAvailability::WaitingForSecondary => Some("Connect a second monitor: the panels are not moved to the primary one."),
+                OverlayAvailability::ChooseSecondary => Some("Choose the secondary monitor in Settings > Assistant monitor."),
+                OverlayAvailability::InsufficientSpace => Some("Not enough space for both panels on the chosen monitor."),
                 _ => None,
             };
             if let Some(message) = message {
@@ -281,7 +281,7 @@ impl Assistant {
                 Ok(_) => {
                     self.bridge = None; self.bridge_attempted = false;
                     self.manage_workers();
-                    self.note = Some("Server locale disponibile. Le chat Desktop già aperte restano nell'app originale; qui puoi creare nuove chat in sola lettura.".into());
+                    self.note = Some("Local server available. Desktop chats already open stay in the original app; here you can create new read-only chats.".into());
                 }
                 Err(error) => { self.note = Some(error); }
             }
@@ -345,8 +345,8 @@ impl Assistant {
     }
 
     pub fn open_call_panel_from_notch(&mut self) -> Result<(), String> {
-        if !self.config.call_panel { return Err("Attiva Assistente call nelle impostazioni della notch.".into()); }
-        if self.availability != OverlayAvailability::Ready { return Err("Assistente call: scegli un monitor disponibile nelle impostazioni.".into()); }
+        if !self.config.call_panel { return Err("Turn on Call assistant in the notch settings.".into()); }
+        if self.availability != OverlayAvailability::Ready { return Err("Call assistant: choose an available monitor in the settings.".into()); }
         self.action(OverlayAction::ShowCallPanel)?;
         self.render();
         Ok(())
@@ -354,7 +354,7 @@ impl Assistant {
 
     pub fn request_notch_review(&mut self) {
         let result=if self.notch_review_state().is_some_and(|(enabled,_)|enabled){self.request_call_review()}
-            else{Err("Risposta non disponibile: avvia Trascrivi + AI oppure attendi il lavoro corrente.".into())};
+            else{Err("Answer not available: start Transcribe + AI or wait for the current task.".into())};
         if let Err(error)=result{self.call_notice=Some(error.clone());self.note=Some(error);}
         self.render();
     }
@@ -362,30 +362,30 @@ impl Assistant {
     fn action(&mut self, action: OverlayAction) -> Result<(), String> {
         match action {
             OverlayAction::StartSharedServer => {
-                if self.server_start.is_some() { return Err("Avvio del server già in corso".into()); }
-                if self.socket.is_some() { return Err("È configurato un socket personalizzato: avvia quel server dal suo client.".into()); }
-                if self.codex.connection == Connection::Connected { return Err("Server già collegato".into()); }
+                if self.server_start.is_some() { return Err("Server already starting".into()); }
+                if self.socket.is_some() { return Err("A custom socket is configured: start that server from its own client.".into()); }
+                if self.codex.connection == Connection::Connected { return Err("Server already connected".into()); }
                 self.server_start = Some(crate::codex_server::StartWorker::start(self.cli.clone())?);
-                self.note = Some("Avvio del server locale condiviso… rimarrà attivo dopo la chiusura del pannello per conservare le chat.".into());
+                self.note = Some("Starting the shared local server… it will stay active after the panel closes, to keep the chats.".into());
             }
             OverlayAction::CreateThread { workspace } => {
-                self.bridge.as_ref().ok_or("Codex non collegato")?.create_thread(&workspace)?;
+                self.bridge.as_ref().ok_or("Codex not connected")?.create_thread(&workspace)?;
                 self.workspace = workspace;
-                self.note = Some("Creazione richiesta: chat in sola lettura, autorizzazioni affidate all'utente. Nessun messaggio viene inviato automaticamente.".into());
+                self.note = Some("Creation requested: read-only chat, approvals left to the user. No message is sent automatically.".into());
             }
             OverlayAction::SelectThread(id) => {
-                if !self.codex.threads.iter().any(|t| t.id == id) { return Err("Chat non più disponibile".into()); }
+                if !self.codex.threads.iter().any(|t| t.id == id) { return Err("Chat no longer available".into()); }
                 self.selected_thread = Some(id.clone());
                 if let Some(attention) = self.attention.get_mut(&id) { attention.unread = false; }
                 self.note = None;
             }
             OverlayAction::SendFollowup { thread_id, text } => {
-                self.bridge.as_ref().ok_or("Codex non collegato")?.follow_up(&thread_id, &text)?;
-                self.note = Some("Invio richiesto: attendi la conferma del server Codex.".into());
+                self.bridge.as_ref().ok_or("Codex not connected")?.follow_up(&thread_id, &text)?;
+                self.note = Some("Send requested: wait for confirmation from the Codex server.".into());
             }
             OverlayAction::AnswerQuestion { key, answers } => {
-                self.bridge.as_ref().ok_or("Codex non collegato")?.answer(key, answers)?;
-                self.note = Some("Risposta in coda di invio alla richiesta selezionata.".into());
+                self.bridge.as_ref().ok_or("Codex not connected")?.answer(key, answers)?;
+                self.note = Some("Answer queued for the selected request.".into());
             }
             OverlayAction::Refresh => {
                 self.note = None;
@@ -393,21 +393,21 @@ impl Assistant {
                 else { self.bridge_attempted = false; self.manage_workers(); }
             }
             OverlayAction::OpenCodex { thread_id } => {
-                let uri = thread_uri(&thread_id).ok_or("Identificatore chat Codex non valido")?;
+                let uri = thread_uri(&thread_id).ok_or("Invalid Codex chat identifier")?;
                 let uri: Vec<u16> = uri.encode_utf16().chain(Some(0)).collect();
                 let result = unsafe { ShellExecuteW(HWND::default(), None, PCWSTR(uri.as_ptr()), None, None, SW_SHOWNORMAL) };
-                if result.0 as usize <= 32 { return Err("Impossibile aprire il collegamento nell'app Codex".into()); }
+                if result.0 as usize <= 32 { return Err("Cannot open the link in the Codex app".into()); }
             }
             OverlayAction::RequestCallReview => self.request_call_review()?,
             OverlayAction::ImportCallContext { text } => {
-                if self.call_session.is_some() || self.text_task.is_some() { return Err("Ferma il lavoro corrente prima di cambiare contesto.".into()); }
+                if self.call_session.is_some() || self.text_task.is_some() { return Err("Stop the current task before changing context.".into()); }
                 self.call_context = crate::call_tasks::context(text.as_bytes())?;
                 self.context_revision = self.context_revision.wrapping_add(1);
-                self.call_notice = Some(format!("Contesto importato: {} / 2048 byte. Anteprima in Controlli; nessun invio automatico.", self.call_context.len()));
+                self.call_notice = Some(format!("Context imported: {} / 2048 bytes. Preview in Controls; nothing is sent automatically.", self.call_context.len()));
             }
             OverlayAction::CallToolNotice(message) => self.call_notice = Some(message),
             OverlayAction::SummarizeCall { context } => {
-                if self.call_session.is_some() || self.audio.as_ref().is_some_and(|s|s.capture.is_some()) { return Err("Premi Stop prima del riepilogo.".into()); }
+                if self.call_session.is_some() || self.audio.as_ref().is_some_and(|s|s.capture.is_some()) { return Err("Press Stop before summarizing.".into()); }
                 let input = crate::call_tasks::summary(&self.call_transcript)?;
                 self.start_text_task(crate::call_ai::TextTask::Summarize, input, context)?;
             }
@@ -418,13 +418,13 @@ impl Assistant {
             OverlayAction::ShowCallPanel => { self.manual_call = true; self.dismissed_call = None; }
             OverlayAction::SelectCallLanguage { language } => {
                 if self.call_session.is_some() || self.text_task.is_some() || self.audio.as_ref().is_some_and(|audio|audio.capture.is_some()) {
-                    return Err("Premi Stop prima di cambiare lingua della call.".into());
+                    return Err("Press Stop before changing the call language.".into());
                 }
                 self.call_language=language;
             }
             OverlayAction::SelectCallTarget { target_key } => {
                 if !self.audio.as_ref().is_some_and(|s| s.candidates.iter().any(|c| c.key == target_key)) {
-                    return Err("La sessione audio selezionata non è più disponibile".into());
+                    return Err("The selected audio session is no longer available".into());
                 }
                 self.selected_target = Some(target_key); self.manual_call = true;
             }
@@ -441,7 +441,7 @@ impl Assistant {
             OverlayAction::StopCall => {
                 self.stop_call();
                 self.manual_call = true;
-                self.call_notice = Some("Ascolto interrotto. Il testo già trascritto resta visibile.".into());
+                self.call_notice = Some("Listening stopped. The text already transcribed stays visible.".into());
             }
             OverlayAction::CloseCall => {
                 self.stop_call();
@@ -470,39 +470,39 @@ impl Assistant {
         view.can_create_thread = self.codex.connection == Connection::Connected
             && self.codex.account.is_ready() && !self.codex.creating_thread;
         view.connection = match &self.codex.connection {
-            Connection::Connecting => "Collegamento a Codex…".into(),
-            Connection::Connected => "Codex collegato · server condiviso locale".into(),
+            Connection::Connecting => "Connecting to Codex…".into(),
+            Connection::Connected => "Codex connected · shared local server".into(),
             Connection::Unavailable(reason) => reason.clone(),
         };
         if self.codex.connection == Connection::Connected {
             match &self.codex.account {
-                codex_bridge::AccountState::Checking => view.connection.push_str(" · verifica accesso ChatGPT…"),
+                codex_bridge::AccountState::Checking => view.connection.push_str(" · checking ChatGPT access…"),
                 codex_bridge::AccountState::ChatGpt { .. } => {},
                 codex_bridge::AccountState::Unavailable(reason) => { view.connection.push_str("\r\n"); view.connection.push_str(reason); }
             }
         }
         for thread in &self.codex.threads {
             let statuslabel = match thread.status {
-                Status::Idle if thread.completed => "Conclusa",
-                Status::Idle => "Inattiva",
-                Status::Active => "In corso",
-                Status::WaitingInput => "Domanda",
-                Status::WaitingApproval => "Autorizzazione in Codex",
-                Status::Unavailable => "Non disponibile",
+                Status::Idle if thread.completed => "Done",
+                Status::Idle => "Inactive",
+                Status::Active => "In progress",
+                Status::WaitingInput => "Question",
+                Status::WaitingApproval => "Approval in Codex",
+                Status::Unavailable => "Not available",
             };
             let attention = self.attention.get(&thread.id).is_some_and(|a| a.unread || a.until.is_some_and(|until| until > now));
             view.rows.push(ChatRow { id: thread.id.clone(), title: thread.title.clone(), statuslabel: statuslabel.into(), attention });
         }
         let quotas = self.codex.quota.as_ref().map(|q| q.windows.iter()
-            .map(|w| format!("{}: {}% usato", w.label, w.used_percent)).collect::<Vec<_>>().join(" · "));
-        view.usage = quotas.filter(|q| !q.is_empty()).unwrap_or_else(|| "Limiti Codex non disponibili".into());
+            .map(|w| format!("{}: {}% used", w.label, w.used_percent)).collect::<Vec<_>>().join(" · "));
+        view.usage = quotas.filter(|q| !q.is_empty()).unwrap_or_else(|| "Codex limits not available".into());
         if let Some(thread) = self.codex.threads.iter().find(|t| Some(&t.id) == self.selected_thread.as_ref()) {
             view.can_answer = self.codex.account.is_ready() && thread.subscription_eligible && thread.subscription_ready;
             view.detail = thread.last_message.clone();
             if !thread.subscription_ready {
-                view.detail.push_str("\r\n\r\nCollegamento agli eventi della chat in attesa di conferma.");
+                view.detail.push_str("\r\n\r\nSubscription to the chat events awaiting confirmation.");
                 if thread.subscription_error.as_ref().is_some_and(|e| e.reason == "no_rollout") {
-                    view.detail.push_str(" La sessione è ancora vuota: invia il primo messaggio dal client che l'ha creata.");
+                    view.detail.push_str(" The session is still empty: send the first message from the client that created it.");
                 }
             }
             if let Some(tokens) = &thread.token_usage {
@@ -512,7 +512,7 @@ impl Assistant {
                 && self.codex.account.is_ready() && thread.subscription_eligible && thread.subscription_ready;
             if let Some(request) = thread.questions.first() {
                 if request.questions.iter().any(|q| q.is_secret) {
-                    view.approval_notice = Some("Domanda con campo riservato: rispondi nell'app Codex.".into());
+                    view.approval_notice = Some("Question with a private field: answer in the Codex app.".into());
                 } else {
                     // Keep option explanations readable in the scrollable detail,
                     // while combo values remain the exact protocol labels.
@@ -530,7 +530,7 @@ impl Assistant {
                 }
             }
             if !thread.approvals.is_empty() {
-                view.approval_notice = Some("Richiesta di autorizzazione: controlla e decidi in un client Codex collegato allo stesso server.".into());
+                view.approval_notice = Some("Approval request: review and decide in a Codex client connected to the same server.".into());
             }
         }
         if let Some(note) = self.codex.last_error.as_ref().or(self.note.as_ref()) {
@@ -545,31 +545,31 @@ impl Assistant {
         let candidate = key.and_then(|key| self.audio.as_ref()?.candidates.iter().find(|c| c.key == key));
         let capture = self.audio.as_ref().and_then(|s| s.capture.as_ref());
         let mut view = CallView { visible: self.config.call_panel && (capture.is_some() || self.manual_call || (suggested.is_some() && suggested != self.dismissed_call)),
-            provider: "Scegli Trascrivi oppure Trascrivi + AI · audio elaborato localmente".into(),
+            provider: "Choose Transcribe or Transcribe + AI · audio processed locally".into(),
             can_listen: self.monitor.is_some() && capture.is_none() && self.call_session.is_none(),
             listening: capture.is_some(), language: self.call_language, candidate_key: candidate.map(|c| c.key), ..Default::default() };
-        view.status = if suggested.is_some() { "Possibile chiamata · apri Controlli per avviare" } else { "In attesa · apri Controlli per avviare" }.into();
+        view.status = if suggested.is_some() { "Possible call · open Controls to start" } else { "Waiting · open Controls to start" }.into();
         // Exact identity stays in the source selector. Keep the scope warning
         // short enough to read before consent in the compact setup surface.
-        view.scope = candidate.map(|c| if c.output.is_some(){"Microfono escluso. Audio di tutte le app su questa uscita.".into()}else{"Microfono escluso. Processo e figli: può includere altri contenuti riprodotti dai figli.".into()})
-            .unwrap_or_else(|| "Nessun ascolto: la rilevazione usa soltanto metadati delle sessioni audio.".into());
+        view.scope = candidate.map(|c| if c.output.is_some(){"Microphone excluded. Audio from every app on this output.".into()}else{"Microphone excluded. Process and children: may include other content played by the children.".into()})
+            .unwrap_or_else(|| "Not listening: detection uses only audio session metadata.".into());
         if let Some(audio) = &self.audio {
             view.candidates = audio.candidates.iter().map(|c| CallTarget { key: c.key, label: if c.output.is_some(){c.label.clone()}else{format!("{} · PID {}",c.label,c.teams_root.map_or(c.pid,|root|root.0))} }).collect();
             if let Some(error) = &audio.last_error { view.status = error.clone(); }
         }
         if let Some(capture) = capture {
             view.status = match capture.state {
-                crate::call_audio::CapturePhase::Starting => "Collegamento audio…",
-                crate::call_audio::CapturePhase::Listening => "Trascrizione attiva",
-                crate::call_audio::CapturePhase::Stopping => "Arresto in corso…",
+                crate::call_audio::CapturePhase::Starting => "Connecting audio…",
+                crate::call_audio::CapturePhase::Listening => "Transcription active",
+                crate::call_audio::CapturePhase::Stopping => "Stopping…",
             }.into();
-            view.scope = if capture.output.is_some(){"Microfono escluso. Audio di tutte le app su questa uscita.".into()}else{"Microfono escluso. Processo e figli: può includere altri contenuti riprodotti dai figli.".into()};
-            let profile=self.call_session.as_ref().map(|s|s.profile_label()).unwrap_or("Trascrizione locale");
+            view.scope = if capture.output.is_some(){"Microphone excluded. Audio from every app on this output.".into()}else{"Microphone excluded. Process and children: may include other content played by the children.".into()};
+            let profile=self.call_session.as_ref().map(|s|s.profile_label()).unwrap_or("Local transcription");
             view.provider = if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
                 self.call_session.as_ref().and_then(|s|s.ai_status())
                     .map(|status|format!("{profile}\n{status}"))
-                    .unwrap_or_else(||format!("{profile}\nAI in preparazione"))
-            } else { format!("{profile}\nSolo trascrizione · AI spenta") };
+                    .unwrap_or_else(||format!("{profile}\nAI getting ready"))
+            } else { format!("{profile}\nTranscription only · AI off") };
             if let Some(session)=&self.call_session {
                 view.provider.push('\n');view.provider.push_str(&session.progress_label());
             }
@@ -578,26 +578,26 @@ impl Assistant {
             }
         }
         if let Some(audio)=&self.audio {if audio.capture.is_some(){view.provider.push('\n');view.provider.push_str(&audio_diagnostics(audio));}}
-        if capture.is_none()&&!self.last_audio_diagnostics.is_empty(){view.provider.push_str("\nUltima acquisizione (fermata): ");view.provider.push_str(&self.last_audio_diagnostics);}
+        if capture.is_none()&&!self.last_audio_diagnostics.is_empty(){view.provider.push_str("\nLast capture (stopped): ");view.provider.push_str(&self.last_audio_diagnostics);}
         if let Some(notice) = &self.call_notice { view.status.push_str(" · "); view.status.push_str(notice); }
         if let Some(error)=&self.monitor_error {view.status.push_str(" · ");view.status.push_str(error);}
         view.transcript = if self.call_transcript.is_empty() {
             if capture.is_some() {
                 self.audio.as_ref().and_then(|audio|audio.input_health.warning())
                     .or_else(||self.call_session.as_ref().and_then(|session|session.reader_feedback()))
-                    .unwrap_or("In attesa della prima frase…")
+                    .unwrap_or("Waiting for the first sentence…")
             } else {
                 self.monitor_error.as_deref().or(self.call_notice.as_deref()).or_else(||self.audio.as_ref().and_then(|audio|audio.last_error.as_deref()))
-                    .unwrap_or("Nessuna trascrizione")
+                    .unwrap_or("No transcript")
             }.into()
         } else { self.call_transcript.clone() };
         let retry_seconds=call_ai_retry_remaining(self.call_ai_retry_at,Instant::now());
         view.suggestion = if self.call_ai_error.is_some()||retry_seconds.is_some() {
-            call_ai_failure_message(self.call_ai_error.as_deref().unwrap_or("Codex richiede un'attesa prima della prossima richiesta."),retry_seconds)
+            call_ai_failure_message(self.call_ai_error.as_deref().unwrap_or("Codex requires a wait before the next request."),retry_seconds)
         }else if self.call_suggestion.is_empty() {
             if self.call_session.as_ref().is_some_and(|s| s.ai_enabled()) {
-                self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"In attesa di una frase trascritta…".into())
-            } else { "Suggerimenti AI disattivati".into() }
+                self.call_session.as_ref().and_then(|s|s.ai_feedback()).unwrap_or_else(||"Waiting for a transcribed sentence…".into())
+            } else { "AI suggestions off".into() }
         } else { self.call_suggestion.clone() };
         view.effective_language=self.call_session.as_ref().map(|session|session.recognition_language().to_string()).unwrap_or_default();
         view.ai_enabled=self.call_session.as_ref().is_some_and(|session|session.ai_enabled());
@@ -606,7 +606,7 @@ impl Assistant {
         view.task_busy = self.text_task.is_some()||view.review_pending;
         if let Some(job)=&self.text_task {
             if job.review.is_some(){view.provider.push('\n');view.provider.push_str(&text_job_status(&job.worker.snapshot()));}
-        }else if !self.call_ai_diagnostics.is_empty(){view.provider.push('\n');view.provider.push_str("Ultimo task AI: ");view.provider.push_str(&self.call_ai_diagnostics);}
+        }else if !self.call_ai_diagnostics.is_empty(){view.provider.push('\n');view.provider.push_str("Last AI task: ");view.provider.push_str(&self.call_ai_diagnostics);}
 
         view.can_summarize = !view.listening && self.call_session.is_none() && !view.task_busy && crate::call_tasks::summary(&self.call_transcript).is_ok();
         view.can_translate = !view.task_busy && crate::call_tasks::last_phrase(&self.call_transcript).is_ok();
@@ -614,29 +614,29 @@ impl Assistant {
         view.context_text = self.call_context.clone();
         view.vocabulary_text = self.call_vocabulary.clone();
         if !self.translation.is_empty() { view.suggestion.push_str("\r\n\r\n"); view.suggestion.push_str(&self.translation); }
-        if !self.recap.is_empty() { view.suggestion.push_str("\r\n\r\nRIEPILOGO · solo testo conservato (massimo 16 KiB)\r\n"); view.suggestion.push_str(&self.recap); }
+        if !self.recap.is_empty() { view.suggestion.push_str("\r\n\r\nSUMMARY · kept text only (at most 16 KiB)\r\n"); view.suggestion.push_str(&self.recap); }
         view.export_text = if self.call_transcript.is_empty() { String::new() } else {
-            format!("TRASCRIZIONE · testo conservato\r\n{}\r\n\r\n{}",self.call_transcript,view.suggestion)
+            format!("TRANSCRIPT · kept text\r\n{}\r\n\r\n{}",self.call_transcript,view.suggestion)
         };
-        if let Some(job)=&self.text_task { view.status.push_str(" · Elaborazione testo: ");view.status.push_str(&job.worker.snapshot().status); }
+        if let Some(job)=&self.text_task { view.status.push_str(" · Processing text: ");view.status.push_str(&job.worker.snapshot().status); }
         view
     }
 
     fn request_call_review(&mut self)->Result<(),String>{
         if let Some(seconds)=call_ai_retry_remaining(self.call_ai_retry_at,Instant::now()){
-            return Err(format!("Codex richiede un'attesa: riprova tra {seconds} s. La domanda conservata non viene inviata."));
+            return Err(format!("Codex requires a wait: retry in {seconds} s. The kept question is not sent."));
         }
-        if self.text_task.is_some(){return Err("Un lavoro AI è già in corso: attendi oppure premi Stop.".into());}
-        let session=self.call_session.as_mut().ok_or("Avvia prima Trascrivi + AI nei Controlli.")?;
-        if !session.ai_enabled(){return Err("Per inviare una domanda serve la modalità Trascrivi + AI.".into());}
-        let monitor=self.monitor.as_ref().ok_or("Sorgente audio non disponibile")?;
+        if self.text_task.is_some(){return Err("An AI task is already running: wait or press Stop.".into());}
+        let session=self.call_session.as_mut().ok_or("Start Transcribe + AI in Controls first.")?;
+        if !session.ai_enabled(){return Err("Sending a question needs the Transcribe + AI mode.".into());}
+        let monitor=self.monitor.as_ref().ok_or("Audio source not available")?;
         let active=monitor.snapshot().capture.is_some_and(|capture|capture.generation==session.generation&&capture.state==crate::call_audio::CapturePhase::Listening);
-        if !active{return Err("Attendi che l'ascolto della sorgente confermata sia attivo.".into());}
+        if !active{return Err("Wait until listening to the confirmed source is active.".into());}
         for chunk in monitor.take_boundary_audio(){if let Err(error)=session.push_audio(chunk){self.call_notice=Some(error.clone());self.stop_call();return Err(error);}}
         session.begin_review()?;
         self.call_transcript=session.visible_transcript().into();
         self.call_ai_error=None;self.call_ai_retry_at=None;self.call_ai_diagnostics.clear();
-        self.call_notice=Some("Domanda acquisita: completo la trascrizione già ricevuta, poi la rileggo con AI. L'ascolto continua.".into());
+        self.call_notice=Some("Question captured: finishing the transcript already received, then reviewing it with AI. Listening continues.".into());
         Ok(())
     }
 
@@ -659,7 +659,7 @@ impl Assistant {
 
     fn record_call_ai_error(&mut self,error:&str){
         let error=bounded_ai_error(error);
-        self.call_ai_diagnostics=format!("Errore: {error}");
+        self.call_ai_diagnostics=format!("Error: {error}");
         self.call_notice=Some(call_ai_failure_message(&error,call_ai_retry_remaining(self.call_ai_retry_at,Instant::now())));self.call_ai_error=Some(error);
     }
     fn record_call_ai_retry(&mut self,seconds:Option<u64>,now:Instant){
@@ -672,9 +672,9 @@ impl Assistant {
         self.start_text_job(kind,input,context,None)
     }
     fn start_text_job(&mut self,kind:crate::call_ai::TextTask,input:String,context:String,review:Option<ReviewOwner>)->Result<(),String>{
-        if self.text_task.is_some(){return Err("Un lavoro testuale è già in corso; premi Stop per annullarlo.".into());}
-        if review.is_none()&&self.call_session.as_ref().is_some_and(|session|session.review_busy()){return Err("La domanda è già in elaborazione: attendi oppure premi Stop.".into());}
-        if context.len()>2048{return Err("Il contesto supera 2048 byte; accorcialo in Controlli.".into());}
+        if self.text_task.is_some(){return Err("A text task is already running; press Stop to cancel it.".into());}
+        if review.is_none()&&self.call_session.as_ref().is_some_and(|session|session.review_busy()){return Err("The question is already being processed: wait or press Stop.".into());}
+        if context.len()>2048{return Err("The context exceeds 2048 bytes; shorten it in Controls.".into());}
         self.task_epoch=self.task_epoch.wrapping_add(1);
         let worker=if let Some(owner)=review {
             let prepared=self.prepared_review.take().filter(|prepared|prepared.matches(owner.generation,kind,Instant::now()));
@@ -691,7 +691,7 @@ impl Assistant {
             worker
         };
         self.text_task=Some(TextJob{worker,kind,epoch:self.task_epoch,started:Instant::now(),review});
-        self.call_notice=Some(if review.is_some(){"Revisione e risposta in corso; le nuove frasi restano per il prossimo invio. Stop annulla."}else{"Richiesta AI testuale esplicita · Stop annulla. L'audio non viene avviato."}.into());
+        self.call_notice=Some(if review.is_some(){"Review and answer in progress; new sentences are kept for the next send. Stop cancels."}else{"Explicit AI text request · Stop cancels. Audio is not started."}.into());
         Ok(())
     }
 
@@ -736,9 +736,9 @@ impl Assistant {
         if job.started.elapsed()>Duration::from_secs(90){
             if review.is_some(){
                 self.record_call_ai_retry(snapshot.retry_after_seconds,Instant::now());
-                self.record_call_ai_error(snapshot.last_error.as_deref().unwrap_or("Tempo massimo del lavoro AI raggiunto; richiesta annullata."));
+                self.record_call_ai_error(snapshot.last_error.as_deref().unwrap_or("AI task time limit reached; request cancelled."));
                 let mut failed=snapshot;failed.last_error=self.call_ai_error.clone();self.call_ai_diagnostics=text_job_status(&failed);
-            }else{self.call_notice=Some("Tempo massimo del lavoro testuale raggiunto; richiesta annullata.".into());}
+            }else{self.call_notice=Some("Text task time limit reached; request cancelled.".into());}
             self.cancel_text_task();return;
         }
         if let Some(owner)=review{if !self.call_session.as_ref().is_some_and(|session|session.generation==owner.generation){self.cancel_text_task();return;}}
@@ -750,15 +750,15 @@ impl Assistant {
                     session.suggestion=text.clone();self.call_suggestion=text;
                     self.call_ai_error=None;self.call_ai_retry_at=None;
                     self.call_ai_diagnostics=text_job_status(&snapshot);
-                    self.call_notice=Some("Domanda riletta e risposta pronta. L'ascolto continua; Ctrl+Caps Lock invia la prossima domanda.".into());
+                    self.call_notice=Some("Question reviewed and answer ready. Listening continues; Ctrl+Caps Lock sends the next question.".into());
                 }else{
                     match kind{
                         crate::call_ai::TextTask::Summarize=>self.recap=text,
-                        crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("TRADUZIONE IT · ultima frase completata\r\n{text}"),
-                        crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("TRADUZIONE EN · ultima frase completata\r\n{text}"),
+                        crate::call_ai::TextTask::TranslateItalian=>self.translation=format!("ITALIAN TRANSLATION · last completed sentence\r\n{text}"),
+                        crate::call_ai::TextTask::TranslateEnglish=>self.translation=format!("ENGLISH TRANSLATION · last completed sentence\r\n{text}"),
                         _=>{},
                     }
-                    self.call_notice=Some("Elaborazione testuale completata. Il testo originale è conservato.".into());
+                    self.call_notice=Some("Text processing completed. The original text is kept.".into());
                 }
                 self.finish_text_task();
             }
@@ -770,18 +770,18 @@ impl Assistant {
     }
 
     fn start_call(&mut self, key: u64, context: String, vocabulary: String, with_ai: bool, language: CallLanguage) -> Result<(), String> {
-        if self.call_session.is_some() { return Err("Ascolto già in corso".into()); }
-        if context.len() > 2048 { return Err("Obiettivo della call troppo lungo".into()); }
+        if self.call_session.is_some() { return Err("Already listening".into()); }
+        if context.len() > 2048 { return Err("Call goal too long".into()); }
         crate::call_stt::validate_vocabulary(&vocabulary)?;
         self.cancel_text_task();
         let mut config = crate::call_stt::Configuration::discover()?;
         config.set_vocabulary(&vocabulary)?;
         if let Some(code)=language.stt_code(){config.language=code.into();}
-        let monitor = self.monitor.as_ref().ok_or("Rilevamento sessioni audio non disponibile")?;
+        let monitor = self.monitor.as_ref().ok_or("Audio session detection not available")?;
         monitor.confirm(key)?;
         let capture = match monitor.snapshot().capture {
             Some(capture) => capture,
-            None => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err("Conferma audio non disponibile".into()); }
+            None => { monitor.stop_capture(); self.audio = Some(monitor.snapshot()); return Err("Audio confirmation not available".into()); }
         };
         let session = match crate::call_session::CallSession::new(capture.generation, config, context.clone(), with_ai) {
             Ok(session) => session,
@@ -912,7 +912,7 @@ mod tests {
         assert!(assistant.call_view().suggestion.contains("subscription rejected on second review"));
         assert!(!assistant.call_view().suggestion.contains("previous successful answer"));
         let gate=assistant.call_ai_retry_at;assistant.stop_call();assert_eq!(assistant.call_ai_retry_at,gate);
-        assert!(assistant.request_call_review().unwrap_err().contains("attesa"));
+        assert!(assistant.request_call_review().unwrap_err().contains("wait"));
         assert!(assistant.text_task.is_none()&&assistant.prepared_review.is_none()&&assistant.server_start.is_none());
     }
     #[test]
@@ -957,12 +957,12 @@ mod tests {
 
     #[test]
     fn text_outputs_preserve_original_suggestion_and_stop_retains_text() {
-        let mut assistant=Assistant::new();assistant.call_transcript="Una frase.".into();assistant.call_suggestion="Risposta live".into();
-        assistant.translation="TRADUZIONE EN: A sentence.".into();assistant.recap="Punto principale".into();
+        let mut assistant=Assistant::new();assistant.call_transcript="One sentence.".into();assistant.call_suggestion="Live answer".into();
+        assistant.translation="ENGLISH TRANSLATION: A sentence.".into();assistant.recap="Punto principale".into();
         let before=assistant.task_epoch;assistant.stop_call();assert_ne!(before,assistant.task_epoch);
         let view=assistant.call_view();assert!(!view.listening && !view.task_busy);assert!(view.can_summarize && view.can_translate);
-        assert_eq!(view.transcript,"Una frase.");assert!(view.suggestion.contains("Risposta live")&&view.suggestion.contains("TRADUZIONE EN")&&view.suggestion.contains("RIEPILOGO"));
-        assert!(view.export_text.contains("Una frase."));
+        assert_eq!(view.transcript,"One sentence.");assert!(view.suggestion.contains("Live answer")&&view.suggestion.contains("ENGLISH TRANSLATION")&&view.suggestion.contains("SUMMARY"));
+        assert!(view.export_text.contains("One sentence."));
     }
 
     #[test]
@@ -1000,10 +1000,10 @@ mod tests {
         let mut assistant=Assistant::new();assistant.config.call_panel=true;
         assistant.call_transcript="New speech while the failed answer was running".into();
         assistant.call_suggestion="Old successful answer".into();
-        let cause="Codex non collegato: server locale non disponibile.";
+        let cause="Codex not connected: local server not available.";
         assistant.record_call_ai_error(cause);
         let failure=assistant.call_view();
-        assert!(failure.suggestion.starts_with(cause));assert!(failure.suggestion.contains("Premi Rispondi"));
+        assert!(failure.suggestion.starts_with(cause));assert!(failure.suggestion.contains("Press Answer"));
         assert!(!failure.suggestion.contains("Old successful answer"));assert!(failure.provider.contains(cause));
         assistant.action(OverlayAction::CallToolNotice("Another panel notice".into())).unwrap();
         assistant.request_notch_review(); // A rejected click must not hide the actual failure.
@@ -1016,18 +1016,18 @@ mod tests {
     #[test]
     fn review_failure_cause_is_bounded_and_details_retain_model_and_usage() {
         let mut assistant=Assistant::new();
-        let cause=format!("Errore\0\n{}","è🙂".repeat(1_000));
+        let cause=format!("Error\0\n{}","è🙂".repeat(1_000));
         assistant.record_call_ai_error(&cause);
         let stored=assistant.call_ai_error.as_deref().unwrap();
         assert!(stored.len()<=1024);assert!(stored.chars().all(|character|!character.is_control()));
-        assert!(stored.starts_with("Errore  "));
+        assert!(stored.starts_with("Error  "));
         let mut snapshot=crate::call_ai::AiSnapshot::default();
-        snapshot.model=Some("synthetic-model".into());snapshot.status="AI non disponibile".into();
+        snapshot.model=Some("synthetic-model".into());snapshot.status="AI not available".into();
         snapshot.requests=2;snapshot.input_tokens=Some(120);snapshot.output_tokens=Some(0);snapshot.last_error=Some(cause);
         let details=text_job_status(&snapshot);
-        assert!(details.contains("synthetic-model")&&details.contains("2 richieste")&&details.contains("120 in/0 out"));
+        assert!(details.contains("synthetic-model")&&details.contains("2 requests")&&details.contains("120 in/0 out"));
         assert!(details.ends_with(stored));assert!(assistant.call_view().suggestion.starts_with(stored));
-        snapshot.last_error=None;assert!(!text_job_status(&snapshot).contains("Errore:"));
+        snapshot.last_error=None;assert!(!text_job_status(&snapshot).contains("Error:"));
         assert!(!bounded_ai_error("\0\n\t").is_empty());
     }
     #[test]
@@ -1039,7 +1039,7 @@ mod tests {
         assistant.stop_call();
         assert!(call_ai_retry_remaining(assistant.call_ai_retry_at,Instant::now()).unwrap()>=90);
         assert!(assistant.call_ai_error.is_none());
-        assert!(assistant.call_view().suggestion.contains("Attendi"),"A cleared error in a new session cannot hide the service countdown");
+        assert!(assistant.call_view().suggestion.contains("Wait"),"A cleared error in a new session cannot hide the service countdown");
         let deadline=assistant.call_ai_retry_at;assistant.stop_call();assert_eq!(assistant.call_ai_retry_at,deadline);
         assert!(assistant.text_task.is_none()&&assistant.monitor.is_none());
     }
@@ -1052,33 +1052,33 @@ mod tests {
         assert_eq!(call_ai_retry_remaining(Some(retry_at),retry_at),None);
         assert_eq!(call_ai_retry_remaining(Some(retry_at),retry_at+Duration::from_secs(1)),None);
         assert_eq!(call_ai_retry_remaining(None,now),None);
-        let cause="Codex è temporaneamente al completo.";
+        let cause="Codex is temporarily full.";
         let waiting=call_ai_failure_message(cause,Some(91));
-        assert!(waiting.starts_with(cause)&&waiting.contains("Attendi 91 s"));
-        assert!(!waiting.contains("Premi Rispondi per riprovare"));
-        assert!(call_ai_failure_message(cause,None).contains("Premi Rispondi per riprovare"));
+        assert!(waiting.starts_with(cause)&&waiting.contains("Wait 91 s"));
+        assert!(!waiting.contains("Press Answer to retry"));
+        assert!(call_ai_failure_message(cause,None).contains("Press Answer to retry"));
     }
     #[test]
     fn service_retry_cannot_be_shortened_by_stop_or_rejected_requests_and_expiry_reopens_gate() {
         let now=Instant::now();let mut assistant=Assistant::new();assistant.config.call_panel=true;
         assistant.call_transcript="New speech remains available for the next question".into();
         assistant.record_call_ai_retry(Some(91),now);let retry_at=assistant.call_ai_retry_at;
-        assistant.record_call_ai_error("Codex è temporaneamente al completo.");
+        assistant.record_call_ai_error("Codex is temporarily full.");
         assistant.record_call_ai_retry(Some(60),now+Duration::from_secs(1));
         assistant.record_call_ai_retry(None,now+Duration::from_secs(2));
         assert_eq!(assistant.call_ai_retry_at,retry_at);
         let blocked=assistant.request_call_review().unwrap_err();
-        assert!(blocked.contains("attesa")&&blocked.contains("non viene inviata"));
+        assert!(blocked.contains("wait")&&blocked.contains("is not sent"));
         assistant.request_notch_review();assistant.stop_call();
         assert_eq!(assistant.call_ai_retry_at,retry_at);
-        assert!(assistant.call_view().suggestion.contains("Attendi"));assert!(!assistant.call_view().can_review);
+        assert!(assistant.call_view().suggestion.contains("Wait"));assert!(!assistant.call_view().can_review);
         assert_eq!(assistant.call_transcript,"New speech remains available for the next question");
         assert!(assistant.text_task.is_none()&&assistant.monitor.is_none()&&assistant.server_start.is_none());
         // Expiry removes only the service gate: explicit AI/audio consent is
         // still required, and no retry is started merely by the clock elapsing.
         assistant.call_ai_retry_at=Instant::now().checked_sub(Duration::from_secs(1));
-        let expired=assistant.request_call_review().unwrap_err();assert!(expired.contains("Avvia prima Trascrivi + AI"));
-        assert!(assistant.call_view().suggestion.contains("Premi Rispondi per riprovare"));
+        let expired=assistant.request_call_review().unwrap_err();assert!(expired.contains("Start Transcribe + AI in Controls first"));
+        assert!(assistant.call_view().suggestion.contains("Press Answer to retry"));
         assert!(assistant.text_task.is_none()&&assistant.call_session.is_none());
     }
     #[test]
@@ -1089,8 +1089,8 @@ mod tests {
             generation:1,key:2,label:"PRIVATE WINDOW LABEL".into(),pid:30,teams_root:Some((10,20)),output:None,state:crate::call_audio::CapturePhase::Listening,
         }),input_health:crate::call_audio::InputHealth{packets:10,peak_max:123,silent_packets:4,..Default::default()},session_peak_max:Some(456),..Default::default()});
         let info=audio_diagnostics(assistant.audio.as_ref().unwrap());
-        assert!(info.contains("sessione 30")&&info.contains("catturato 10"));
-        assert!(info.contains("PCM 123")&&info.contains("sorgente 456"));assert!(!info.contains("PRIVATE"));
+        assert!(info.contains("session process 30")&&info.contains("captured process 10"));
+        assert!(info.contains("PCM 123")&&info.contains("source 456"));assert!(!info.contains("PRIVATE"));
         assistant.stop_call();assistant.audio=None;
         assert_eq!(assistant.last_audio_diagnostics,info);assert!(assistant.call_view().provider.contains(&info));
     }
@@ -1156,6 +1156,6 @@ mod tests {
         assert_eq!(view.question.unwrap().questions[0].options, ["A"]);
         assistant.codex.threads[0].questions[0].questions[0].is_secret = true;
         let view = assistant.dashboard(); assert!(view.question.is_none());
-        assert!(view.approval_notice.unwrap().contains("riservato"));
+        assert!(view.approval_notice.unwrap().contains("private field"));
     }
 }

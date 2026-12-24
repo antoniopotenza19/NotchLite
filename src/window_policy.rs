@@ -40,14 +40,14 @@ pub fn status_text() -> String {
     STATE.with(|state| {
         let state=state.borrow();
         if state.last_error || state.windows.values().any(|v| matches!(v,Attempt::Failed)) {
-            "Cattura: esclusione non applicata a una finestra".into()
-        } else if !state.policy.exclude_capture { "Cattura: esclusione disattivata".into() }
+            "Capture: exclusion not applied to a window".into()
+        } else if !state.policy.exclude_capture { "Capture: exclusion off".into() }
         else {
             let requested=state.windows.values().filter(|v| matches!(v,Attempt::Requested { .. })).count();
             let verified=state.windows.values().filter(|v| matches!(v,Attempt::Requested { readback:true })).count();
-            if requested == 0 { "Cattura: esclusione in attesa della finestra".into() }
-            else if requested == verified { format!("Cattura: richiesta Windows verificata ({requested})") }
-            else { format!("Cattura: richiesta accettata da Windows ({requested})") }
+            if requested == 0 { "Capture: exclusion waiting for the window".into() }
+            else if requested == verified { format!("Capture: Windows request verified ({requested})") }
+            else { format!("Capture: request accepted by Windows ({requested})") }
         }
     })
 }

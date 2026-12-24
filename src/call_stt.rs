@@ -19,10 +19,10 @@ const PROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 /// Session-only spelling hints. Never truncate a term or accept line/control data.
 pub fn validate_vocabulary(value: &str) -> Result<(), String> {
     if value.len() > MAX_VOCABULARY_BYTES {
-        return Err("Il glossario supera 512 byte UTF-8: accorcialo prima di avviare.".into());
+        return Err("The glossary exceeds 512 UTF-8 bytes: shorten it before starting.".into());
     }
     if value.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
-        return Err("Il glossario deve stare su una riga, senza caratteri di controllo.".into());
+        return Err("The glossary must fit on one line, without control characters.".into());
     }
     Ok(())
 }
@@ -92,10 +92,10 @@ impl Configuration {
     pub fn profile_label(&self) -> String {
         let name=match self.model.file_name().and_then(|v|v.to_str()).unwrap_or("") {
             "ggml-large-v3-turbo-q5_0.bin"=>"Turbo Q5_0", "ggml-small-q5_1.bin"=>"Small Q5_1",
-            "ggml-base-q5_1.bin"=>"Base Q5_1", "ggml-tiny-q5_1.bin"=>"Tiny Q5_1", _=>"locale",
+            "ggml-base-q5_1.bin"=>"Base Q5_1", "ggml-tiny-q5_1.bin"=>"Tiny Q5_1", _=>"local",
         };
-        let backend=match self.backend {Backend::Cpu=>format!("CPU {}t",self.threads),Backend::Vulkan{device}=>format!("Vulkan {device} richiesto")};
-        let vocabulary=if self.vocabulary.is_empty(){String::new()}else{format!(" · glossario {} byte",self.vocabulary.len())};
+        let backend=match self.backend {Backend::Cpu=>format!("CPU {}t",self.threads),Backend::Vulkan{device}=>format!("Vulkan {device} requested")};
+        let vocabulary=if self.vocabulary.is_empty(){String::new()}else{format!(" · glossary {} bytes",self.vocabulary.len())};
         format!("Whisper {name} · {} · {backend}{}{vocabulary}",self.language,if self.vad_model.is_some(){" · VAD"}else{""})
     }
     fn validate(&self) -> Result<(), String> {
@@ -411,7 +411,7 @@ fn transcribe(shared: &Shared, config: &Configuration, job: &Job) -> Result<Stri
                 let _ = child.kill();
                 // Keep ownership until reaped; cleanup happens on this worker, never UI.
                 let _ = child.wait();
-                return Err(if shared.cancelled(job.epoch) { "Transcription cancelled" } else if gpu_failed {"GPU Vulkan non inizializzata: usa Small CPU o verifica il dispositivo. Nessun ripiego CPU automatico."} else { "Local transcription exceeded 30 seconds" }.into());
+                return Err(if shared.cancelled(job.epoch) { "Transcription cancelled" } else if gpu_failed {"Vulkan GPU not initialized: use Small CPU or check the device. No automatic CPU fallback."} else { "Local transcription exceeded 30 seconds" }.into());
             }
             match slot.as_mut().ok_or("Transcription process unavailable")?.try_wait() {
                 Ok(Some(status)) => { *slot = None; Some(status) }
@@ -430,7 +430,7 @@ fn transcribe(shared: &Shared, config: &Configuration, job: &Job) -> Result<Stri
     if let Some(receipt)=&mut gpu {
         receipt.join();
         if !text.trim().is_empty() && !receipt.confirmed.load(Ordering::Acquire) {
-            return Err("Il runtime non ha confermato il calcolo sul dispositivo Vulkan richiesto; nessun risultato CPU presentato come GPU.".into());
+            return Err("The runtime did not confirm computing on the requested Vulkan device; no CPU result is presented as GPU.".into());
         }
     }
     Ok(text.trim().to_owned())

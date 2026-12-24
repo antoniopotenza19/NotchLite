@@ -775,7 +775,7 @@ impl App {
                     let color = if enabled { theme::accent() } else { theme::text_dim() };
                     ctx.fill_rect(button, 10.0, fill);
                     ctx.stroke_rect(button, 10.0, color.with_alpha(0.45), 0.7, false);
-                    ctx.text(if busy { "Attendi…" } else { "Rispondi" }, button,
+                    ctx.text(if busy { "Wait…" } else { "Answer" }, button,
                         TextStyle::new(11.0, Weight::Semibold, color).align(Align::Center));
                 }
 
@@ -1217,7 +1217,7 @@ impl App {
     fn quick_action_result(&self, result: std::result::Result<(), String>) {
         if let Err(body) = result {
             worker::peek(Peek { icon: "\u{E946}".into(), emoji: false, accent: theme::warn(),
-                title: "Azioni rapide".into(), body, seconds: 6.0 });
+                title: "Quick actions".into(), body, seconds: 6.0 });
         }
     }
 
@@ -1225,7 +1225,7 @@ impl App {
         // Native modal menus/dialogs retain the APP borrow. Do not starve PCM
         // draining while capture is active; direct Call/Focus remain usable.
         if action.requires_idle_audio() && self.assistant.call_capture_active() {
-            self.quick_action_result(Err("Ferma l’ascolto prima di aprire o cambiare la cartella Coding.".into()));
+            self.quick_action_result(Err("Stop listening before opening or changing the Coding folder.".into()));
             return;
         }
         self.cancel_collapse();
@@ -1236,7 +1236,7 @@ impl App {
                 if let Some(index) = self.page_ids.iter().position(|id| *id == "focus") {
                     self.go_to(index);
                     Ok(())
-                } else { Err("Abilita il modulo Focus nelle impostazioni della notch.".into()) }
+                } else { Err("Turn on the Focus module in the notch settings.".into()) }
             }
         };
         self.quick_action_result(result);
@@ -1247,7 +1247,7 @@ impl App {
 
     fn show_quick_actions(&mut self) {
         if self.assistant.call_capture_active() {
-            self.quick_action_result(Err("Ferma l’ascolto prima di aprire il menu. I pulsanti Call e Focus restano disponibili.".into()));
+            self.quick_action_result(Err("Stop listening before opening the menu. The Call and Focus buttons stay available.".into()));
             return;
         }
         self.cancel_collapse();
@@ -1282,7 +1282,7 @@ impl App {
             let _ = AppendMenuW(menu, if policy.tray_only { MF_STRING|MF_CHECKED } else { MF_STRING }, MENU_TRAY_ONLY, w!("Tray only"));
             let _ = AppendMenuW(menu, if policy.exclude_capture { MF_STRING|MF_CHECKED } else { MF_STRING }, MENU_CAPTURE, w!("Exclude from capture"));
             if self.capture_error.is_some() {
-                let _=AppendMenuW(menu,MF_STRING|MF_GRAYED,0,w!("Esclusione non disponibile: finestra nascosta"));
+                let _=AppendMenuW(menu,MF_STRING|MF_GRAYED,0,w!("Exclusion not available: window hidden"));
             }
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             let _ = AppendMenuW(menu, MF_STRING, MENU_EXIT, w!("Exit"));
@@ -1455,7 +1455,7 @@ fn remove_tray_icon(hwnd: HWND) {
 }
 
 fn update_tray_tip(hwnd: HWND, blocked: bool) {
-    let label=if blocked { "NotchLite: esclusione cattura non disponibile. Usa il menu dell'icona." } else { "NotchLite" };
+    let label=if blocked { "NotchLite: capture exclusion not available. Use the icon menu." } else { "NotchLite" };
     let mut data=NOTIFYICONDATAW { cbSize:std::mem::size_of::<NOTIFYICONDATAW>() as u32,
         hWnd:hwnd,uID:1,uFlags:NIF_TIP,..Default::default() };
     for (target,unit) in data.szTip.iter_mut().zip(label.encode_utf16()) { *target=unit; }

@@ -34,8 +34,8 @@ pub enum InputSignal { #[default] Waiting, Receiving, Silent, NoPackets }
 pub struct InputHealth { pub packets:u64, pub samples:u64, pub peak:u16, pub peak_max:u16, pub silent_packets:u64, pub signal:InputSignal }
 impl InputHealth {
     pub fn warning(self)->Option<&'static str> {match self.signal {
-        InputSignal::NoPackets=>Some("Nessun audio ricevuto dalla sorgente scelta. Verifica l'app o l'uscita nei Controlli; Stop e nuova conferma per cambiarla."),
-        InputSignal::Silent=>Some("Campioni audio silenziosi da almeno 12 secondi. Se senti la voce, verifica i livelli nei Controlli. Puoi scegliere esplicitamente l’uscita che stai ascoltando dopo Stop e nuova conferma."),
+        InputSignal::NoPackets=>Some("No audio received from the chosen source. Check the app or the output in Controls; press Stop and confirm again to change it."),
+        InputSignal::Silent=>Some("Silent audio samples for at least 12 seconds. If you can hear the voice, check the levels in Controls. After Stop and a new confirmation you can explicitly choose the output you are listening to."),
         _=>None,
     }}
 }
@@ -240,24 +240,24 @@ fn diagnostic_request(args:&[std::ffi::OsString])->Result<Option<DiagnosticReque
     let Some(first)=args.first().and_then(|arg|arg.to_str()) else{return Ok(None)};
     if !matches!(first,"--call-audio-check"|"--call-output-list"|"--call-output-check"){return Ok(None);}
     if first!="--call-output-check"{
-        if args.len()!=1{return Err("La diagnostica metadati non accetta altri argomenti".into());}
+        if args.len()!=1{return Err("Metadata diagnostics accept no other arguments".into());}
         return Ok(Some(if first=="--call-output-list"{DiagnosticRequest::Outputs}else{DiagnosticRequest::Counts}));
     }
     let mut id=None;let mut seconds=None;let mut index=1;
     while index<args.len(){
-        let flag=args[index].to_str().ok_or("Argomento non Unicode")?;
-        let value=args.get(index+1).and_then(|arg|arg.to_str()).ok_or("Valore diagnostico mancante")?;
+        let flag=args[index].to_str().ok_or("Argument is not Unicode")?;
+        let value=args.get(index+1).and_then(|arg|arg.to_str()).ok_or("Missing diagnostic value")?;
         match flag{
             "--output-id" if id.is_none()=>{
-                if value.is_empty()||value.encode_utf16().count()>1024||value.contains('\0'){return Err("Identità uscita non valida".into());}
+                if value.is_empty()||value.encode_utf16().count()>1024||value.contains('\0'){return Err("Invalid output identity".into());}
                 id=Some(value.to_string());
             },
-            "--seconds" if seconds.is_none()=>{let value=value.parse::<u64>().map_err(|_|"Durata non valida")?;if !(2..=30).contains(&value){return Err("La prova dura da 2 a 30 secondi".into());}seconds=Some(value);},
-            _=>return Err("Usa --call-output-check --output-id ID [--seconds 2..30]; niente dispositivo implicito".into()),
+            "--seconds" if seconds.is_none()=>{let value=value.parse::<u64>().map_err(|_|"Invalid duration")?;if !(2..=30).contains(&value){return Err("The check lasts from 2 to 30 seconds".into());}seconds=Some(value);},
+            _=>return Err("Use --call-output-check --output-id ID [--seconds 2..30]; no implicit device".into()),
         }
         index+=2;
     }
-    Ok(Some(DiagnosticRequest::OutputLevel{id:id.ok_or("Specifica --output-id dalla lista; nessuna uscita viene scelta automaticamente")?,seconds:seconds.unwrap_or(10)}))
+    Ok(Some(DiagnosticRequest::OutputLevel{id:id.ok_or("Give --output-id from the list; no output is chosen automatically")?,seconds:seconds.unwrap_or(10)}))
 }
 /// Metadata checks never confirm. The separate level command requires an exact
 /// output ID and bounded duration; it keeps only numeric counters, without STT.
@@ -283,7 +283,7 @@ pub fn run_diagnostic()->Result<bool,String> {
             println!("{}",serde_json::json!({"outputs":devices,"metadataError":snapshot.last_error,"audioCapture":false,"microphoneOpened":false,"guiOpened":false}));
         },
         DiagnosticRequest::OutputLevel{id,seconds}=>{
-            let target=snapshot.candidates.iter().find(|target|target.output.as_deref()==Some(id.as_str())).ok_or("L'uscita esatta non è disponibile; ripeti la lista, senza cambio automatico")?;
+            let target=snapshot.candidates.iter().find(|target|target.output.as_deref()==Some(id.as_str())).ok_or("The exact output is not available; list the outputs again, no automatic change")?;
             let key=target.key;let label=target.label.clone();monitor.confirm(key)?;
             let began=Instant::now();let mut health=InputHealth::default();let mut listening=false;let mut failure=None;
             while began.elapsed()<Duration::from_secs(seconds){
@@ -293,12 +293,12 @@ pub fn run_diagnostic()->Result<bool,String> {
                 match current.capture.as_ref().map(|capture|capture.state){
                     Some(CapturePhase::Listening)=>listening=true,
                     Some(CapturePhase::Starting)=>{},
-                    _=>{failure=Some(current.last_error.unwrap_or_else(||"L'uscita selezionata è stata arrestata".into()));break;},
+                    _=>{failure=Some(current.last_error.unwrap_or_else(||"The selected output was stopped".into()));break;},
                 }
                 thread::sleep(Duration::from_millis(20));
             }
             monitor.stop_capture();drop(monitor);
-            if !listening&&failure.is_none(){failure=Some("La cattura non è diventata pronta entro il limite della prova".into());}
+            if !listening&&failure.is_none(){failure=Some("The capture was not ready within the time limit of the check".into());}
             println!("{}",serde_json::json!({"selectedOutput":label,"requestedSeconds":seconds,"elapsedMillis":began.elapsed().as_millis(),
                 "completed":failure.is_none(),"error":failure,"listeningObserved":listening,
                 "packets":health.packets,"samples":health.samples,"peakPcm":health.peak_max,"silentPackets":health.silent_packets,

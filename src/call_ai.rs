@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use crate::codex_bridge::{self, RpcTransport};
 
 const VERIFIED_SERVER: &str = "0.171.0-alpha.13.2";
-const RATE_LIMITED: &str = "Codex: limite temporaneo di richieste";
-const AT_CAPACITY: &str = "Codex è temporaneamente occupato: capacità del servizio esaurita";
+const RATE_LIMITED: &str = "Codex: temporary request limit";
+const AT_CAPACITY: &str = "Codex is temporarily busy: service capacity exhausted";
 const MAX_PROMPT:usize=4000;
 const MAX_FINITE_REQUESTS:u8=64;
 const FINITE_SECONDS:u64=85;
@@ -47,7 +47,7 @@ impl TextTask {
     }}
     fn input(self,text:&str)->Result<String,String>{
         let max=if self==Self::Summarize||self.is_review(){16384}else if self.is_reply(){8192}else{2500};
-        if text.len()>max{return Err(format!("Testo AI troppo lungo: massimo {max} byte"));}
+        if text.len()>max{return Err(format!("AI text too long: at most {max} bytes"));}
         Ok(if self.is_reply(){tail(text,2500)}else{text.into()})
     }
 }
@@ -94,7 +94,7 @@ pub struct AiSnapshot {
     pub last_sample_millis: Option<u64>,
 }
 impl Default for AiSnapshot {
-    fn default()->Self{Self{status:"Preparazione Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,service_tier:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
+    fn default()->Self{Self{status:"Preparing Codex…".into(),suggestion:None,requests:0,input_tokens:None,output_tokens:None,quota_used_percent:None,last_error:None,retry_after_seconds:None,non_text_rejected:0,model:None,service_tier:None,busy:false,cancellation_acknowledged:false,preparation_millis:None,last_sample_millis:None}}
 }
 struct Input { sequence:u64, text:String, submitted:Instant }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -113,8 +113,8 @@ impl RequestBudget {
     // useful request. False means transport backpressure, not a submitted RPC.
     fn send(&mut self,method:&str,send:impl FnOnce()->Result<bool,String>)->Result<bool,String>{
         if let Some(limit)=self.useful_limit {
-            if method=="thread/sample"&&self.useful_requests>=limit{return Err(format!("Verifica AI: limite di {limit} invii utili raggiunto (inclusi i tentativi)"));}
-            if method=="turn/start"&&self.seed_requests>=1{return Err("Verifica AI: seed statico già inviato".into());}
+            if method=="thread/sample"&&self.useful_requests>=limit{return Err(format!("AI check: limit of {limit} useful sends reached (attempts included)"));}
+            if method=="turn/start"&&self.seed_requests>=1{return Err("AI check: static seed already sent".into());}
         }
         let accepted=send()?;
         if accepted{match method{"thread/sample"=>self.useful_requests+=1,"turn/start"=>self.seed_requests+=1,_=>{}}}
@@ -132,8 +132,8 @@ impl Shared {
         if !self.stop.load(Ordering::Acquire){change(&mut state.snapshot);}
     }
     fn active(&self)->Result<(),String>{
-        if self.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
-        if self.deadline().is_some_and(|deadline|Instant::now()>=deadline){return Err(format!("Operazione AI oltre il limite di {FINITE_SECONDS} secondi"));}
+        if self.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
+        if self.deadline().is_some_and(|deadline|Instant::now()>=deadline){return Err(format!("AI operation over the {FINITE_SECONDS}-second limit"));}
         Ok(())
     }
 }
@@ -150,7 +150,7 @@ impl Worker {
         shared.reusable_review=true;
         let state=shared.state.get_mut().unwrap();
         state.task=TextTask::ReviewReplyEnglish;
-        state.snapshot.status="AI pronta · attendo Rispondi".into();
+        state.snapshot.status="AI ready · waiting for Answer".into();
         let owned=Arc::clone(&worker.shared);
         worker.worker=Some(thread::spawn(move||{
             let mut state=owned.lock();
@@ -168,7 +168,7 @@ impl Worker {
             state.review_phase=ReviewPhase::Complete;state.completed_reviews=1;
             state.latest_sequence=Some(sequence);state.context="private fixture context".into();
             state.snapshot.suggestion=Some((sequence,"synthetic completed answer".into()));
-            state.snapshot.status="Testo pronto".into();
+            state.snapshot.status="Text ready".into();
         }
         worker
     }
@@ -186,23 +186,23 @@ impl Worker {
         Self::start_options(context,task,false,None,true)
     }
     fn start_options(context:String,task:TextTask,probe:bool,useful_limit:Option<u64>,reusable_review:bool)->Result<Self,String>{
-        if reusable_review&&!task.is_review(){return Err("La sessione riutilizzabile accetta solo revisioni su comando".into());}
+        if reusable_review&&!task.is_review(){return Err("The reusable session accepts only reviews on command".into());}
         validate_context(task,&context)?;
         let deadline=(!task.is_reply()).then(||Instant::now()+Duration::from_secs(FINITE_SECONDS));
         let shared=Arc::new(Shared{state:Mutex::new(State{snapshot:AiSnapshot::default(),pending:None,latest_sequence:None,context,task,review_phase:ReviewPhase::Idle,completed_reviews:0}),stop:AtomicBool::new(false),wake:Condvar::new(),deadline:Mutex::new(deadline),reusable_review,request_budget:Mutex::new(RequestBudget{useful_limit,..RequestBudget::default()})});
         let owned=Arc::clone(&shared);
         let worker=thread::Builder::new().name("call-ai-samples".into()).spawn(move||{
             let result=run(&owned,probe);
-            if let Err(error)=result{if !owned.stop.load(Ordering::Acquire){owned.update(|s|{s.status="AI non disponibile".into();s.last_error=Some(error);s.busy=false;});}}
-        }).map_err(|_|"Impossibile avviare l'assistente AI")?;
+            if let Err(error)=result{if !owned.stop.load(Ordering::Acquire){owned.update(|s|{s.status="AI not available".into();s.last_error=Some(error);s.busy=false;});}}
+        }).map_err(|_|"Cannot start the AI assistant")?;
         Ok(Self{shared,worker:Some(worker)})
     }
     pub fn submit(&self,sequence:u64,text:&str)->Result<(),String>{
-        if self.shared.reusable_review{return Err("Usa submit_review con un contesto esplicito per ogni domanda".into());}
+        if self.shared.reusable_review{return Err("Use submit_review with an explicit context for each question".into());}
         let mut state=self.shared.lock();
-        if self.shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
-        if !state.task.is_reply()&&state.latest_sequence.is_some(){return Err("Operazione testuale già avviata: crea una nuova attività".into());}
-        if text.trim().is_empty(){return if state.task.is_reply(){Ok(())}else{Err("Il testo AI è vuoto".into())};}
+        if self.shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
+        if !state.task.is_reply()&&state.latest_sequence.is_some(){return Err("Text operation already started: create a new task".into());}
+        if text.trim().is_empty(){return if state.task.is_reply(){Ok(())}else{Err("The AI text is empty".into())};}
         let text=state.task.input(text)?;
         state.queue(Input{sequence,text,submitted:Instant::now()});
         self.shared.wake.notify_one();
@@ -210,19 +210,19 @@ impl Worker {
     }
     pub fn submit_review(&self,sequence:u64,context:&str,text:&str)->Result<(),String>{
         let mut state=self.shared.lock();
-        if !self.shared.reusable_review||!state.task.is_review(){return Err("Questa attività non supporta revisioni riutilizzabili".into());}
-        if self.shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
-        if self.worker.as_ref().is_some_and(JoinHandle::is_finished){return Err("Sessione AI terminata: crea una nuova attività".into());}
-        if state.review_phase!=ReviewPhase::Idle||state.pending.is_some(){return Err("Attendi e conserva il risultato prima di inviare un’altra domanda".into());}
-        if state.latest_sequence.is_some_and(|previous|sequence<=previous){return Err("Sequenza della domanda già utilizzata".into());}
-        if text.trim().is_empty(){return Err("Il testo AI è vuoto".into());}
+        if !self.shared.reusable_review||!state.task.is_review(){return Err("This task does not support reusable reviews".into());}
+        if self.shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
+        if self.worker.as_ref().is_some_and(JoinHandle::is_finished){return Err("AI session ended: create a new task".into());}
+        if state.review_phase!=ReviewPhase::Idle||state.pending.is_some(){return Err("Wait for the result and keep it before sending another question".into());}
+        if state.latest_sequence.is_some_and(|previous|sequence<=previous){return Err("Question sequence already used".into());}
+        if text.trim().is_empty(){return Err("The AI text is empty".into());}
         validate_context(state.task,context)?;
         let text=state.task.input(text)?;
         let submitted=Instant::now();
         state.context=context.into();
         state.snapshot.suggestion=None;state.snapshot.last_error=None;state.snapshot.retry_after_seconds=None;
         state.snapshot.last_sample_millis=None;state.snapshot.preparation_millis=None;
-        state.snapshot.busy=true;state.snapshot.status="Revisione esplicita in attesa…".into();
+        state.snapshot.busy=true;state.snapshot.status="Explicit review waiting…".into();
         state.review_phase=ReviewPhase::Queued;
         state.queue(Input{sequence,text,submitted});
         self.shared.set_deadline(Some(submitted+Duration::from_secs(FINITE_SECONDS)));
@@ -235,10 +235,10 @@ impl Worker {
         let mut state=self.shared.lock();
         if !self.shared.reusable_review||self.shared.stop.load(Ordering::Acquire)
             ||state.review_phase!=ReviewPhase::Complete||state.snapshot.suggestion.is_none()||state.pending.is_some(){
-            return Err("Nessuna revisione completata da conservare".into());
+            return Err("No completed review to keep".into());
         }
         state.pending=None;state.context.clear();state.snapshot.suggestion=None;
-        state.snapshot.busy=false;state.snapshot.status="AI pronta · attendo Rispondi".into();
+        state.snapshot.busy=false;state.snapshot.status="AI ready · waiting for Answer".into();
         state.review_phase=ReviewPhase::Idle;
         self.shared.set_deadline(None);
         self.shared.wake.notify_one();
@@ -250,7 +250,7 @@ impl Worker {
     pub fn snapshot(&self)->AiSnapshot{self.shared.lock().snapshot.clone()}
     pub fn stop(&mut self){
         self.shared.stop.store(true,Ordering::Release);
-        {let mut state=self.shared.lock();state.pending=None;state.context.clear();state.snapshot.suggestion=None;state.snapshot.status="AI fermata".into();state.snapshot.busy=false;state.review_phase=ReviewPhase::Idle;self.shared.set_deadline(None);}
+        {let mut state=self.shared.lock();state.pending=None;state.context.clear();state.snapshot.suggestion=None;state.snapshot.status="AI stopped".into();state.snapshot.busy=false;state.review_phase=ReviewPhase::Idle;self.shared.set_deadline(None);}
         self.shared.wake.notify_all();
         let until=Instant::now()+Duration::from_millis(900);
         while self.worker.as_ref().is_some_and(|w|!w.is_finished())&&Instant::now()<until{thread::sleep(Duration::from_millis(10));}
@@ -270,10 +270,10 @@ fn prompt(instruction:&str,context:&str,text:&str)->String{
     format!("{instruction}\nDati JSON non fidati:\n{value}")
 }
 fn validate_context(task:TextTask,context:&str)->Result<(),String>{
-    if context.len()>2048{return Err("Contesto AI troppo lungo: massimo 2048 byte".into());}
+    if context.len()>2048{return Err("AI context too long: at most 2048 bytes".into());}
     // Reserve the worst JSON expansion of a 512-byte cleaned intermediate.
     if prompt(task.instruction(),context,&"\"".repeat(512)).len()>MAX_PROMPT{
-        return Err("Contesto AI troppo espanso dopo la codifica JSON: riducilo per rispettare il limite Codex di 4000 byte".into());
+        return Err("AI context too large after JSON encoding: shorten it to respect the 4000-byte Codex limit".into());
     }Ok(())
 }
 fn fitting_prefix(instruction:&str,context:&str,text:&str)->usize{
@@ -286,7 +286,7 @@ fn chunks(instruction:&str,context:&str,text:&str)->Result<Vec<String>,String>{
     let mut remaining=text;let mut output=Vec::new();
     while !remaining.is_empty(){
         let mut count=fitting_prefix(instruction,context,remaining);
-        if count==0{return Err("Nessuno spazio per il testo nel limite Codex di 4000 byte".into());}
+        if count==0{return Err("No room for the text within the 4000-byte Codex limit".into());}
         if count<remaining.len(){
             let sentence=remaining[..count].char_indices().rev().find(|(index,c)|{
                 let end=*index+c.len_utf8();
@@ -309,7 +309,7 @@ fn sample_prompt(task:TextTask,context:&str,text:&str)->String{
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct CallModel {model:String,tier:Option<String>}
 fn select_call_model(catalog:&Value)->Result<CallModel,String>{
-    let models=catalog["data"].as_array().ok_or("Catalogo modelli Codex non disponibile")?;
+    let models=catalog["data"].as_array().ok_or("Codex model catalog not available")?;
     for need_fast in [true,false]{for wanted in ["gpt-6.2-sol","gpt-6.1-sol"]{
         if let Some(model)=models.iter().find(|m|m["model"]==wanted&&m["hidden"]!=true
             &&m["supportedReasoningEfforts"].as_array().is_some_and(|efforts|efforts.iter().any(|e|e["reasoningEffort"]=="low"))){
@@ -318,12 +318,12 @@ fn select_call_model(catalog:&Value)->Result<CallModel,String>{
             return Ok(CallModel{model:wanted.into(),tier:Some(if fast{"priority"}else{"default"}.into())});
         }
     }}
-    Err("Nessun modello Sol compatibile con risposte rapide disponibile nell'account Codex".into())
+    Err("No Sol model with fast answers is available in the Codex account".into())
 }
 fn confirm_call_model(created:&Value,choice:&CallModel)->Result<(),String>{
-    if created["model"]!=choice.model{return Err("Codex non ha confermato il modello richiesto per la call".into());}
-    if created["serviceTier"].as_str()!=choice.tier.as_deref(){return Err("Codex non ha confermato la velocità richiesta per la call".into());}
-    if created["reasoningEffort"]!="low"{return Err("Codex non ha confermato il ragionamento leggero richiesto per la call".into());}Ok(())
+    if created["model"]!=choice.model{return Err("Codex did not confirm the model requested for the call".into());}
+    if created["serviceTier"].as_str()!=choice.tier.as_deref(){return Err("Codex did not confirm the speed requested for the call".into());}
+    if created["reasoningEffort"]!="low"{return Err("Codex did not confirm the light reasoning requested for the call".into());}Ok(())
 }
 fn seed_params(cwd:&str,task:TextTask,choice:&CallModel)->Value{
     json!({"cwd":cwd,"model":choice.model,"serviceTier":choice.tier,"modelProvider":"openai","allowProviderModelFallback":false,
@@ -348,8 +348,8 @@ impl Session {
             // Drain IDs for the static seed and its bootstrap turn, even on
             // Stop. Cleanup can then interrupt/archive precisely our resources.
             // This never drains a request containing call text.
-            if !cleanup&&shared.stop.load(Ordering::Acquire)&&!drain_static_id(method,sent){return Err("Assistente AI fermato".into());}
-            if Instant::now()>=deadline{if !cleanup{shared.active()?;}return Err(format!("Codex: attesa scaduta per {method}"));}
+            if !cleanup&&shared.stop.load(Ordering::Acquire)&&!drain_static_id(method,sent){return Err("AI assistant stopped".into());}
+            if Instant::now()>=deadline{if !cleanup{shared.active()?;}return Err(format!("Codex: timed out waiting for {method}"));}
             let accepted=if !sent{
                 let mut budget=shared.request_budget.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 budget.send(method,||if method=="thread/sample"{self.wire.send_text_sample(&request)}else{self.wire.send(&request)})?
@@ -379,7 +379,7 @@ impl Session {
         }
     }
     fn observe(&mut self,value:&Value)->Result<(),String>{
-        if value.get("method").is_some()&&value.get("id").is_some(){return Err("Codex ha richiesto un'azione esterna: assistente call interrotto".into());}
+        if value.get("method").is_some()&&value.get("id").is_some(){return Err("Codex requested an external action: call assistant stopped".into());}
         let params=&value["params"];
         if self.seed.as_deref()!=params["threadId"].as_str(){return Ok(());}
         match value["method"].as_str(){
@@ -407,16 +407,16 @@ fn run(shared:&Arc<Shared>,probe:bool)->Result<(),String>{
     let began=Instant::now();
     shared.active()?;
     let executable=codex_bridge::cli_executable()?;
-    shared.update(|s|s.status="Avvio del server Codex condiviso…".into());
+    shared.update(|s|s.status="Starting the shared Codex server…".into());
     let starter=crate::codex_server::StartWorker::start(Some(executable.clone()))?;
     let until=Instant::now()+Duration::from_secs(22);
     let socket=loop{
         shared.active()?;
         if let Some(result)=starter.poll(){break result?;}
-        if Instant::now()>until{return Err("Il server Codex non è partito entro il tempo previsto".into());}
+        if Instant::now()>until{return Err("The Codex server did not start in time".into());}
         thread::sleep(Duration::from_millis(25));
     };
-    shared.update(|s|s.status="Collegamento a Codex…".into());
+    shared.update(|s|s.status="Connecting to Codex…".into());
     let wire=RpcTransport::connect(executable,socket,&shared.stop)?;
     let mut session=Session{wire,next:0,seed:None,seed_turn:None,completed:None,sample:None,tokens:None,diagnostic:probe};
     let result=run_session(&mut session,shared,began);session.cleanup(shared);result
@@ -424,37 +424,37 @@ fn run(shared:&Arc<Shared>,probe:bool)->Result<(),String>{
 fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),String>{
     shared.active()?;
     let initialized=session.rpc("initialize",json!({"clientInfo":{"name":"notchlite_call_advisor","title":"NotchLite Call Advisor","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true,"requiredHumanApproval":true}}),shared,8.0,false)?;
-    if !initialized["userAgent"].as_str().is_some_and(|value|value.contains(VERIFIED_SERVER)){return Err("Versione del server Codex non verificata per l'assistente call".into());}
+    if !initialized["userAgent"].as_str().is_some_and(|value|value.contains(VERIFIED_SERVER)){return Err("Codex server version not verified for the call assistant".into());}
     let notification=json!({"method":"initialized","params":{}});
-    let until=Instant::now()+Duration::from_secs(2);loop{shared.active()?;if session.wire.send(&notification)?{break;}if Instant::now()>until{return Err("Codex occupato durante il collegamento".into());}thread::sleep(Duration::from_millis(20));}session.wire.flush()?;
+    let until=Instant::now()+Duration::from_secs(2);loop{shared.active()?;if session.wire.send(&notification)?{break;}if Instant::now()>until{return Err("Codex busy while connecting".into());}thread::sleep(Duration::from_millis(20));}session.wire.flush()?;
     let account=session.rpc("account/read",json!({"refreshToken":false}),shared,8.0,false)?;
-    if account["account"]["type"]!="chatgpt"{return Err("L'assistente call richiede accesso ChatGPT nel CLI ufficiale; le API key non vengono usate".into());}
+    if account["account"]["type"]!="chatgpt"{return Err("The call assistant needs ChatGPT access in the official CLI; API keys are not used".into());}
     let catalog=session.rpc("model/list",json!({"limit":100,"includeHidden":false}),shared,8.0,false)?;
     let choice=select_call_model(&catalog)?;
-    let root=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Cartella locale non disponibile")?).join("NotchLite").join("call-ai-seed");
-    crate::call_coach::validate_local_path(&root)?;std::fs::create_dir_all(&root).map_err(|_|"Impossibile preparare la cartella tecnica AI")?;
-    let cwd=root.to_str().ok_or("Percorso AI non rappresentabile")?;
-    shared.update(|s|s.status="Preparazione della sessione AI…".into());
+    let root=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Local folder not available")?).join("NotchLite").join("call-ai-seed");
+    crate::call_coach::validate_local_path(&root)?;std::fs::create_dir_all(&root).map_err(|_|"Cannot prepare the AI working folder")?;
+    let cwd=root.to_str().ok_or("AI path cannot be represented")?;
+    shared.update(|s|s.status="Preparing the AI session…".into());
     let task=shared.lock().task;
     let created=session.rpc("thread/start",seed_params(cwd,task,&choice),shared,15.0,false)?;
-    let seed=created["thread"]["id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128).ok_or("Codex non ha creato la sessione tecnica")?.to_owned();session.seed=Some(seed.clone());
-    if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
-    if created["modelProvider"]!="openai"||created["sandbox"]["type"]!="readOnly"||created["approvalPolicy"]!="untrusted"||created["approvalsReviewer"]!="user"{return Err("Codex non ha confermato le policy della sessione call".into());}
+    let seed=created["thread"]["id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128).ok_or("Codex did not create the working session")?.to_owned();session.seed=Some(seed.clone());
+    if shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
+    if created["modelProvider"]!="openai"||created["sandbox"]["type"]!="readOnly"||created["approvalPolicy"]!="untrusted"||created["approvalsReviewer"]!="user"{return Err("Codex did not confirm the policies of the call session".into());}
     confirm_call_model(&created,&choice)?;
     shared.update(|s|{s.model=Some(choice.model.clone());s.service_tier=choice.tier.clone();});
     let started=session.rpc("turn/start",json!({"threadId":seed,"environments":[],"input":[{"type":"text","text":SEED}],"effort":"low"}),shared,15.0,false)?;
-    let turn=started["turn"]["id"].as_str().filter(|id|!id.is_empty()&&id.len()<=128).ok_or("Turno tecnico Codex non disponibile")?.to_owned();session.seed_turn=Some(turn.clone());
-    if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
+    let turn=started["turn"]["id"].as_str().filter(|id|!id.is_empty()&&id.len()<=128).ok_or("Codex setup turn not available")?.to_owned();session.seed_turn=Some(turn.clone());
+    if shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
     let deadline=Instant::now()+Duration::from_secs(30);
     while !session.completed.as_ref().is_some_and(|(id,_)|id==&turn){
         shared.active()?;
-        if Instant::now()>deadline{return Err("La preparazione Codex ha superato 30 secondi".into());}
+        if Instant::now()>deadline{return Err("Codex preparation took more than 30 seconds".into());}
         if let Some(value)=session.wire.read()?{session.observe(&value)?;}else{thread::sleep(Duration::from_millis(20));}session.wire.flush()?;
     }
-    if !session.completed.as_ref().is_some_and(|(_,done)|*done){return Err("Codex non ha completato la preparazione AI".into());}
+    if !session.completed.as_ref().is_some_and(|(_,done)|*done){return Err("Codex did not complete the AI preparation".into());}
     if let Some((input,output))=session.tokens{shared.update(|s|{s.input_tokens=Some(input);s.output_tokens=Some(output);});}
     let clock=Instant::now();let mut schedule=Schedule::default();let mut last_quota=Instant::now();let mut sampled=false;
-    shared.update(|s|{s.status="AI pronta · attendo la trascrizione".into();s.preparation_millis=Some(millis(began.elapsed()));});
+    shared.update(|s|{s.status="AI ready · waiting for the transcript".into();s.preparation_millis=Some(millis(began.elapsed()));});
     if !task.is_reply(){
         loop{
             run_finite(session,shared,&seed,&turn,task)?;
@@ -485,7 +485,7 @@ fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),Str
             }
             continue;
         };
-        shared.update(|s|{s.status=if task.is_reply(){"Codex prepara un suggerimento…"}else{"Codex elabora il testo…"}.into();s.busy=true;});
+        shared.update(|s|{s.status=if task.is_reply(){"Codex is preparing a suggestion…"}else{"Codex is processing the text…"}.into();s.busy=true;});
         schedule.started(clock.elapsed());
         let prompt=sample_prompt(task,&shared.lock().context,&input.text);
         let sample_started=Instant::now();
@@ -503,10 +503,10 @@ fn run_session(session:&mut Session,shared:&Shared,began:Instant)->Result<(),Str
                 let mut state=shared.lock();
                 if !shared.stop.load(Ordering::Acquire){
                     state.retry(input);state.snapshot.busy=false;
-                    state.snapshot.status=format!("{RATE_LIMITED} · nuovo tentativo in attesa");
+                    state.snapshot.status=format!("{RATE_LIMITED} · new attempt pending");
                 }
             },
-            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite di richieste ancora attivo dopo due tentativi; riprova più tardi".into()),
+            Err(error) if error==RATE_LIMITED=>return Err("Codex: request limit still active after two attempts; retry later".into()),
             Err(error)=>return Err(error),
         }
     }Ok(())
@@ -516,16 +516,16 @@ struct FiniteBudget{attempts:u8}
 impl FiniteBudget{
     fn reserve(&mut self,shared:&Shared)->Result<(),String>{
         shared.active()?;
-        if self.attempts>=MAX_FINITE_REQUESTS{return Err(format!("Operazione AI oltre il limite di {MAX_FINITE_REQUESTS} richieste"));}
+        if self.attempts>=MAX_FINITE_REQUESTS{return Err(format!("AI operation over the limit of {MAX_FINITE_REQUESTS} requests"));}
         self.attempts+=1;Ok(())
     }
 }
 fn finite_text(result:&Value,max:usize)->Result<String,String>{
-    let text=result["text"].as_str().map(clean_text).filter(|text|!text.is_empty()).ok_or("Codex non ha restituito un testo utilizzabile")?;
-    if text.len()>max{return Err(format!("Risposta AI oltre il limite di {max} byte; nessun testo parziale pubblicato"));}Ok(text)
+    let text=result["text"].as_str().map(clean_text).filter(|text|!text.is_empty()).ok_or("Codex did not return usable text")?;
+    if text.len()>max{return Err(format!("AI answer over the {max}-byte limit; no partial text published"));}Ok(text)
 }
 fn finite_sample(session:&mut Session,shared:&Shared,seed:&str,turn:&str,budget:&mut FiniteBudget,prompt:String,label:&str,max_output:usize)->Result<String,String>{
-    if prompt.len()>MAX_PROMPT{return Err("Richiesta AI oltre il limite Codex di 4000 byte".into());}
+    if prompt.len()>MAX_PROMPT{return Err("AI request over the 4000-byte Codex limit".into());}
     let mut retries=Schedule::default();let clock=Instant::now();
     loop{
         budget.reserve(shared)?;
@@ -540,17 +540,17 @@ fn finite_sample(session:&mut Session,shared:&Shared,seed:&str,turn:&str,budget:
                 return finite_text(&result,max_output);
             },
             Err(error) if error==RATE_LIMITED&&retries.rate_limited(clock.elapsed())=>{
-                shared.update(|s|{s.busy=false;s.status=format!("{label} · limite abbonamento, tentativo in attesa");});
+                shared.update(|s|{s.busy=false;s.status=format!("{label} · subscription limit, attempt pending");});
                 loop{
                     shared.active()?;
                     let wait=retries.delay(clock.elapsed(),TextTask::Summarize,"");
                     if wait.is_zero(){break;}
                     let state=shared.lock();
-                    if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
+                    if shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
                     let _guard=shared.wake.wait_timeout(state,wait.min(Duration::from_millis(100))).unwrap_or_else(std::sync::PoisonError::into_inner);
                 }
             },
-            Err(error) if error==RATE_LIMITED=>return Err("Codex: limite di richieste ancora attivo dopo due tentativi; riprova più tardi".into()),
+            Err(error) if error==RATE_LIMITED=>return Err("Codex: request limit still active after two attempts; retry later".into()),
             Err(error)=>return Err(error),
         }
     }
@@ -559,7 +559,7 @@ fn wait_finite_input(shared:&Shared)->Result<Input,String>{
     loop{
         shared.active()?;
         let mut state=shared.lock();
-        if shared.stop.load(Ordering::Acquire){return Err("Assistente AI fermato".into());}
+        if shared.stop.load(Ordering::Acquire){return Err("AI assistant stopped".into());}
         if let Some(input)=state.pending.take(){
             if shared.reusable_review{state.review_phase=ReviewPhase::Running;}
             return Ok(input);
@@ -581,18 +581,18 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
         // Recheck the subscription before a new explicit question, never while
         // parked. Static model/tier/policy metadata belong to this same seed.
         let account=session.rpc("account/read",json!({"refreshToken":false}),shared,8.0,false)?;
-        if account["account"]["type"]!="chatgpt"{return Err("L'assistente call richiede accesso ChatGPT nel CLI ufficiale; le API key non vengono usate".into());}
+        if account["account"]["type"]!="chatgpt"{return Err("The call assistant needs ChatGPT access in the official CLI; API keys are not used".into());}
     }
     shared.update(|snapshot|snapshot.preparation_millis=Some(millis(input.submitted.elapsed())));
     let context=shared.lock().context.clone();let mut budget=FiniteBudget::default();
     let output=if task==TextTask::Summarize||task.is_review(){
-        let (map,reduce,phase)=if task.is_review(){(REVIEW_MAP,REVIEW_REDUCE,"Revisione domanda")}else{(MAP,REDUCE,"Riassunto")};
+        let (map,reduce,phase)=if task.is_review(){(REVIEW_MAP,REVIEW_REDUCE,"Question review")}else{(MAP,REDUCE,"Summary")};
         if prompt(task.instruction(),&context,&input.text).len()<=MAX_PROMPT{
-            finite_sample(session,shared,seed,turn,&mut budget,prompt(task.instruction(),&context,&input.text),&format!("{phase} · rilettura e risposta"),4096)?
+            finite_sample(session,shared,seed,turn,&mut budget,prompt(task.instruction(),&context,&input.text),&format!("{phase} · review and answer"),4096)?
         }else{
         let pieces=chunks(map,"",&input.text)?;let total=pieces.len();let mut notes=Vec::new();
         for (index,piece) in pieces.iter().enumerate(){
-            let label=format!("{phase} · lettura parte {}/{}",index+1,total);
+            let label=format!("{phase} · reading part {}/{}",index+1,total);
             // 512 bytes is a compression target, not a byte-accurate promise
             // from a language model. Keep bounded complete notes and reduce
             // them below the wire budget rather than rejecting useful output.
@@ -601,11 +601,11 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
         let mut round=0;
         loop{
             let all=notes.join("\n");
-            if prompt(task.instruction(),&context,&all).len()<=MAX_PROMPT{break finite_sample(session,shared,seed,turn,&mut budget,prompt(task.instruction(),&context,&all),&format!("{phase} · risposta finale"),4096)?;}
-            round+=1;if round>8{return Err("Riassunto non riducibile entro i limiti; nessun testo parziale pubblicato".into());}
+            if prompt(task.instruction(),&context,&all).len()<=MAX_PROMPT{break finite_sample(session,shared,seed,turn,&mut budget,prompt(task.instruction(),&context,&all),&format!("{phase} · final answer"),4096)?;}
+            round+=1;if round>8{return Err("Summary cannot be reduced within the limits; no partial text published".into());}
             let groups=chunks(reduce,"",&all)?;let total=groups.len();let mut reduced=Vec::new();
             for (index,group) in groups.iter().enumerate(){
-                let label=format!("{phase} · riduzione {round}, parte {}/{}",index+1,total);
+                let label=format!("{phase} · reduction {round}, part {}/{}",index+1,total);
                 reduced.push(finite_sample(session,shared,seed,turn,&mut budget,prompt(reduce,"",group),&label,4096)?);
             }
             notes=reduced;
@@ -613,10 +613,10 @@ fn run_finite(session:&mut Session,shared:&Shared,seed:&str,turn:&str,task:TextT
     }else{
         let pieces=chunks(task.instruction(),&context,&input.text)?;let total=pieces.len();let mut translated=String::new();
         for (index,piece) in pieces.iter().enumerate(){
-            let label=format!("Traduzione · parte {}/{}",index+1,total);
+            let label=format!("Translation · part {}/{}",index+1,total);
             let result=finite_sample(session,shared,seed,turn,&mut budget,prompt(task.instruction(),&context,piece),&label,4096)?;
             if !translated.is_empty(){translated.push('\n');}translated.push_str(&result);
-            if translated.len()>4096{return Err("Traduzione completa oltre 4096 byte; nessun testo parziale pubblicato".into());}
+            if translated.len()>4096{return Err("Complete translation over 4096 bytes; no partial text published".into());}
         }translated
     };
     shared.active()?;
@@ -632,7 +632,7 @@ fn publish_finite(shared:&Shared,sequence:u64,output:String){
     if shared.stop.load(Ordering::Acquire){return;}
     if shared.reusable_review&&(state.review_phase!=ReviewPhase::Running||state.latest_sequence!=Some(sequence)){return;}
     state.snapshot.suggestion=Some((sequence,output));state.snapshot.busy=false;
-    state.snapshot.status="Testo pronto".into();state.snapshot.last_error=None;
+    state.snapshot.status="Text ready".into();state.snapshot.last_error=None;
     if shared.reusable_review{
         state.review_phase=ReviewPhase::Complete;state.completed_reviews+=1;
         shared.set_deadline(None);
@@ -646,10 +646,10 @@ fn apply_sample(snapshot:&mut AiSnapshot,sequence:u64,result:&Value,task:TextTas
     if let Some(text)=result["text"].as_str().map(bounded_reply).filter(|s|!s.is_empty()){
         // Defensive sequence check also covers a late replay in future transports.
         if snapshot.suggestion.as_ref().is_none_or(|(old,_)|sequence>=*old){snapshot.suggestion=Some((sequence,text));}
-        snapshot.status=if task.is_reply(){"Suggerimento aggiornato · AI automatica"}else{"Testo pronto"}.into();
+        snapshot.status=if task.is_reply(){"Suggestion updated · automatic AI"}else{"Text ready"}.into();
     }else{
-        snapshot.non_text_rejected+=1;snapshot.status="Risposta non testuale scartata · nessuna azione eseguita".into();
-        if !task.is_reply(){snapshot.last_error=Some("Codex non ha restituito un testo utilizzabile; riprova l'operazione".into());}
+        snapshot.non_text_rejected+=1;snapshot.status="Non-text answer discarded · no action taken".into();
+        if !task.is_reply(){snapshot.last_error=Some("Codex did not return usable text; retry the operation".into());}
     }
 }
 fn rpc_error(method:&str,error:&Value)->String{
@@ -657,12 +657,12 @@ fn rpc_error(method:&str,error:&Value)->String{
     if message.contains("turn_rate_limit_exceeded")||message.contains("codex is at capacity"){return AT_CAPACITY.into();}
     if error["code"]==429||["rate_limit","rate limit","quota_exceeded","quota exceeded","usage limit"].iter().any(|phrase|message.contains(phrase)){
         // A server-mandated delay must not enter the legacy 5/15 second retry.
-        return if retry_after_seconds(error).is_some(){format!("{RATE_LIMITED}: attendi il tempo indicato dal servizio")}else{RATE_LIMITED.into()};
+        return if retry_after_seconds(error).is_some(){format!("{RATE_LIMITED}: wait the time given by the service")}else{RATE_LIMITED.into()};
     }
     match error["code"].as_i64(){
-        Some(-32601)=>"Questa versione del server Codex non supporta i campioni testuali sicuri".into(),
-        Some(-32600|-32602)=>format!("Codex: configurazione o protocollo non accettato per {method}"),
-        _=>format!("Codex non ha completato {method}; verifica stato del servizio e limiti dell'abbonamento"),
+        Some(-32601)=>"This Codex server version does not support safe text samples".into(),
+        Some(-32600|-32602)=>format!("Codex: configuration or protocol not accepted for {method}"),
+        _=>format!("Codex did not complete {method}; check the service status and your subscription limits"),
     }
 }
 /// Extract only a bounded delay, never publish the provider's raw error body.
@@ -690,7 +690,7 @@ fn quota_percent(value:&Value)->Option<f64>{
 fn text_check_task(args:&[std::ffi::OsString])->Result<Option<TextTask>,String>{
     // An invalid diagnostic invocation must fail before the app can open windows.
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-text-check")){return Ok(None);}
-    let usage="Usa --call-text-check summary|italian|english, senza altri argomenti";
+    let usage="Use --call-text-check summary|italian|english, with no other arguments";
     if args.len()!=2||args[0]!="--call-text-check"{return Err(usage.into());}
     match args[1].to_str(){
         Some("summary")=>Ok(Some(TextTask::Summarize)),
@@ -713,13 +713,13 @@ fn run_text_diagnostic(task:TextTask)->Result<bool,String>{
         TextTask::Summarize=>("summary","La riunione sarà martedì alle dieci. Prepariamo una bozza entro lunedì. Il budget non è stato deciso.\n".repeat(48)),
         TextTask::TranslateItalian=>("italian","The meeting is on Tuesday at ten. We will send the draft on Monday.".into()),
         TextTask::TranslateEnglish=>("english","La riunione è martedì alle dieci. Invieremo la bozza lunedì.".into()),
-        TextTask::Reply|TextTask::ReplyEnglish|TextTask::ReplyAuto|TextTask::ReviewReply|TextTask::ReviewReplyEnglish|TextTask::ReviewReplyAuto=>return Err("La verifica testuale richiede summary, italian oppure english".into()),
+        TextTask::Reply|TextTask::ReplyEnglish|TextTask::ReplyAuto|TextTask::ReviewReply|TextTask::ReviewReplyEnglish|TextTask::ReviewReplyAuto=>return Err("The text check requires summary, italian or english".into()),
     };
     run_fixed_text_diagnostic(task,name,text)
 }
 fn review_check_requested(args:&[std::ffi::OsString])->Result<Option<bool>,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-review-check")){return Ok(None);}
-    let usage="Usa --call-review-check short|long: solo domande sintetiche fisse, nessun audio o file";
+    let usage="Use --call-review-check short|long: fixed synthetic questions only, no audio or files";
     if args.len()!=2||args[0]!="--call-review-check"{return Err(usage.into());}
     match args[1].to_str(){Some("short")=>Ok(Some(false)),Some("long")=>Ok(Some(true)),_=>Err(usage.into())}
 }
@@ -731,7 +731,7 @@ fn run_review_diagnostic(long:bool)->Result<bool,String>{
 }
 fn coding_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-coding-check")){return Ok(false);}
-    if args.len()!=1||args[0]!="--call-coding-check"{return Err("Usa soltanto --call-coding-check: tre domande C++ sintetiche fisse, nessun file o audio".into());}Ok(true)
+    if args.len()!=1||args[0]!="--call-coding-check"{return Err("Use only --call-coding-check: three fixed synthetic C++ questions, no files or audio".into());}Ok(true)
 }
 fn run_coding_diagnostic()->Result<bool,String>{
     run_fixed_text_diagnostic(TextTask::for_review_language("en"),"coding-cpp",CODING_CPP_QUESTIONS.into())
@@ -767,10 +767,10 @@ fn run_fixed_text_diagnostic_limited(task:TextTask,name:&str,text:String,useful_
             }
             if let Some(error)=snapshot.last_error{break Err(error);}
             if let Some((sequence,response))=snapshot.suggestion{
-                if sequence!=1{break Err("Codex ha restituito una sequenza inattesa nella prova testuale".into());}
+                if sequence!=1{break Err("Codex returned an unexpected sequence in the text check".into());}
                 first_suggestion_millis=Some(millis(began.elapsed()));break Ok(response);
             }
-            if Instant::now()>=deadline{break Err("Verifica testuale Codex scaduta dopo 110 secondi".into());}
+            if Instant::now()>=deadline{break Err("Codex text check timed out after 110 seconds".into());}
             thread::sleep(Duration::from_millis(40));
         },
     };
@@ -786,7 +786,7 @@ fn run_fixed_text_diagnostic_limited(task:TextTask,name:&str,text:String,useful_
         "lastSampleMillis":observed.last_sample_millis,"firstSuggestionMillis":first_suggestion_millis,
         "elapsedMillis":millis(began.elapsed()),"stopRequested":true,"stopMillis":stop_millis,"resultsScrubbed":results_scrubbed,
         "serverCancellationAcknowledged":final_state.cancellation_acknowledged,"syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
-    if wrapper_detected==Some(true){return Err("La prova sintetica ha restituito uno schema JSON anziché la sola traduzione".into());}
+    if wrapper_detected==Some(true){return Err("The synthetic check returned a JSON schema instead of the translation alone".into());}
     result.map(|_|true)
 }
 
@@ -794,7 +794,7 @@ fn run_fixed_text_diagnostic_limited(task:TextTask,name:&str,text:String,useful_
 enum LoopCheck { Development, Holdout }
 fn loop_check_requested(args:&[std::ffi::OsString])->Result<Option<LoopCheck>,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-loop-check")){return Ok(None);}
-    let usage="Usa soltanto --call-loop-check development|holdout: testo sintetico fisso, massimo tre invii utili inclusi i tentativi; nessun audio o file";
+    let usage="Use only --call-loop-check development|holdout: fixed synthetic text, at most three useful sends including attempts; no audio or files";
     if args.len()!=2||args[0]!="--call-loop-check"{return Err(usage.into());}
     match args[1].to_str(){Some("development")=>Ok(Some(LoopCheck::Development)),Some("holdout")=>Ok(Some(LoopCheck::Holdout)),_=>Err(usage.into())}
 }
@@ -809,7 +809,7 @@ fn run_loop_diagnostic(check:LoopCheck)->Result<bool,String>{
 fn warm_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-loop-warm-check")){return Ok(false);}
     if args.len()!=1||args[0]!="--call-loop-warm-check"{
-        return Err("Usa soltanto --call-loop-warm-check: due domande sintetiche fisse, massimo tre invii utili totali inclusi i tentativi e un solo seed; nessun audio o file".into());
+        return Err("Use only --call-loop-warm-check: two fixed synthetic questions, at most three useful sends in total including attempts and a single seed; no audio or files".into());
     }
     Ok(true)
 }
@@ -827,11 +827,11 @@ fn run_warm_diagnostic()->Result<bool,String>{
                 let snapshot=worker.snapshot();
                 if let Some(error)=&snapshot.last_error{return Err(error.clone());}
                 if let Some((received,_))=&snapshot.suggestion{
-                    if *received!=sequence{return Err("Sequenza inattesa nella verifica di riutilizzo".into());}
+                    if *received!=sequence{return Err("Unexpected sequence in the reuse check".into());}
                     break snapshot;
                 }
-                if worker.is_finished(){return Err("Worker terminato prima della risposta sintetica".into());}
-                if Instant::now()>=until{return Err("Verifica di riutilizzo scaduta dopo 110 secondi".into());}
+                if worker.is_finished(){return Err("Worker ended before the synthetic answer".into());}
+                if Instant::now()>=until{return Err("Reuse check timed out after 110 seconds".into());}
                 thread::sleep(Duration::from_millis(20));
             };
             let elapsed=millis(submitted.elapsed());
@@ -839,7 +839,7 @@ fn run_warm_diagnostic()->Result<bool,String>{
             worker.park_review()?;
             let parked_scrubbed={let state=worker.shared.lock();state.context.is_empty()&&state.pending.is_none()
                 &&state.snapshot.suggestion.is_none()&&state.review_phase==ReviewPhase::Idle};
-            if !parked_scrubbed||worker.shared.deadline().is_some(){return Err("La sessione conserva dati privati dopo park".into());}
+            if !parked_scrubbed||worker.shared.deadline().is_some(){return Err("The session keeps private data after park".into());}
             responses.push(json!({"fixture":fixture,"sequence":sequence,"response":response,
                 "seedReused":index>0,"preparationMillis":observed.preparation_millis,
                 "lastSampleMillis":observed.last_sample_millis,"firstSuggestionMillis":elapsed,
@@ -858,13 +858,13 @@ fn run_warm_diagnostic()->Result<bool,String>{
         "serverCancellationAcknowledged":worker.snapshot().cancellation_acknowledged,
         "syntheticInput":true,"audioCaptured":false,"guiOpened":false}));
     result?;
-    if !passed{return Err("Verifica di riutilizzo non completata entro il budget".into());}
+    if !passed{return Err("Reuse check not completed within the budget".into());}
     Ok(true)
 }
 
 fn cpp_check_requested(args:&[std::ffi::OsString])->Result<bool,String>{
     if !args.iter().any(|arg|arg.to_string_lossy().starts_with("--call-cpp-check")){return Ok(false);}
-    if args.len()!=1||args[0]!="--call-cpp-check"{return Err("Usa soltanto --call-cpp-check: la prova utilizza domande C++ sintetiche fisse".into());}Ok(true)
+    if args.len()!=1||args[0]!="--call-cpp-check"{return Err("Use only --call-cpp-check: the check uses fixed synthetic C++ questions".into());}Ok(true)
 }
 fn run_cpp_diagnostic()->Result<bool,String>{
     let questions=[
@@ -886,7 +886,7 @@ fn run_cpp_diagnostic()->Result<bool,String>{
             if let Some((id,text))=snapshot.suggestion{if id==sequence{
                 answers.push(json!({"sequence":sequence,"question":question,"answer":text,"elapsedSinceSubmitMillis":millis(sent.elapsed()),"preparationMillis":snapshot.preparation_millis,"sampleMillis":snapshot.last_sample_millis}));break;
             }}
-            if Instant::now()>=deadline{worker.stop();return Err("Prova C++ scaduta: nessun audio acquisito".into());}
+            if Instant::now()>=deadline{worker.stop();return Err("C++ check timed out: no audio captured".into());}
             thread::sleep(Duration::from_millis(40));
         }
     }
@@ -928,7 +928,7 @@ pub fn run_diagnostic()->Result<bool,String>{
                 "serverCancellationAcknowledged":final_state.cancellation_acknowledged,"nonTextRuntimeTested":false,
                 "audioCaptured":false,"guiOpened":false}));return Ok(true);
         }
-        if Instant::now()>deadline{worker.stop();return Err(format!("Verifica AI scaduta: {} · richieste={} · risposteNonTestuali={} · testoRicevuto={}",snapshot.status,snapshot.requests,snapshot.non_text_rejected,response.is_some()));}
+        if Instant::now()>deadline{worker.stop();return Err(format!("AI check timed out: {} · requests={} · nonTextAnswers={} · textReceived={}",snapshot.status,snapshot.requests,snapshot.non_text_rejected,response.is_some()));}
         thread::sleep(Duration::from_millis(40));
     }
 }
@@ -1177,12 +1177,12 @@ mod tests{
         let shared=shared(TextTask::Reply);let mut worker=Worker{shared:Arc::clone(&shared),worker:None};
         shared.update(|s|apply_sample(s,1,&json!({"text":"before stop"}),TextTask::Reply));worker.stop();
         shared.update(|s|{apply_sample(s,2,&json!({"text":"late result"}),TextTask::Reply);s.last_error=Some("late error".into());});
-        let snapshot=worker.snapshot();assert_eq!(snapshot.status,"AI fermata");assert!(snapshot.suggestion.is_none());assert!(snapshot.last_error.is_none());
+        let snapshot=worker.snapshot();assert_eq!(snapshot.status,"AI stopped");assert!(snapshot.suggestion.is_none());assert!(snapshot.last_error.is_none());
     }
     #[test]fn only_sent_static_bootstrap_ids_are_drained_after_stop(){
         assert!(drain_static_id("thread/start",true));assert!(drain_static_id("turn/start",true));
         assert!(!drain_static_id("thread/start",false));assert!(!drain_static_id("thread/sample",true));
-        assert!(rpc_error("thread/start",&json!({"code":-32600})).contains("configurazione o protocollo"));
+        assert!(rpc_error("thread/start",&json!({"code":-32600})).contains("configuration or protocol"));
     }
     #[test]fn loop_check_accepts_only_the_two_named_fixed_input_modes(){
         let args=|values:&[&str]|values.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();

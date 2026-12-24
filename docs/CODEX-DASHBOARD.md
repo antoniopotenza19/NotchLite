@@ -1,221 +1,83 @@
-# Dashboard delle chat Codex
+# Codex chat dashboard
 
-Il bridge in `src/codex_bridge/` collega il pannello al **daemon Codex locale
-già in esecuzione**. Il pulsante separato **Avvia server locale** richiama il
-gestore ufficiale soltanto su click; **Nuova chat** crea una sessione senza
-inviare messaggi. Il programma non legge database, rollout privati, cookie o file di autenticazione. Le chat di
-ChatGPT non fanno parte di questa integrazione.
+The bridge in `src/codex_bridge/` connects the panel to the **local Codex daemon already running**. The separate button **Start local server** calls the official manager only on click; **New chat** creates a session without sending messages. The program does not read databases, private rollouts, cookies or authentication files. ChatGPT chats are not part of this integration.
 
-## Collegamento e disponibilità
+## Connection and availability
 
-È necessario il CLI ufficiale `codex.exe`: vengono cercati prima i pacchetti
-ufficiali gestiti in `CODEX_HOME/packages/app-server-daemon/current/bin` e
-`packages/standalone/current/bin`, poi nel PATH o come App Execution Alias
-in `%LOCALAPPDATA%\Microsoft\WindowsApps`, e un daemon che esponga il
-control socket ufficiale. Il CLI esaminato è `0.171.0-alpha.13.2`, incluso
-nell'app Codex Windows `26.1120.6357.0`.
-L'integrazione può anche passare un percorso assoluto esplicito a
-`Bridge::start_with_cli`; non esegue PowerShell per cercarlo.
-L'impostazione facoltativa `codex_cli` consente lo stesso percorso esplicito.
-`check_local` verifica soltanto metadati di percorso e presenza del CLI,
-senza connessioni, processi o lettura di chat. È usato dal controllo headless.
+The official CLI `codex.exe` is required, together with a daemon that exposes the official control socket. The official packages managed in `CODEX_HOME/packages/app-server-daemon/current/bin` and `packages/standalone/current/bin` are looked up first, then the PATH or the App Execution Alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`. The CLI examined is `0.171.0-alpha.13.2`, included in the Codex Windows app `26.1120.6357.0`. The integration can also pass an explicit absolute path to `Bridge::start_with_cli`; it does not run PowerShell to look for it. The optional setting `codex_cli` allows the same explicit path. `check_local` only checks path metadata and the presence of the CLI, with no connections, processes or reading of chats. It is used by the headless check.
 
-La scoperta usa `CODEX_HOME`, oppure `%USERPROFILE%\.codex`, e il percorso
-ufficiale `app-server-control/app-server-control.sock`. Il valore facoltativo
-`codex_socket` può indicare un altro percorso assoluto locale. Il parent viene
-canonicalizzato; percorsi UNC e indirizzi oltre il limite AF_UNIX Windows di
-107 byte vengono rifiutati. Vengono letti soltanto i metadati del percorso.
+Discovery uses `CODEX_HOME`, or `%USERPROFILE%\.codex`, and the official path `app-server-control/app-server-control.sock`. The optional value `codex_socket` can give another absolute local path. The parent is canonicalised; UNC paths and addresses beyond the Windows AF_UNIX limit of 107 bytes are refused. Only the path's metadata is read.
 
-Il bridge avvia, senza finestra, esclusivamente questo sottoprocesso:
+The bridge starts only this subprocess, without a window:
 
 ```text
-codex.exe app-server proxy --sock <percorso-socket>
+codex.exe app-server proxy --sock <socket-path>
 ```
 
-`proxy` inoltra byte al control socket: il client esegue il handshake WebSocket
-e invia JSON-RPC nei frame del tunnel. Questo è diverso dal JSONL di un nuovo
-`codex app-server --listen stdio://`. Non viene aperto un listener TCP/LAN.
-La protezione del socket è quella del sistema operativo e dell'installazione
-Codex; non viene modificata dal pannello.
+`proxy` forwards bytes to the control socket: the client performs the WebSocket handshake and sends JSON-RPC in the tunnel's frames. This differs from the JSONL of a new `codex app-server --listen stdio://`. No TCP/LAN listener is opened. The socket's protection is that of the operating system and the Codex installation; the panel does not change it.
 
-Se Codex Desktop usa un server incorporato senza socket condiviso, il pannello
-mostra **non disponibile**. La presenza di chat salvate nello stesso account
-non dimostra che un altro processo possa ricevere i loro eventi attivi.
-`daemon start` richiede il click su **Avvia server locale** e un pacchetto
-ufficiale completo. Non vengono eseguiti `bootstrap`, `restart` o login
-automatici. Una connessione interrotta richiede
-un nuovo collegamento esplicito; non vengono reinviati messaggi automaticamente.
+If Codex Desktop uses an embedded server without a shared socket, the panel shows **non disponibile** (not available). Having saved chats in the same account does not show that another process can receive their live events. `daemon start` requires a click on **Avvia server locale** and a complete official package. No automatic `bootstrap`, `restart` or login is run. A broken connection needs a new explicit link; messages are not resent automatically.
 
-Il 26 novembre è stato preparato il pacchetto ufficiale completo ed è stato
-avviato un daemon locale: il bridge si collega realmente, verifica l'accesso
-ChatGPT e legge le quote. L'app Desktop già aperta usa il suo server
-incorporato: **le sue chat GUI attive restano separate da questo bridge**.
-Non è stata individuata un'impostazione o una procedura pubblica
-supportata per spostare la GUI Windows già avviata sullo stesso daemon locale.
-Il comando `/daemon` documentato appartiene al CLI, non al composer Desktop.
-Avviare un nuovo daemon o riaprire semplicemente l'app non dimostra che quelle
-chat diventino condivise. Il pannello non mostra una dashboard fittizia.
+On 26 November the complete official package was prepared and a local daemon was started: the bridge really connects, verifies ChatGPT access and reads the quotas. The Desktop app already open uses its embedded server: **its active GUI chats remain separate from this bridge**. No supported public setting or procedure was found to move the running Windows GUI to the same local daemon. The documented `/daemon` command belongs to the CLI, not to the Desktop composer. Starting a new daemon or simply reopening the app does not show that those chats become shared. The panel does not show a fake dashboard.
 
-Per la preparazione ripetibile e i comandi headless vedere
-[CODEX-SHARED-SERVER.md](CODEX-SHARED-SERVER.md). Il launcher ha timeout di
-20 secondi, output limitato a 64 KiB e verifica il risultato JSON e il socket
-canonico. La cancellazione termina soltanto il launcher posseduto: se il
-daemon è già partito, rimane attivo. La chiusura del pannello non ferma il
-daemon né gli altri client. Un avvio scaduto richiede verifica, senza riavvii.
+For repeatable preparation and the headless commands see [CODEX-SHARED-SERVER.md](CODEX-SHARED-SERVER.md). The launcher has a 20-second timeout, output limited to 64 KiB, and checks the JSON result and the canonical socket. Cancelling ends only the owned launcher: if the daemon has already started, it stays active. Closing the panel stops neither the daemon nor the other clients. A start that times out needs checking, with no restarts.
 
-### Strumenti collegati alla chat di sviluppo
+### Tools connected to the development chat
 
-Il 26 novembre 2026 sono stati verificati, senza usare il desktop, gli
-strumenti Codex messi a disposizione dell'assistente in questa chat:
-`list_threads` e `get_usage_limits` leggono rispettivamente l'elenco delle
-chat e i limiti dell'account corrente. Queste letture funzionano anche quando
-il bridge esterno non trova il socket condiviso. I dati privati restituiti
-non sono inclusi nel repository o nel pacchetto.
+On 26 November 2026 the Codex tools available to the assistant in this chat were checked, without using the desktop: `list_threads` and `get_usage_limits` read the list of chats and the current account's limits respectively. These reads work even when the external bridge does not find the shared socket. The private data returned is not included in the repository or the package.
 
-Questo accesso appartiene all'ambiente che ospita l'assistente: non fornisce
-al programma Rust un endpoint o credenziali riutilizzabili. Non è stato
-individuato un collegamento pubblico supportato con cui NotchLite possa
-invocare autonomamente quegli strumenti. La verifica delle letture qui non
-equivale quindi a una connessione del pannello alle chat Desktop. Non sono
-stati inviati messaggi o risposte alle chat reali durante questa verifica.
+This access belongs to the environment that hosts the assistant: it gives the Rust program no reusable endpoint or credentials. No supported public link was found through which NotchLite could call those tools on its own. Checking the reads here is therefore not the same as connecting the panel to Desktop chats. No messages or replies were sent to real chats during this check.
 
-Il protocollo è utilizzabile quando il thread risiede già su un daemon locale
-condiviso supportato. Il CLI documenta `--remote unix://<percorso>` per
-collegarsi esplicitamente a quel server; questo descrive un client CLI e non
-una migrazione delle chat Desktop esistenti. Non viene eseguito da NotchLite.
+The protocol can be used when the thread already lives on a supported shared local daemon. The CLI documents `--remote unix://<path>` to connect explicitly to that server; this describes a CLI client, not a migration of existing Desktop chats. NotchLite does not run it.
 
-Per aprire una chat nell'app originale è documentato
-`codex://threads/<thread-id>` (ID tecnico del thread). È un collegamento di
-navigazione: non sottoscrive il bridge né invia messaggi. Un ID sconosciuto
-richiede apertura generale dell'app, senza costruire un percorso arbitrario.
+To open a chat in the original app, `codex://threads/<thread-id>` is documented (technical thread ID). It is a navigation link: it does not subscribe the bridge or send messages. An unknown ID requires opening the app in general, without building an arbitrary path.
 
-## Dati mostrati
+## Data shown
 
-Dopo `initialize` viene eseguito `account/read` con `refreshToken: false`.
-Le azioni richiedono account di tipo ChatGPT e provider OpenAI: le API key e
-gli altri provider non costituiscono un fallback. I dati identificativi
-dell'account non vengono copiati nello stato del pannello. Un cambio account
-invalida richieste, risposte pendenti e catalogo della connessione.
+After `initialize`, `account/read` is run with `refreshToken: false`. Actions require a ChatGPT account and the OpenAI provider: API keys and other providers are not a fallback. The account's identifying data is not copied into the panel's state. Changing account invalidates requests, pending replies and the connection's catalogue.
 
-**Nuova chat** richiede una cartella locale esistente con percorso assoluto.
-`thread/start` imposta sandbox `read-only`, policy `untrusted`, revisore
-`user` e provider `openai`. L'ACK deve confermare queste policy, altrimenti
-l'invio resta bloccato per quella chat nella connessione corrente. Il click
-crea solo la chat: il primo messaggio richiede **Send**. Sola lettura non
-significa che Codex sia privo di strumenti: i turni successivi seguono le
-policy del client ufficiale; NotchLite non concede autorizzazioni automatiche.
+**Nuova chat** requires an existing local folder with an absolute path. `thread/start` sets sandbox `read-only`, policy `untrusted`, reviewer `user` and provider `openai`. The ACK must confirm these policies, otherwise sending stays blocked for that chat in the current connection. The click only creates the chat: the first message requires **Send**. Read-only does not mean that Codex has no tools: later turns follow the policies of the official client; NotchLite grants no automatic authorisations.
 
-Il protocollo esegue `initialize`/`initialized`, quindi legge gli ID già
-caricati con `thread/loaded/list` e i metadati con `thread/read`.
-Per gli ID restituiti come caricati usa `thread/resume` con il solo ID e
-`excludeTurns: true`: questa operazione sottoscrive eventi e può riprodurre
-domande ancora pendenti sullo stesso server. Non cambia sandbox, modello,
-istruzioni o politiche dei permessi. Legge poi soltanto l'ultimo turno per
-ottenere un'anteprima iniziale. Il controllo "già caricato" è una fotografia:
-il protocollo non offre un'opzione atomica `resumeOnlyIfLoaded`; tra elenco e
-resume una chat inattiva può essere scaricata dal daemon.
+The protocol runs `initialize`/`initialized`, then reads the IDs already loaded with `thread/loaded/list` and the metadata with `thread/read`. For IDs returned as loaded it uses `thread/resume` with the ID only and `excludeTurns: true`: this subscribes to events and can replay questions still pending on the same server. It does not change sandbox, model, instructions or permission policies. It then reads only the last turn to get an initial preview. The "already loaded" check is a snapshot: the protocol offers no atomic `resumeOnlyIfLoaded` option, and the daemon may unload an inactive chat between list and resume.
 
-Stati, completamenti e testo arrivano da `thread/status/changed`, `turn/*` e
-`item/agentMessage/*`. I token sono i contatori riportati da
-`thread/tokenUsage/updated`. La quota è esclusivamente il valore del provider
-in `account/rateLimits/read` e relative notifiche: un campo assente rimane
-non disponibile. Quota dell'account, token del thread e RAM/CPU del processo
-sono misure diverse; questo bridge non inventa consumi RAM per singola chat.
-Un turno completato indica lo stato del protocollo, non una verifica autonoma
-del risultato del lavoro dell'agente.
+States, completions and text come from `thread/status/changed`, `turn/*` and `item/agentMessage/*`. Tokens are the counters reported by `thread/tokenUsage/updated`. The quota is only the provider's value in `account/rateLimits/read` and the related notifications: a missing field stays unavailable. Account quota, thread tokens and process RAM/CPU are different measures; this bridge does not invent RAM usage per chat. A completed turn indicates the protocol's state, not an independent check of the agent's work.
 
-Le chat caricate vengono aggiornate ogni 5 secondi, la quota ogni 15 secondi.
-Limiti del pannello: 32 chat, anteprima di testo 2 KiB, 32 richieste pendenti,
-3 domande per richiesta, 32 opzioni per domanda. Testo delle opzioni non
-rappresentabile senza alterarne il valore richiede risposta nell'app Codex.
-Eventi oltre 512 KiB chiudono il collegamento con un errore esplicito. Non viene
-conservata una copia della cronologia sul disco di NotchLite.
+Loaded chats are refreshed every 5 seconds, the quota every 15 seconds. Panel limits: 32 chats, 2 KiB text preview, 32 pending requests, 3 questions per request, 32 options per question. Option text that cannot be shown without altering its value must be answered in the Codex app. Events over 512 KiB close the connection with an explicit error. NotchLite keeps no copy of the history on disk.
 
-## Risposte e follow-up
+## Replies and follow-ups
 
-Una domanda umana è un `item/tool/requestUserInput` con ID RPC proprio.
-La risposta usa quell'ID e la mappa degli ID delle domande, senza creare un
-nuovo turno. Ogni azione porta `AnswerKey`: epoca della connessione, ID RPC,
-thread e turno. La chiave viene verificata al momento del click e nuovamente
-nel worker; `serverRequest/resolved` o il completamento del turno la rimuovono.
-Una risposta a una vecchia connessione non viene riutilizzata dopo il
-ricollegamento, anche se il server riusa un ID numerico.
+A human question is an `item/tool/requestUserInput` with its own RPC ID. The reply uses that ID and the map of question IDs, without creating a new turn. Each action carries an `AnswerKey`: connection epoch, RPC ID, thread and turn. The key is checked at the click and again in the worker; `serverRequest/resolved` or completion of the turn removes it. A reply to an old connection is not reused after reconnecting, even if the server reuses a numeric ID.
 
-Il bridge non esegue richieste di tool e non approva permessi. Per richieste
-di esecuzione o modifica file può inviare soltanto **Rifiuta**, su click
-esplicito; le altre operazioni richiedono apertura di Codex. Non vengono
-concesse approvazioni di sessione o regole persistenti. Una domanda segreta
-resta marcata `is_secret` per consentire al pannello di oscurarne l'input.
+The bridge does not run tool requests and does not approve permissions. For requests to execute or modify files it can only send **Decline**, on an explicit click; other operations require opening Codex. No session approvals or persistent rules are granted. A secret question stays marked `is_secret` so the panel can mask its input.
 
-Un follow-up richiede un click e una chat visualizzata come inattiva. Usa
-`thread/queue/add` con identificativo univoco del messaggio, seguito da
-`thread/queue/start`, che sul server usa `StartIfIdleSubmission`.
-Se un altro client ha avviato un turno nel frattempo, il messaggio rimane in
-coda sul PC. Non viene usato `turn/start` come fallback: quel metodo può fare
-steering di un turno attivo. Un errore dopo l'invio non produce un retry,
-per evitare duplicati; il pannello invita a verificare la coda in Codex.
-Fino alla conferma o all'errore del primo invio è consentito un solo follow-up
-in corso per chat: un secondo click mostra **Invio già in corso**. La guardia
-vale anche tra accodamento e avvio; non confronta il testo dei messaggi, quindi
-un successivo invio esplicito con lo stesso testo rimane possibile.
-I metodi della coda sono sperimentali: su server incompatibili l'invio mostra
-un errore e richiede continuazione nell'app originale.
+A follow-up requires a click and a chat displayed as inactive. It uses `thread/queue/add` with a unique message identifier, followed by `thread/queue/start`, which on the server uses `StartIfIdleSubmission`. If another client has started a turn in the meantime, the message stays queued on the PC. `turn/start` is not used as a fallback, because that method can steer an active turn. An error after sending does not trigger a retry, to avoid duplicates; the panel suggests checking the queue in Codex. Until the first send is confirmed or fails, only one follow-up per chat may be in progress: a second click shows **Already sending**. The guard also applies between queueing and starting; it does not compare message text, so a later explicit send with the same text remains possible. The queue methods are experimental: on incompatible servers, sending shows an error and must continue in the original app.
 
-## Arresto e limiti di verifica
+## Stopping and limits of the checks
 
-Il bridge è creato su richiesta del pannello. Una coda comandi sincrona
-contiene al massimo 16 azioni. Un worker gestisce protocollo e scadenze;
-un piccolo writer con coda di quattro blocchi da 4096 byte evita che pipe
-in stallo impediscano di leggere o verificare le scadenze. Il watchdog del
-worker interrompe scritture ferme per 5 secondi; handshake 5 secondi e assenza
-di qualsiasi risposta per 45 secondi terminano il collegamento. Chiusura e
-Drop terminano soltanto il proxy posseduto e attendono l'uscita dei worker.
-Il daemon e le chat Codex rimangono in esecuzione.
+The bridge is created when the panel asks for it. A synchronous command queue holds at most 16 actions. One worker handles protocol and deadlines; a small writer with a queue of four 4096-byte blocks keeps stalled pipes from blocking reads or deadline checks. The worker's watchdog interrupts writes stuck for 5 seconds; a 5-second handshake and 45 seconds without any reply end the connection. Closing and Drop end only the owned proxy and wait for the workers to exit. The daemon and the Codex chats keep running.
 
-I test del modello usano soltanto messaggi JSON sintetici: chiavi scadute,
-richieste già risolte, corrispondenza delle risposte, accodamento senza
-steering, rifiuto senza autoapprovazione e limiti di testo/quota.
-I test unitari del bridge non avviano il CLI né si connettono a chat reali.
-Separatamente sono state eseguite prove headless del collegamento reale;
-esiti e limiti sono nel [record corrente](review/iteration-8/VALIDATION.json).
-Non sono stati eseguiti desktop, GUI o acquisizione audio.
+The model tests use only synthetic JSON messages: expired keys, requests already resolved, matching of replies, queueing without steering, declining without auto-approval, and text/quota limits. The bridge's unit tests do not start the CLI or connect to real chats. Headless tests of the real connection were run separately; results and limits are in the [current record](review/iteration-8/VALIDATION.json). No desktop, GUI or audio capture was run.
 
-## Audio e abbonamento OpenAI
+## Audio and the OpenAI subscription
 
-Lo schema sperimentale del CLI include `thread/realtime/start`,
-`appendAudio`, `appendText` e `stop`; include anche `outputModality: text`.
-Questo non dimostra che il solo abbonamento ChatGPT abiliti il percorso.
-Nella fonte ufficiale esaminata il trasporto realtime WebSocket richiede una
-API key e restituisce un errore quando non la trova; il commento di upstream
-segnala esplicitamente il limite corrente per sessioni ChatGPT/SIWC.
-Il ramo WebRTC non costituisce evidenza di entitlement sull'account dell'utente.
+The CLI's experimental schema includes `thread/realtime/start`, `appendAudio`, `appendText` and `stop`; it also includes `outputModality: text`. This does not show that the ChatGPT subscription alone enables the path. In the official source examined, the realtime WebSocket transport requires an API key and returns an error when it does not find one; the upstream comment explicitly notes the current limit for ChatGPT/SIWC sessions. The WebRTC branch is not evidence of entitlement on the user's account.
 
-Inoltre il realtime Codex può inoltrare handoff al normale agente della chat.
-`includeStartupContext: false`, un prompt e output testuale non costituiscono
-un blocco tecnico degli strumenti. Questo bridge non implementa realtime,
-non legge `OPENAI_API_KEY`, non cattura audio e non avvia un provider API
-con addebito separato come fallback all'abbonamento richiesto.
+Codex realtime can also forward handoffs to the chat's normal agent. `includeStartupContext: false`, a prompt and text output are not a technical block on tools. This bridge does not implement realtime, does not read `OPENAI_API_KEY`, does not capture audio and does not start an API provider with separate charges as a fallback for the requested subscription.
 
-## Fonti e riproducibilità
+## Sources and reproducibility
 
-Sono stati eseguiti soltanto `codex --version`, `--help`, gli help di
-`app-server`, `proxy`, `daemon` e `queue`, e la generazione locale degli
-schemi stabili/sperimentali. Le firme sono state confrontate con gli schemi
-generati dal CLI installato. Le fonti seguenti sono upstream ufficiali;
-il codice corrente di upstream può differire dal binario alpha installato.
+Only `codex --version`, `--help`, the help of `app-server`, `proxy`, `daemon` and `queue`, and local generation of the stable/experimental schemas were run. Signatures were compared with the schemas generated by the installed CLI. The following sources are official upstream; current upstream code may differ from the installed alpha binary.
 
-- [Documentazione app-server](https://learn.chatgpt.com/docs/app-server).
-- [Deep link delle chat Desktop](https://learn.chatgpt.com/docs/app/commands#deeplinks).
-- [Comandi sviluppatore, distinti per Desktop e CLI](https://learn.chatgpt.com/docs/developer-commands).
-- [Fonte Codex fissata per la verifica](https://github.com/openai/codex/tree/af71942309704997f4bdc86c020717646423c080).
-- [Percorso ufficiale control socket](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server-transport/src/transport/mod.rs#L56).
-- [Proxy raw stdio](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/cli/src/app_server_proxy.rs).
-- [Daemon Windows e fallback al server incorporato](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server-daemon/README.md).
-- [Replay delle richieste pendenti](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L1360).
-- [Coda e avvio solo se inattivo](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server/src/request_processors/thread_queue_processor.rs#L200).
-- [Autenticazione del realtime WebSocket](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/core/src/realtime_conversation.rs#L2488).
-- [Uso del piano per app open source: non dà accesso alle conversazioni ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source).
+- [App-server documentation](https://learn.chatgpt.com/docs/app-server).
+- [Deep links to Desktop chats](https://learn.chatgpt.com/docs/app/commands#deeplinks).
+- [Developer commands, separate for Desktop and CLI](https://learn.chatgpt.com/docs/developer-commands).
+- [Codex source pinned for the check](https://github.com/openai/codex/tree/af71942309704997f4bdc86c020717646423c080).
+- [Official control socket path](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server-transport/src/transport/mod.rs#L56).
+- [Raw stdio proxy](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/cli/src/app_server_proxy.rs).
+- [Windows daemon and fallback to the embedded server](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server-daemon/README.md).
+- [Replay of pending requests](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L1360).
+- [Queue, and start only if idle](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/app-server/src/request_processors/thread_queue_processor.rs#L200).
+- [Realtime WebSocket authentication](https://github.com/openai/codex/blob/af71942309704997f4bdc86c020717646423c080/codex-rs/core/src/realtime_conversation.rs#L2488).
+- [Using the plan for open source apps: it does not give access to ChatGPT conversations](https://developers.openai.com/siwc/token-sharing-open-source).
 
-La disponibilità degli strumenti interni di lettura chat nell'ambiente Codex
-di sviluppo non è una API da redistribuire con NotchLite. Il prodotto usa
-esclusivamente il protocollo app-server pubblico descritto sopra.
+The internal chat-reading tools available in the Codex development environment are not an API to redistribute with NotchLite. The product uses only the public app-server protocol described above.

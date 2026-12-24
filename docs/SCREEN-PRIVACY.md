@@ -1,106 +1,45 @@
-# Pannello mobile e condivisione — preview 0.1.19
+# Movable panel and sharing — preview 0.1.19
 
-NotchLite distingue due impostazioni:
+NotchLite distinguishes two settings:
 
-- **Tray only** mantiene il pannello nella modalità finestra di servizio,
-  senza pulsante nella barra delle applicazioni e senza voce Alt+Tab.
-  L'icona nell'area di notifica permette di riaprire il pannello e uscire.
-- **Exclude from capture** richiede a Windows di escludere le finestre
-  proprie di NotchLite dalle catture che rispettano questa impostazione.
-  La finestra rimane visibile sul monitor locale.
+- **Tray only** keeps the panel in tool-window mode, without a taskbar button and without an Alt+Tab entry. The icon in the notification area lets you reopen the panel and exit.
+- **Exclude from capture** asks Windows to leave NotchLite's own windows out of the captures that respect this setting. The window stays visible on the local monitor.
 
-Le due opzioni sono indipendenti. Nascondere il pulsante nella barra delle
-applicazioni non cambia ciò che viene acquisito durante una condivisione.
-Entrambe sono attive quando manca la rispettiva preferenza. Puoi modificarle
-in Settings o dal menu dell'icona della tray. I valori espliciti disattivati
-sono conservati.
+The two options are independent. Hiding the taskbar button does not change what is captured during sharing. Both are on when the respective preference is missing. You can change them in Settings or from the tray icon's menu. Values explicitly turned off are kept.
 
-La ricarica delle impostazioni interrompe una trascrizione in corso prima
-di modificare o ricreare le finestre: per riprenderla serve una nuova
-conferma. Questo evita di proseguire l'ascolto durante la transizione.
+Reloading the settings stops a transcription in progress before changing or recreating the windows: resuming it needs a new confirmation. This avoids continuing to listen during the transition.
 
-## Condividere una singola finestra
+## Sharing a single window
 
-Il box di trascrizione è una finestra di primo livello **separata**, di
-NotchLite, e non un elemento inserito dentro Teams, browser, editor o altra
-finestra che scegli di condividere. Mantieni **Exclude from capture**
-attivo: l'app richiede `WDA_EXCLUDEFROMCAPTURE` prima che i propri pannelli
-vengano mostrati. Sul profilo locale verificato Graphite ed esclusione
-risultano attivi; la preferenza di altri PC va controllata nelle impostazioni.
+The transcription box is a **separate** top-level window of NotchLite, not an element inserted inside Teams, the browser, the editor or another window you choose to share. Keep **Exclude from capture** on: the app requests `WDA_EXCLUDEFROMCAPTURE` before its panels are shown. On the verified local profile Graphite and exclusion are on; the preference on other PCs should be checked in the settings.
 
-Il trascinamento della 0.1.19 usa la stessa finestra/HWND; non la ricrea e
-non rimuove la richiesta di affinità. Il vetro DWM e il font non sono una
-protezione dalle catture. La richiesta vale anche se il pannello viene
-spostato sopra il rettangolo di un'altra app sul monitor locale; non è
-una prova del comportamento del client di condivisione.
+Dragging in 0.1.19 uses the same window/HWND; it does not recreate it and does not remove the affinity request. DWM glass and the font are not a protection from captures. The request also holds if the panel is moved over the rectangle of another app on the local monitor; it is not evidence of how the sharing client behaves.
 
-Prima di una call controlla l'anteprima della **singola finestra** scelta
-nel client che userai. Se il client condivide invece il monitor, un'area o
-una propria cattura composita, il perimetro è diverso. Windows limita la
-protezione ai percorsi di acquisizione che rispettano questa API: non è
-possibile garantire che il pannello sia assente da ogni software o modalità.
-La 0.1.19 non ha un collaudo reale di condivisione Teams/Discord né screenshot.
+Before a call check the preview of the **single window** chosen in the client you will use. If the client instead shares the monitor, an area or its own composite capture, the perimeter is different. Windows limits the protection to the capture paths that respect this API: it is not possible to guarantee that the panel is absent from every piece of software or mode. 0.1.19 has no real Teams/Discord sharing test and no screenshots.
 
-## Finestre e accessibilità
+## Windows and accessibility
 
-Il pannello principale usa `WS_EX_TOOLWINDOW` quando è attivo Tray only.
-Un pannello aperto esplicitamente conserva la possibilità di ricevere focus
-e input da tastiera: l'assenza dalla barra non richiede `WS_EX_NOACTIVATE`.
-La capsula in background conserva invece la propria modalità senza
-attivazione. Dashboard, assistente call e orologio sono finestre di servizio separate.
-Il pannello call mantiene `WS_EX_TOOLWINDOW` e la stessa identità durante
-il movimento; il gesto non avvia o arresta l’audio.
+The main panel uses `WS_EX_TOOLWINDOW` when Tray only is on. A panel opened explicitly keeps the ability to receive focus and keyboard input: being absent from the bar does not require `WS_EX_NOACTIVATE`. The background capsule instead keeps its own mode without activation. Dashboard, call assistant and clock are separate tool windows. The call panel keeps `WS_EX_TOOLWINDOW` and the same identity while moving; the gesture neither starts nor stops audio.
 
-L'esclusione riguarda le finestre di NotchLite, tramite l'API pubblica
-`SetWindowDisplayAffinity` con `WDA_EXCLUDEFROMCAPTURE`. Questa API richiede
-una finestra di primo livello appartenente al processo chiamante e il
-Desktop Window Manager attivo. Il valore di esclusione completa è
-supportato da Windows 10 versione 2004, build 19041, e versioni successive;
-sulle precedenti Windows può applicare il comportamento di contenuto vuoto.
+The exclusion concerns NotchLite's windows, through the public API `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`. This API needs a top-level window belonging to the calling process and an active Desktop Window Manager. The full exclusion value is supported from Windows 10 version 2004, build 19041, and later versions; on earlier ones Windows can apply the empty-content behaviour.
 
-## Stato e limiti
+## Status and limits
 
-Un risultato positivo dell'API indica che Windows ha accettato la richiesta,
-non che una particolare applicazione di videoconferenza sia stata provata.
-`GetWindowDisplayAffinity` può rileggere la configurazione, ma la sua
-documentazione limita il successo alle finestre layered con DWM attivo.
-L'assenza di una rilettura non costituisce una prova di cattura riuscita o
-fallita. La build segnala gli errori del sistema senza dichiarare una
-protezione universale.
+A positive result from the API indicates that Windows accepted the request, not that a particular video conferencing application has been tried. `GetWindowDisplayAffinity` can read the configuration back, but its documentation limits success to layered windows with DWM active. The absence of a read-back is not evidence of a successful or failed capture. The build reports system errors without declaring universal protection.
 
-Se Windows rifiuta l'impostazione richiesta, la finestra principale resta
-nascosta e le finestre ausiliarie coinvolte vengono chiuse. L'icona della
-tray rimane disponibile: il tooltip segnala il problema e il suo menu
-permette di disattivare **Exclude from capture** per usare nuovamente il
-pannello senza esclusione. Una nuova applicazione riuscita delle impostazioni
-consente di mostrarlo di nuovo. Le configurazioni non supportate non vengono
-presentate come esclusione completa riuscita.
+If Windows refuses the requested setting, the main window stays hidden and the auxiliary windows involved are closed. The tray icon stays available: the tooltip reports the problem and its menu lets you turn off **Exclude from capture** to use the panel again without exclusion. A new successful application of the settings allows it to be shown again. Unsupported configurations are not presented as a successful full exclusion.
 
-Il comando `NotchLite.exe --privacy-check` legge solo versione di Windows e
-stato DWM. Non crea finestre, non applica l'affinità a una finestra reale e
-non collauda una condivisione schermo; l'output distingue questi limiti.
+The command `NotchLite.exe --privacy-check` only reads the Windows version and the DWM state. It does not create windows, does not apply the affinity to a real window and does not test screen sharing; the output states these limits.
 
-L'icona della tray e i menu del sistema possono restare visibili perché non
-sono fra le finestre cui l'app applica questa esclusione. Questa funzione non
-nasconde il processo dal sistema e non cambia le finestre di Codex Desktop,
-browser o altre applicazioni. Fotografie del monitor e percorsi di
-acquisizione che non rispettano l'API non sono controllati da NotchLite.
+The tray icon and the system menus can stay visible because they are not among the windows to which the app applies this exclusion. This function does not hide the process from the system and does not change the windows of Codex Desktop, browsers or other applications. Photographs of the monitor and capture paths that do not respect the API are not controlled by NotchLite.
 
-Controlla l’anteprima nella modalità effettiva che userai: intero schermo
-o singola finestra.
-Durante lo sviluppo non sono state aperte finestre o avviate condivisioni;
-il collaudo visivo resta distinto dai test di codice e dalla compilazione.
+Check the preview in the actual mode you will use: full screen or single window. During development no windows were opened and no sharing was started; visual testing remains distinct from code tests and compilation.
 
-La diagnostica metadata eseguita dal coordinatore sulla 0.1.19 ha rilevato
-Windows build 26300 e DWM attivo, con supporto OS all’esclusione. Non ha
-creato finestre, applicato affinità a una finestra reale o avviato una
-condivisione: non costituisce un test di invisibilità del pannello.
+The metadata diagnostic run by the coordinator on 0.1.19 detected Windows build 26300 and DWM active, with OS support for exclusion. It did not create windows, apply affinity to a real window or start sharing: it is not a test of the panel's invisibility.
 
-La verifica della nuova posizione e dello stile è documentata nel
-[registro 0.1.19](loops/glass20/STATUS.md): i test di codice non sono una
-prova che un client di videoconferenza abbia rispettato l’affinità.
+The check of the new position and style is documented in the [0.1.19 record](loops/glass20/STATUS.md): code tests are not evidence that a video conferencing client respected the affinity.
 
-## Fonti
+## Sources
 
 - [Microsoft: SetWindowDisplayAffinity](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity).
 - [Microsoft: GetWindowDisplayAffinity](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowdisplayaffinity).

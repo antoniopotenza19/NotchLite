@@ -24,7 +24,7 @@ fn wait(bridge: &Bridge, seconds: u64, predicate: impl Fn(&Snapshot) -> bool) ->
             if let Some(error) = &state.last_rpc_error {
                 eprintln!("{}", serde_json::json!({"rpcMethod":error.method,"code":error.code,"reason":error.reason}));
             }
-            return Err(format!("Verifica Codex scaduta{}", state.last_error.map(|e| format!(". Ultimo stato: {e}")).unwrap_or_default()));
+            return Err(format!("Codex check timed out{}", state.last_error.map(|e| format!(". Last state: {e}")).unwrap_or_default()));
         }
         std::thread::sleep(Duration::from_millis(40));
     }
@@ -36,7 +36,7 @@ pub fn run() -> Result<bool, String> {
     let modes: Vec<_> = ["--codex-server-start", "--codex-connect-check", "--codex-self-test"]
         .into_iter().filter(|mode| args.iter().any(|a| a == *mode)).collect();
     if modes.is_empty() { return Ok(false); }
-    if modes.len() != 1 { return Err("Scegli una sola verifica Codex per volta".into()); }
+    if modes.len() != 1 { return Err("Choose only one Codex check at a time".into()); }
     let mut cli = None;
     let mut workspace = None;
     let mut index = 0;
@@ -44,9 +44,9 @@ pub fn run() -> Result<bool, String> {
         if args[index] == modes[0] { index += 1; continue; }
         let destination = if args[index] == "--codex-cli" { &mut cli }
             else if args[index] == "--workspace" { &mut workspace }
-            else { return Err("Argomento della verifica Codex non riconosciuto".into()); };
-        if destination.is_some() { return Err("Argomento duplicato nella verifica Codex".into()); }
-        *destination = Some(PathBuf::from(args.get(index + 1).ok_or("Manca il percorso dopo l'opzione Codex")?));
+            else { return Err("Codex check argument not recognized".into()); };
+        if destination.is_some() { return Err("Duplicate argument in the Codex check".into()); }
+        *destination = Some(PathBuf::from(args.get(index + 1).ok_or("Missing path after the Codex option")?));
         index += 2;
     }
     if modes[0] == "--codex-server-start" {
@@ -58,7 +58,7 @@ pub fn run() -> Result<bool, String> {
                 println!("{}", serde_json::json!({"sharedServerAvailable":true,"guiOpened":false}));
                 return Ok(true);
             }
-            if Instant::now() >= until { return Err("Avvio del server locale scaduto".into()); }
+            if Instant::now() >= until { return Err("Local server start timed out".into()); }
             std::thread::sleep(Duration::from_millis(40));
         }
     }
@@ -79,12 +79,12 @@ pub fn run() -> Result<bool, String> {
         return Ok(true);
     }
     // Explicit smoke test: one new thread, a materializing turn and a shared turn.
-    let workspace = workspace.ok_or("--codex-self-test richiede --workspace con una cartella di prova esplicita")?;
-    let workspace = workspace.to_str().ok_or("Percorso della cartella non rappresentabile")?;
+    let workspace = workspace.ok_or("--codex-self-test requires --workspace with an explicit test folder")?;
+    let workspace = workspace.to_str().ok_or("Folder path cannot be represented")?;
     client.create_thread(workspace)?;
     let state = wait(&client, 15, |s| s.created_thread_id.is_some() && !s.creating_thread)?;
     eprintln!("{{\"diagnostic\":\"thread-created\"}}");
-    let id = state.created_thread_id.as_ref().ok_or("ID della chat di prova non disponibile")?.clone();
+    let id = state.created_thread_id.as_ref().ok_or("Test chat ID not available")?.clone();
     // A new empty thread may not yet have a resumable rollout for another client.
     // Materialize one turn through the creator before testing cross-client events.
     client.follow_up(&id, "Rispondi solo NOTCHLITE_READY. Non usare strumenti e non leggere o modificare file.")?;

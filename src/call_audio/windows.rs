@@ -114,7 +114,7 @@ fn friendly_output_name(device:&IMMDevice)->String{
     let name=unsafe{device.OpenPropertyStore(STGM_READ)}.ok()
         .and_then(|store|unsafe{store.GetValue(&key)}.ok()).map(|value|value.to_string()).unwrap_or_default();
     let name:String=name.chars().filter(|ch|!ch.is_control()).take(160).collect();
-    if name.trim().is_empty(){"Dispositivo di uscita".into()}else{name.trim().into()}
+    if name.trim().is_empty(){"Output device".into()}else{name.trim().into()}
 }
 fn default_render_id(enumerator:&IMMDeviceEnumerator,role:ERole)->Option<String>{
     let device=unsafe{enumerator.GetDefaultAudioEndpoint(eRender,role)}.ok()?;
@@ -122,10 +122,10 @@ fn default_render_id(enumerator:&IMMDeviceEnumerator,role:ERole)->Option<String>
 }
 fn output_target(id:&str,name:&str,media:Option<&str>,communications:Option<&str>,peak:Option<u16>)->AudioTarget{
     let marker=match(media==Some(id),communications==Some(id)){
-        (true,true)=>" · predefinita e comunicazioni",(true,false)=>" · predefinita",
-        (false,true)=>" · comunicazioni",_=>"",
+        (true,true)=>" · default and communications",(true,false)=>" · default",
+        (false,true)=>" · communications",_=>"",
     };
-    AudioTarget{key:0,label:format!("Uscita audio · {name}{marker}"),pid:0,process_started:0,
+    AudioTarget{key:0,label:format!("Audio output · {name}{marker}"),pid:0,process_started:0,
         session_id:format!("output:{id}"),broad_capture:true,teams_root:None,source_peak:peak,output:Some(id.into())}
 }
 
@@ -287,7 +287,7 @@ impl Session {
         // GetProcessId updates session stream-switch state. Never keep using
         // a cached render owner after Windows reports a replacement/ambiguity.
         if !self.matches_owner(single_owner(&self.extended)) || unsafe { self.control.GetState() }.ok()? != AudioSessionStateActive { return None; }
-        let label=if process.teams_hint {format!("Microsoft Teams · processo {} ({})",self.pid,process.label)}else{process.label.clone()};
+        let label=if process.teams_hint {format!("Microsoft Teams · process {} ({})",self.pid,process.label)}else{process.label.clone()};
         Some(AudioTarget { key: 0, label, pid: self.pid,
             process_started: process.started, session_id: id.to_string(), broad_capture: process.broad, teams_root:None,
             source_peak:None,output:None })
@@ -299,7 +299,7 @@ impl Session {
         let mut target=self.target(id)?;
         let root=self.lineage.as_ref()?.live_root()?;
         target.teams_root=Some(root);target.broad_capture=true;
-        target.label=format!("Microsoft Teams · intera app (PID {})",root.0);
+        target.label=format!("Microsoft Teams · whole app (PID {})",root.0);
         Some(target)
     }
 }
@@ -724,9 +724,9 @@ mod tests {
     }
     #[test]
     fn whole_teams_tree_is_a_separate_manual_choice_even_after_exact_is_ignored(){
-        let exact=AudioTarget{key:0,label:"Teams processo".into(),pid:40,process_started:400,
+        let exact=AudioTarget{key:0,label:"Teams process".into(),pid:40,process_started:400,
             session_id:"teams".into(),broad_capture:false,teams_root:None,source_peak:Some(100),output:None};
-        let tree=AudioTarget{label:"Teams intera app".into(),teams_root:Some((20,200)),broad_capture:true,..exact.clone()};
+        let tree=AudioTarget{label:"Teams whole app".into(),teams_root:Some((20,200)),broad_capture:true,..exact.clone()};
         let mut targets=vec![tree.clone(),exact.clone()];
         let ids=proposal_ids(&mut targets,&HashMap::new(),&HashSet::from(["teams".into()]));
         assert!(targets[0].teams_root.is_none());
@@ -760,8 +760,8 @@ mod tests {
         let chosen="headphones-A";
         let first=output_target(chosen,"Cuffie",Some(chosen),Some(chosen),Some(200));
         let later=output_target(chosen,"Cuffie rinominate",Some("speakers-B"),Some("headset-C"),Some(0));
-        assert!(first.label.contains("predefinita e comunicazioni"));
-        assert!(!later.label.contains("predefinita"));assert_eq!(first.output,Some(chosen.into()));
+        assert!(first.label.contains("default and communications"));
+        assert!(!later.label.contains("default"));assert_eq!(first.output,Some(chosen.into()));
         assert_eq!(first.pid,0);assert!(first.teams_root.is_none());assert!(same_identity(&first,&later));
         assert!(!same_identity(&first,&output_target("headphones-B","Cuffie",None,None,None)));
         let mut rows=vec![first];

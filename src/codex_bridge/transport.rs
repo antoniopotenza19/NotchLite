@@ -25,27 +25,27 @@ fn encode_outgoing(value:&serde_json::Value,text_sample:bool)->Result<String,Str
             ||!bounded_id(&params["threadId"],128)||!bounded_id(&params["expectedTurnId"],128)
             ||!params["prompt"].as_str().is_some_and(|prompt|!prompt.is_empty()&&prompt.len()<=MAX_TEXT_SAMPLE)
             ||params["disableMcp"]!=true||params["interruptOnCancel"]!=true||params["effort"]!="low"{
-            return Err("Campione Codex non conforme al percorso testuale sicuro".into());
+            return Err("Codex sample does not follow the safe text path".into());
         }
     }
-    let encoded=serde_json::to_string(value).map_err(|_|"Richiesta Codex non valida")?;
-    if encoded.len()>32768{return Err("Richiesta troppo grande per il pannello".into());}
+    let encoded=serde_json::to_string(value).map_err(|_|"Invalid Codex request")?;
+    if encoded.len()>32768{return Err("Request too large for the panel".into());}
     Ok(encoded)
 }
 
 fn canonical_local(path: &Path) -> Result<PathBuf, String> {
-    if !path.is_absolute() { return Err("Il percorso del socket Codex deve essere assoluto".into()); }
+    if !path.is_absolute() { return Err("The Codex socket path must be absolute".into()); }
     let raw=path.to_string_lossy();
     if raw.starts_with(r"\\?\UNC\") || raw.starts_with(r"\\")&&!raw.starts_with(r"\\?\") {
-        return Err("Sono supportati soltanto socket locali sul PC".into());
+        return Err("Only local sockets on the PC are supported".into());
     }
-    let parent=path.parent().ok_or("Percorso socket non valido")?;
-    let parent=std::fs::canonicalize(parent).map_err(|_| "Daemon condiviso non disponibile. Le chat di Codex Desktop su server incorporato non sono collegabili al pannello.".to_string())?;
+    let parent=path.parent().ok_or("Invalid socket path")?;
+    let parent=std::fs::canonicalize(parent).map_err(|_| "Shared daemon not available. Codex Desktop chats on an embedded server cannot be connected to the panel.".to_string())?;
     let normalized=parent.to_string_lossy();
-    if normalized.starts_with(r"\\?\UNC\") {return Err("Sono supportati soltanto socket locali sul PC".into());}
+    if normalized.starts_with(r"\\?\UNC\") {return Err("Only local sockets on the PC are supported".into());}
     let normalized=normalized.strip_prefix(r"\\?\").unwrap_or(&normalized);
-    if normalized.starts_with(r"\\") { return Err("Sono supportati soltanto socket locali sul PC".into()); }
-    Ok(PathBuf::from(normalized).join(path.file_name().ok_or("Nome socket non valido")?))
+    if normalized.starts_with(r"\\") { return Err("Only local sockets on the PC are supported".into()); }
+    Ok(PathBuf::from(normalized).join(path.file_name().ok_or("Invalid socket name")?))
 }
 
 #[cfg(test)]
@@ -120,12 +120,12 @@ mod tests {
 }
 pub(super) fn discover_socket(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     let candidate=if let Some(path)=override_path {path} else {
-        let home=std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|p|PathBuf::from(p).join(".codex"))).ok_or("Cartella Codex non disponibile")?;
+        let home=std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|p|PathBuf::from(p).join(".codex"))).ok_or("Codex folder not available")?;
         home.join("app-server-control").join("app-server-control.sock")
     };
     let socket=canonical_local(&candidate)?;
-    if socket.to_string_lossy().len()>=108 {return Err("Percorso del socket Codex troppo lungo per AF_UNIX su Windows".into());}
-    if std::fs::symlink_metadata(&socket).is_err(){return Err("Daemon Codex condiviso non disponibile: nessun socket locale. Il pannello non avvia un secondo server.".into());}
+    if socket.to_string_lossy().len()>=108 {return Err("Codex socket path too long for AF_UNIX on Windows".into());}
+    if std::fs::symlink_metadata(&socket).is_err(){return Err("Shared Codex daemon not available: no local socket. The panel does not start a second server.".into());}
     Ok(socket)
 }
 pub(super) fn discover_cli() -> Result<PathBuf,String> {
@@ -148,7 +148,7 @@ pub(super) fn discover_cli() -> Result<PathBuf,String> {
         let alias=PathBuf::from(local).join("Microsoft").join("WindowsApps").join("codex.exe");
         if alias.is_absolute()&&alias.is_file(){return Ok(alias);}
     }
-    Err("Codex CLI non trovato nel PATH. È necessario il CLI ufficiale con app-server proxy.".into())
+    Err("Codex CLI not found in PATH. The official CLI with app-server proxy is needed.".into())
 }
 
 struct Progress { queued:AtomicUsize, changed:AtomicU64, began:Instant }
@@ -160,7 +160,7 @@ impl Read for ProxyIo {
         let mut available=0u32;
         // Peek avoids blocking the worker while it must service commands and stop deadlines.
         unsafe{PeekNamedPipe(HANDLE(self.stdout.as_raw_handle()),None,0,None,Some(&mut available),None)}
-            .map_err(|_|io::Error::new(io::ErrorKind::UnexpectedEof,"Proxy Codex chiuso"))?;
+            .map_err(|_|io::Error::new(io::ErrorKind::UnexpectedEof,"Codex proxy closed"))?;
         if available==0{return Err(io::ErrorKind::WouldBlock.into());}
         let size=output.len().min(available as usize);self.stdout.read(&mut output[..size])
     }
@@ -196,9 +196,9 @@ impl RpcTransport {
     fn connect_with_child(executable:PathBuf,socket:PathBuf,cancel:&AtomicBool,child:Arc<Mutex<Option<Child>>>)->Result<Self,String>{
         let mut process=Process::new(executable).args(["app-server","proxy","--sock"]).arg(socket)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(0x0800_0000)
-            .spawn().map_err(|_|"Impossibile avviare il proxy ufficiale Codex".to_string())?;
-        let stdout=process.stdout.take().ok_or("Pipe Codex non disponibile")?;
-        let mut stdin=process.stdin.take().ok_or("Pipe Codex non disponibile")?;
+            .spawn().map_err(|_|"Cannot start the official Codex proxy".to_string())?;
+        let stdout=process.stdout.take().ok_or("Codex pipe not available")?;
+        let mut stdin=process.stdin.take().ok_or("Codex pipe not available")?;
         *child.lock().unwrap_or_else(std::sync::PoisonError::into_inner)=Some(process);
         let progress=Arc::new(Progress{queued:AtomicUsize::new(0),changed:AtomicU64::new(0),began:Instant::now()});
         let stop=Arc::new(AtomicBool::new(false));
@@ -206,23 +206,23 @@ impl RpcTransport {
         let (writer,receiver)=mpsc::sync_channel::<Vec<u8>>(4);
         transport.writer=Some({let progress=Arc::clone(&progress);thread::Builder::new().name("codex-proxy-write".into()).spawn(move||{
             while let Ok(bytes)=receiver.recv(){if stop.load(Ordering::Acquire){break;}let result=stdin.write_all(&bytes);progress.queued.fetch_sub(1,Ordering::AcqRel);progress.changed.store(progress.now(),Ordering::Release);if result.is_err(){break;}}
-        }).map_err(|_|"Impossibile avviare la pipe Codex".to_string())?});
+        }).map_err(|_|"Cannot start the Codex pipe".to_string())?});
         let io=ProxyIo{stdout,writer,progress};
         let config=WebSocketConfig::default().read_buffer_size(4096).write_buffer_size(0).max_write_buffer_size(MAX_WRITE_BUFFER).max_message_size(Some(MAX_WIRE)).max_frame_size(Some(MAX_WIRE));
         let mut handshake=client_with_config("ws://localhost/",io,Some(config));let began=Instant::now();
         let websocket=loop{
-            if cancel.load(Ordering::Acquire){return Err("Collegamento Codex interrotto".into());}
-            if began.elapsed()>Duration::from_secs(5){return Err("Il server Codex non risponde al collegamento locale".into());}
+            if cancel.load(Ordering::Acquire){return Err("Codex connection interrupted".into());}
+            if began.elapsed()>Duration::from_secs(5){return Err("The Codex server does not answer the local connection".into());}
             match handshake{
                 Ok((socket,_))=>break socket,
                 Err(HandshakeError::Interrupted(mid))=>{thread::sleep(Duration::from_millis(20));handshake=mid.handshake();}
-                Err(HandshakeError::Failure(_))=>return Err("Socket Codex non compatibile con il protocollo WebSocket ufficiale".into()),
+                Err(HandshakeError::Failure(_))=>return Err("Codex socket not compatible with the official WebSocket protocol".into()),
             }
         };
         transport.websocket=Some(websocket);Ok(transport)
     }
     fn check_write(&self)->Result<(),String>{
-        if self.progress.queued.load(Ordering::Acquire)>0 && self.progress.now().saturating_sub(self.progress.changed.load(Ordering::Acquire))>WRITE_DEADLINE{return Err("Scrittura al server Codex scaduta".into());}Ok(())
+        if self.progress.queued.load(Ordering::Acquire)>0 && self.progress.now().saturating_sub(self.progress.changed.load(Ordering::Acquire))>WRITE_DEADLINE{return Err("Writing to the Codex server timed out".into());}Ok(())
     }
     /// True means accepted exactly once, including a frame retained after WouldBlock.
     pub(crate) fn send(&mut self,value:&serde_json::Value)->Result<bool,String>{
@@ -234,23 +234,23 @@ impl RpcTransport {
     fn send_bounded(&mut self,value:&serde_json::Value,text_sample:bool)->Result<bool,String>{
         self.check_write()?;
         let encoded=encode_outgoing(value,text_sample)?;
-        match self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.write(Message::Text(encoded.into())){
+        match self.websocket.as_mut().ok_or("Codex proxy closed")?.write(Message::Text(encoded.into())){
             Ok(())=>Ok(true),Err(Error::WriteBufferFull(_))=>Ok(false),Err(e)if would_block(&e)=>Ok(true),
-            Err(_)=>Err("Collegamento Codex interrotto durante l'invio".into()),
+            Err(_)=>Err("Codex connection lost while sending".into()),
         }
     }
     pub(crate) fn flush(&mut self)->Result<(),String>{
-        self.check_write()?;if let Err(e)=self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.flush(){if !would_block(&e){return Err("Collegamento Codex chiuso".into());}}Ok(())
+        self.check_write()?;if let Err(e)=self.websocket.as_mut().ok_or("Codex proxy closed")?.flush(){if !would_block(&e){return Err("Codex connection closed".into());}}Ok(())
     }
     pub(crate) fn read(&mut self)->Result<Option<serde_json::Value>,String>{
         self.check_write()?;
-        for _ in 0..8{match self.websocket.as_mut().ok_or("Proxy Codex chiuso")?.read(){
-            Ok(Message::Text(text))=>{self.received=Instant::now();return serde_json::from_str(text.as_ref()).map(Some).map_err(|_|"Risposta Codex non valida".into());}
-            Ok(Message::Close(_))=>return Err("Server Codex disconnesso".into()),
+        for _ in 0..8{match self.websocket.as_mut().ok_or("Codex proxy closed")?.read(){
+            Ok(Message::Text(text))=>{self.received=Instant::now();return serde_json::from_str(text.as_ref()).map(Some).map_err(|_|"Invalid Codex response".into());}
+            Ok(Message::Close(_))=>return Err("Codex server disconnected".into()),
             Ok(Message::Ping(_))|Ok(Message::Pong(_))=>self.received=Instant::now(),
             Ok(_)=>{},Err(e)if would_block(&e)=>return Ok(None),
-            Err(Error::Capacity(_))=>return Err("Evento Codex oltre il limite del pannello (512 KiB)".into()),
-            Err(_)=>return Err("Collegamento Codex non disponibile".into()),
+            Err(Error::Capacity(_))=>return Err("Codex event over the panel limit (512 KiB)".into()),
+            Err(_)=>return Err("Codex connection not available".into()),
         }}Ok(None)
     }
     pub(crate) fn idle_elapsed(&self)->Duration{self.received.elapsed()}
@@ -279,7 +279,7 @@ fn run_inner(executable:PathBuf,socket:PathBuf,commands:mpsc::Receiver<Command>,
     let mut state=State::new(initial);state.begin();
     let mut metadata=Instant::now();let mut quota=Instant::now();let mut revision=u64::MAX;
     while !stop.load(Ordering::Acquire){
-        if transport.idle_elapsed()>Duration::from_secs(45){return Err("Server Codex non raggiungibile: ricollega il pannello".into());}
+        if transport.idle_elapsed()>Duration::from_secs(45){return Err("Codex server not reachable: reconnect the panel".into());}
         for _ in 0..16{match commands.try_recv(){Ok(command)=>state.command(command),Err(_)=>break,}}
         if metadata.elapsed()>=Duration::from_secs(5){let read_quota=quota.elapsed()>=Duration::from_secs(15);state.refresh(read_quota);metadata=Instant::now();if read_quota{quota=Instant::now();}}
         for _ in 0..16{
